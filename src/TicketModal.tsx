@@ -1,0 +1,621 @@
+import { useState, useEffect } from "react";
+import {
+  Ticket,
+  Stage,
+  CommercialEntry,
+  CommercialStatus,
+  STAGES,
+  COMMERCIAL_STATUSES,
+  STAGE_META,
+  COMMERCIAL_STATUS_META,
+} from "./types";
+import { deriveStage, formatDate, newId } from "./utils";
+
+interface Props {
+  ticket: Ticket | null; // null = new ticket
+  onSave: (t: Ticket) => void;
+  onDelete: (id: string) => void;
+  onClose: () => void;
+}
+
+const EMPTY: Omit<Ticket, "id" | "createdTimestamp"> = {
+  ticketId: "",
+  title: "",
+  createdAt: "",
+  conceptNoteDate: "",
+  conceptNoteSameAsCreated: false,
+  brdCreationDate: "",
+  brdApprovalDate: "",
+  commercialApprovalLog: [],
+  stagingDate: "",
+  qaDate: "",
+  uatDate: "",
+  goLiveDate: "",
+  currentStage: "Concept",
+  stageOverride: false,
+  notes: "",
+};
+
+export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props) {
+  const isNew = !ticket;
+  const [form, setForm] = useState<Omit<Ticket, "id" | "createdTimestamp">>(
+    ticket
+      ? {
+          ticketId: ticket.ticketId,
+          title: ticket.title,
+          createdAt: ticket.createdAt,
+          conceptNoteDate: ticket.conceptNoteDate,
+          conceptNoteSameAsCreated: ticket.conceptNoteSameAsCreated,
+          brdCreationDate: ticket.brdCreationDate,
+          brdApprovalDate: ticket.brdApprovalDate,
+          commercialApprovalLog: ticket.commercialApprovalLog,
+          stagingDate: ticket.stagingDate,
+          qaDate: ticket.qaDate,
+          uatDate: ticket.uatDate,
+          goLiveDate: ticket.goLiveDate,
+          currentStage: ticket.currentStage,
+          stageOverride: ticket.stageOverride,
+          notes: ticket.notes,
+        }
+      : { ...EMPTY }
+  );
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [newEntry, setNewEntry] = useState<{
+    date: string;
+    status: CommercialStatus;
+    note: string;
+  }>({ date: "", status: "Sent", note: "" });
+  const [addingEntry, setAddingEntry] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Auto-derive stage unless overridden
+  useEffect(() => {
+    if (!form.stageOverride) {
+      const derived = deriveStage(form);
+      setForm((f) => ({ ...f, currentStage: derived }));
+    }
+  }, [
+    form.conceptNoteDate,
+    form.brdCreationDate,
+    form.brdApprovalDate,
+    form.commercialApprovalLog,
+    form.stagingDate,
+    form.qaDate,
+    form.uatDate,
+    form.goLiveDate,
+    form.stageOverride,
+  ]);
+
+  // conceptNoteSameAsCreated auto-fill
+  useEffect(() => {
+    if (form.conceptNoteSameAsCreated) {
+      setForm((f) => ({ ...f, conceptNoteDate: f.createdAt }));
+    }
+  }, [form.conceptNoteSameAsCreated, form.createdAt]);
+
+  function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: "" }));
+  }
+
+  // Enforces 4-digit maximum year on dates (YYYY-MM-DD)
+  function handleDateChange(key: keyof typeof form, val: string) {
+    if (!val) {
+      set(key, "" as (typeof form)[typeof key]);
+      return;
+    }
+    const parts = val.split("-");
+    if (parts.length === 3) {
+      let [year, month, day] = parts;
+      if (year.length > 4) {
+        year = year.slice(0, 4);
+      }
+      set(key, `${year}-${month}-${day}` as (typeof form)[typeof key]);
+    } else {
+      set(key, val as (typeof form)[typeof key]);
+    }
+  }
+
+  function handleTicketIdChange(val: string) {
+    let cleaned = val.toUpperCase().replace(/[^A-Z0-9-]/g, "");
+
+    if (!cleaned) {
+      set("ticketId", "");
+      return;
+    }
+
+    if (/^\d+$/.test(cleaned)) {
+      cleaned = `NGN-${cleaned.slice(0, 4)}`;
+    } else {
+      const digits = cleaned.replace(/^NGN-?/, "").replace(/[^0-9]/g, "").slice(0, 4);
+      cleaned = digits ? `NGN-${digits}` : "NGN-";
+    }
+
+    set("ticketId", cleaned);
+  }
+
+  function validate() {
+    const e: Record<string, string> = {};
+    if (!form.ticketId.trim()) {
+      e.ticketId = "Ticket ID is required";
+    } else if (!/^NGN-\d{4}$/.test(form.ticketId)) {
+      e.ticketId = "Must match format NGN-XXXX (e.g. NGN-0001)";
+    }
+
+    if (!form.title.trim()) {
+      e.title = "Title is required";
+    }
+    return e;
+  }
+
+  function handleSave() {
+    const e = validate();
+    if (Object.keys(e).length) {
+      setErrors(e);
+      return;
+    }
+    const saved: Ticket = {
+      id: ticket?.id ?? newId(),
+      createdTimestamp: ticket?.createdTimestamp ?? Date.now(),
+      ...form,
+    };
+    onSave(saved);
+  }
+
+  function addCommercialEntry() {
+    if (!newEntry.date) return;
+    const entry: CommercialEntry = {
+      id: newId(),
+      date: newEntry.date,
+      status: newEntry.status,
+      note: newEntry.note,
+    };
+    setForm((f) => ({
+      ...f,
+      commercialApprovalLog: [...f.commercialApprovalLog, entry],
+    }));
+    setNewEntry({ date: "", status: "Sent", note: "" });
+    setAddingEntry(false);
+  }
+
+  function removeCommercialEntry(id: string) {
+    setForm((f) => ({
+      ...f,
+      commercialApprovalLog: f.commercialApprovalLog.filter((e) => e.id !== id),
+    }));
+  }
+
+  const meta = STAGE_META[form.currentStage];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs">
+      <div className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors">
+        {/* Modal header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-mono font-medium text-slate-500 dark:text-zinc-400">
+              {isNew ? "New ticket" : form.ticketId || "Edit ticket"}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
+              {form.currentStage}
+            </span>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/8 text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-white transition-colors text-lg"
+          >
+            ×
+          </button>
+        </div>
+
+        {/* Scrollable body */}
+        <div className="overflow-y-auto flex-1 px-6 py-5 space-y-6">
+          {/* Identity */}
+          <section>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+              Identity
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Ticket ID <span className="text-red-500">*</span>
+                </label>
+                <input
+                  maxLength={8}
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors font-mono font-medium uppercase ${
+                    errors.ticketId ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  placeholder="NGN-0001"
+                  value={form.ticketId}
+                  onChange={(e) => handleTicketIdChange(e.target.value)}
+                />
+                {errors.ticketId && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.ticketId}</p>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Title / Summary <span className="text-red-500">*</span>
+                </label>
+                <input
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.title ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  placeholder="Short feature or task name"
+                  value={form.title}
+                  onChange={(e) => set("title", e.target.value)}
+                />
+                {errors.title && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.title}</p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Concept & BRD dates */}
+          <section>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+              Concept & BRD
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Created At
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
+                  value={form.createdAt}
+                  onChange={(e) => handleDateChange("createdAt", e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Concept Note Date
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-50"
+                  value={form.conceptNoteDate}
+                  disabled={form.conceptNoteSameAsCreated}
+                  onChange={(e) => handleDateChange("conceptNoteDate", e.target.value)}
+                />
+                <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="accent-violet-600 rounded"
+                    checked={form.conceptNoteSameAsCreated}
+                    onChange={(e) =>
+                      set("conceptNoteSameAsCreated", e.target.checked)
+                    }
+                  />
+                  <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Same as Created At</span>
+                </label>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  BRD Creation Date (KSL)
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
+                  value={form.brdCreationDate}
+                  onChange={(e) => handleDateChange("brdCreationDate", e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  BRD Approval Date (Nagad)
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
+                  value={form.brdApprovalDate}
+                  onChange={(e) => handleDateChange("brdApprovalDate", e.target.value)}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Commercial Approval Log */}
+          <section>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                Commercial Approval Log
+              </h3>
+              {!addingEntry && (
+                <button
+                  onClick={() => setAddingEntry(true)}
+                  className="text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 font-semibold transition-colors"
+                >
+                  + Add entry
+                </button>
+              )}
+            </div>
+
+            {/* Timeline */}
+            {form.commercialApprovalLog.length > 0 && (
+              <div className="space-y-2 mb-3">
+                {form.commercialApprovalLog.map((entry, i) => {
+                  const sm = COMMERCIAL_STATUS_META[entry.status];
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex items-start gap-3 relative"
+                    >
+                      {i < form.commercialApprovalLog.length - 1 && (
+                        <div className="absolute left-[11px] top-6 bottom-0 w-px bg-slate-200 dark:bg-white/8" />
+                      )}
+                      <div
+                        className={`w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold mt-0.5 ${sm.bg}`}
+                      >
+                        <span className={sm.text}>
+                          {i + 1}
+                        </span>
+                      </div>
+                      <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-lg px-3 py-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-slate-700 dark:text-zinc-300 font-mono font-medium">
+                              {formatDate(entry.date)}
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${sm.bg} ${sm.text}`}
+                            >
+                              {entry.status}
+                            </span>
+                          </div>
+                          <button
+                            onClick={() => removeCommercialEntry(entry.id)}
+                            className="text-slate-400 hover:text-red-500 dark:text-zinc-500 dark:hover:text-red-400 text-xs font-medium transition-colors"
+                          >
+                            remove
+                          </button>
+                        </div>
+                        {entry.note && (
+                          <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">
+                            {entry.note}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {form.commercialApprovalLog.length === 0 && !addingEntry && (
+              <p className="text-xs text-slate-400 dark:text-zinc-500 italic">
+                No commercial approval entries yet.
+              </p>
+            )}
+
+            {/* New entry form */}
+            {addingEntry && (
+              <div className="bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-xl p-3 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Date</label>
+                    <input
+                      type="date"
+                      min="1900-01-01"
+                      max="2099-12-31"
+                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                      value={newEntry.date}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const parts = val.split("-");
+                        if (parts.length === 3 && parts[0].length > 4) {
+                          setNewEntry((n) => ({ ...n, date: `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}` }));
+                        } else {
+                          setNewEntry((n) => ({ ...n, date: val }));
+                        }
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Status</label>
+                    <select
+                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                      value={newEntry.status}
+                      onChange={(e) =>
+                        setNewEntry((n) => ({
+                          ...n,
+                          status: e.target.value as CommercialStatus,
+                        }))
+                      }
+                    >
+                      {COMMERCIAL_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                    Note (optional)
+                  </label>
+                  <input
+                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500"
+                    placeholder="Any context for this round…"
+                    value={newEntry.note}
+                    onChange={(e) =>
+                      setNewEntry((n) => ({ ...n, note: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={addCommercialEntry}
+                    disabled={!newEntry.date}
+                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors"
+                  >
+                    Add
+                  </button>
+                  <button
+                    onClick={() => setAddingEntry(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Deployment stages */}
+          <section>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+              Deployment Stages
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              {(
+                [
+                  ["stagingDate", "Staging Deployment"],
+                  ["qaDate", "QA Completion"],
+                  ["uatDate", "UAT Approval"],
+                  ["goLiveDate", "Go-Live"],
+                ] as [keyof typeof form, string][]
+              ).map(([key, label]) => (
+                <div key={key}>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    {label}
+                  </label>
+                  <input
+                    type="date"
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
+                    value={form[key] as string}
+                    onChange={(e) => handleDateChange(key, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Stage & Notes */}
+          <section>
+            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+              Stage & Notes
+            </h3>
+            <div className="grid grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Current Stage
+                </label>
+                <div className="flex gap-2 items-center">
+                  <select
+                    disabled={!form.stageOverride}
+                    className="flex-1 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-50"
+                    value={form.currentStage}
+                    onChange={(e) =>
+                      set("currentStage", e.target.value as Stage)
+                    }
+                  >
+                    {STAGES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="accent-violet-600 rounded"
+                    checked={form.stageOverride}
+                    onChange={(e) => set("stageOverride", e.target.checked)}
+                  />
+                  <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">
+                    Override auto-derived stage
+                  </span>
+                </label>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                Notes / Remarks
+              </label>
+              <textarea
+                rows={3}
+                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors resize-none"
+                placeholder="Any context worth remembering…"
+                value={form.notes}
+                onChange={(e) => set("notes", e.target.value)}
+              />
+            </div>
+          </section>
+        </div>
+
+        {/* Footer */}
+        <div className="flex-shrink-0 border-t border-slate-100 dark:border-white/8 px-6 py-4 bg-slate-50/50 dark:bg-transparent">
+          {confirmDelete ? (
+            <div className="flex items-center justify-between bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 rounded-xl px-4 py-3">
+              <span className="text-sm font-medium text-red-700 dark:text-red-300">
+                Delete{" "}
+                <span className="font-mono font-bold">{ticket?.ticketId}</span>
+                ? This cannot be undone.
+              </span>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => ticket && onDelete(ticket.id)}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors shadow-xs"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between">
+              <div>
+                {!isNew && (
+                  <button
+                    onClick={() => setConfirmDelete(true)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                  >
+                    Delete ticket
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSave}
+                  className="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition-colors shadow-sm shadow-violet-600/30 active:scale-[0.98]"
+                >
+                  {isNew ? "Create ticket" : "Save changes"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
