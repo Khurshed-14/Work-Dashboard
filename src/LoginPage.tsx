@@ -208,9 +208,9 @@ export default function LoginPage({ onLogin }: Props) {
             </button>
           </form>
 
-          <p className="mt-8 text-center text-xs text-slate-200 dark:text-zinc-700">
+          <p className="mt-8 text-center text-xs text-slate-400 dark:text-zinc-500">
             Credentials:{" "}
-            <span className="font-mono text-slate-500 dark:text-zinc-600">
+            <span className="font-mono text-slate-5 00 dark:text-zinc-400">
               {CREDENTIALS.username} / {CREDENTIALS.password}
             </span>
           </p>
