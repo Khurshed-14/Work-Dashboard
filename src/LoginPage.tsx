@@ -74,8 +74,7 @@ export default function LoginPage({ onLogin }: Props) {
             Track every<br />project milestone.
           </h1>
           <p className="text-zinc-400 text-base leading-relaxed max-w-sm">
-            From concept note to go-live — one place to manage BRD approvals,
-            commercial decisions, and deployment stages across your entire portfolio.
+            One place to manage your tickets.
           </p>
 
           {/* Stats row */}
