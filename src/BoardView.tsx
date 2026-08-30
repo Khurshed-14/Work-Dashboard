@@ -7,6 +7,16 @@ interface Props {
   onOpenGantt: (ticket: Ticket) => void;
 }
 
+function getBoardLiveLabel(dateStr: string): string {
+  const liveDate = new Date(dateStr + "T00:00:00");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  return liveDate > today
+    ? `Proj. Live ${formatDateShort(dateStr)}`
+    : `Live ${formatDateShort(dateStr)}`;
+}
+
 function BoardCard({
   t,
   meta,
@@ -45,7 +55,7 @@ function BoardCard({
 
         <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 dark:border-white/5">
           <div className="text-[9px] text-slate-500 dark:text-zinc-400 font-medium truncate">
-            {t.goLiveDate ? <span>Live {formatDateShort(t.goLiveDate)}</span>
+            {t.goLiveDate ? <span>{getBoardLiveLabel(t.goLiveDate)}</span>
               : t.uatDate ? <span>UAT {formatDateShort(t.uatDate)}</span>
               : t.stagingDate ? <span>Staging {formatDateShort(t.stagingDate)}</span>
               : lastCommercial ? <span>Comm: {lastCommercial.status === "Returned for Revision" ? "Returned" : lastCommercial.status}</span>

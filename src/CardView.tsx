@@ -30,7 +30,16 @@ function getMilestoneFill(t: Ticket): boolean[] {
 }
 
 function lastActivity(t: Ticket): string {
-  if (t.goLiveDate) return `Went live ${formatDateShort(t.goLiveDate)}`;
+  if (t.goLiveDate) {
+    const liveDate = new Date(t.goLiveDate + "T00:00:00");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (liveDate > today) {
+      return `Projected to go live ${formatDateShort(t.goLiveDate)}`;
+    }
+    return `Went live ${formatDateShort(t.goLiveDate)}`;
+  }
   if (t.uatDate) return `UAT approved ${formatDateShort(t.uatDate)}`;
   if (t.qaDate) return `QA done ${formatDateShort(t.qaDate)}`;
   if (t.stagingDate) return `Staged ${formatDateShort(t.stagingDate)}`;
@@ -45,7 +54,8 @@ function lastActivity(t: Ticket): string {
 
 const STAGE_ORDER = [
   "Concept", "BRD Drafting", "BRD Approval",
-  "Commercial Approval", "Staging", "QA", "UAT", "Live",
+  "Commercial Approval", "Staging", "QA", "UAT",
+  "Pending Go Live", "Projected to Go Live", "Live",
 ];
 
 function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void; onOpenGantt: (t: Ticket) => void }) {

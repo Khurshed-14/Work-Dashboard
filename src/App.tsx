@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { Ticket } from "./types";
+import { deriveStage } from "./utils";
 import BoardView from "./BoardView";
 import CardView from "./CardView";
 import CalendarView from "./CalendarView";
@@ -12,10 +13,20 @@ import TicketGantt from "./TicketGantt";
 const STORAGE_KEY = "ngn-tickets";
 const THEME_KEY = "ngn-theme";
 
+function syncTicketStages(tickets: Ticket[]): Ticket[] {
+  return tickets.map((t) => {
+    if (t.stageOverride) return t;
+    const derived = deriveStage(t);
+    return t.currentStage !== derived ? { ...t, currentStage: derived } : t;
+  });
+}
+
 function loadTickets(): Ticket[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Ticket[]) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Ticket[];
+    return syncTicketStages(parsed);
   } catch {
     return [];
   }
@@ -34,7 +45,6 @@ function normalizeDate(val: any): string {
     return `${y}-${m}-${d}`;
   }
   if (typeof val === "number") {
-    // Excel serial date format calculation
     const date = new Date(Math.round((val - 25569) * 86400 * 1000));
     const y = date.getUTCFullYear();
     const m = String(date.getUTCMonth() + 1).padStart(2, "0");
@@ -69,6 +79,11 @@ export default function App() {
 
   const importRef = useRef<HTMLInputElement>(null);
 
+  // Auto-sync stages on mount and when tickets change
+  useEffect(() => {
+    setTickets((prev) => syncTicketStages(prev));
+  }, []);
+
   useEffect(() => {
     saveTickets(tickets);
   }, [tickets]);
@@ -88,10 +103,11 @@ export default function App() {
   }
 
   function handleSave(t: Ticket) {
+    const finalTicket = t.stageOverride ? t : { ...t, currentStage: deriveStage(t) };
     setTickets((prev) => {
-      const exists = prev.find((x) => x.id === t.id);
-      if (exists) return prev.map((x) => (x.id === t.id ? t : x));
-      return [...prev, t];
+      const exists = prev.find((x) => x.id === finalTicket.id);
+      if (exists) return prev.map((x) => (x.id === finalTicket.id ? finalTicket : x));
+      return [...prev, finalTicket];
     });
     setEditingTicket(undefined);
   }
@@ -202,12 +218,12 @@ export default function App() {
 
             const createdAt = normalizeDate(r["created at"] || r["created"]);
             const createdTimestamp = createdAt ? new Date(createdAt).getTime() || Date.now() : Date.now();
+            const stageOverride = String(r["stage override"]).toLowerCase() === "yes";
 
-            const ticket: Ticket = {
+            const partialTicket = {
               id: ticketId || `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
               ticketId: ticketId || "NGN-0000",
               title: title || "Untitled",
-              currentStage: r["current stage"] || "Concept",
               createdAt,
               createdTimestamp,
               conceptNoteDate: normalizeDate(r["concept note date"]),
@@ -219,11 +235,18 @@ export default function App() {
               qaDate: normalizeDate(r["qa date"]),
               uatDate: normalizeDate(r["uat date"]),
               goLiveDate: normalizeDate(r["go-live date"] || r["go live date"]),
-              stageOverride: String(r["stage override"]).toLowerCase() === "yes",
+              stageOverride,
               notes: String(r["notes"] || ""),
             };
 
-            return ticket;
+            const currentStage = stageOverride
+              ? r["current stage"] || "Concept"
+              : deriveStage(partialTicket);
+
+            return {
+              ...partialTicket,
+              currentStage,
+            };
           })
           .filter((t): t is Ticket => t !== null);
 
@@ -231,7 +254,7 @@ export default function App() {
           setTickets((prev) => {
             const map = new Map(prev.map((t) => [t.ticketId || t.id, t]));
             parsedTickets.forEach((t) => map.set(t.ticketId || t.id, t));
-            return Array.from(map.values());
+            return syncTicketStages(Array.from(map.values()));
           });
         } else {
           alert("No valid ticket rows found. Check column headers in your XLSX sheet.");

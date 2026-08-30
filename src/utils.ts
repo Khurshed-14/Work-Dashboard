@@ -39,30 +39,45 @@ export function deriveStage(
     | "goLiveDate"
   >
 ): Stage {
+  // 1. If Go-Live date has passed/crossed today, force status to "Live"
   if (ticket.goLiveDate) {
     const goLiveDate = new Date(ticket.goLiveDate + "T00:00:00");
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
-    if (goLiveDate < today) {
+
+    if (goLiveDate <= today) {
       return "Live";
-    } else {
-      return "Projected to Go Live";
     }
   }
-  
+
+  const log = ticket.commercialApprovalLog ?? [];
+  const lastCommercial = log[log.length - 1];
+  const isCommercialApproved = lastCommercial?.status === "Approved";
+
+  // Check if all prerequisite milestones before Go-Live are complete
+  const allPriorMilestonesComplete =
+    Boolean(ticket.conceptNoteDate) &&
+    Boolean(ticket.brdCreationDate) &&
+    Boolean(ticket.brdApprovalDate) &&
+    isCommercialApproved &&
+    Boolean(ticket.stagingDate) &&
+    Boolean(ticket.qaDate) &&
+    Boolean(ticket.uatDate);
+
+  // 2. Future Go-Live date only goes to "Projected to Go Live" if all prerequisites are fulfilled
+  if (ticket.goLiveDate && allPriorMilestonesComplete) {
+    return "Projected to Go Live";
+  }
+
+  // 3. Evaluate active stage by intermediate milestones in reverse
   if (ticket.uatDate) return "Pending Go Live";
   if (ticket.qaDate) return "UAT";
   if (ticket.stagingDate) return "QA";
-
-  const log = ticket.commercialApprovalLog ?? [];
-  const lastEntry = log[log.length - 1];
-  if (lastEntry?.status === "Approved") return "Staging";
-  if (log.length > 0) return "Commercial Approval";
-
-  if (ticket.brdApprovalDate) return "Commercial Approval";
+  if (isCommercialApproved) return "Staging";
+  if (log.length > 0 || ticket.brdApprovalDate) return "Commercial Approval";
   if (ticket.brdCreationDate) return "BRD Approval";
   if (ticket.conceptNoteDate) return "BRD Drafting";
+
   return "Concept";
 }
 
