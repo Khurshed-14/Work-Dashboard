@@ -25,6 +25,34 @@ function saveTickets(tickets: Ticket[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets));
 }
 
+function normalizeDate(val: any): string {
+  if (!val) return "";
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, "0");
+    const d = String(val.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof val === "number") {
+    // Excel serial date format calculation
+    const date = new Date(Math.round((val - 25569) * 86400 * 1000));
+    const y = date.getUTCFullYear();
+    const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(date.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+  return s;
+}
+
 type Tab = "home" | "board" | "records" | "calendar";
 
 export default function App() {
@@ -123,25 +151,98 @@ export default function App() {
     XLSX.writeFile(workbook, fileName);
   }
 
-  function importJSON(e: React.ChangeEvent<HTMLInputElement>) {
+  function importXLSX(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const data = JSON.parse(ev.target?.result as string) as Ticket[];
-        if (Array.isArray(data)) {
+        const buffer = ev.target?.result as ArrayBuffer;
+        const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+        const sheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[sheetName];
+        const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(worksheet, { defval: "" });
+
+        const parsedTickets: Ticket[] = rawRows
+          .map((row) => {
+            const r: Record<string, any> = {};
+            Object.keys(row).forEach((k) => {
+              r[k.trim().toLowerCase()] = row[k];
+            });
+
+            const ticketId = String(r["ticket id"] || r["ticketid"] || r["id"] || "").trim();
+            const title = String(r["title"] || r["summary"] || "").trim();
+
+            if (!ticketId && !title) return null;
+
+            const commLog: { id: string; date: string; status: any; note?: string }[] = [];
+            const rawHistory = String(r["commercial history"] || "").trim();
+
+            if (rawHistory) {
+              rawHistory.split(" | ").forEach((entry, idx) => {
+                const match = entry.match(/^\[(.*?)\]\s*([^:]+)(?::\s*(.*))?$/);
+                if (match) {
+                  commLog.push({
+                    id: `comm-import-${Date.now()}-${idx}`,
+                    date: normalizeDate(match[1]?.trim()),
+                    status: match[2]?.trim() || "Sent",
+                    note: match[3]?.trim() || "",
+                  });
+                }
+              });
+            } else if (r["commercial status"] || r["commercial date"]) {
+              commLog.push({
+                id: `comm-import-${Date.now()}-0`,
+                date: normalizeDate(r["commercial date"]),
+                status: r["commercial status"] || "Sent",
+                note: "",
+              });
+            }
+
+            const createdAt = normalizeDate(r["created at"] || r["created"]);
+            const createdTimestamp = createdAt ? new Date(createdAt).getTime() || Date.now() : Date.now();
+
+            const ticket: Ticket = {
+              id: ticketId || `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+              ticketId: ticketId || "NGN-0000",
+              title: title || "Untitled",
+              currentStage: r["current stage"] || "Concept",
+              createdAt,
+              createdTimestamp,
+              conceptNoteDate: normalizeDate(r["concept note date"]),
+              conceptNoteSameAsCreated: false,
+              brdCreationDate: normalizeDate(r["brd creation date (ksl)"] || r["brd creation date"]),
+              brdApprovalDate: normalizeDate(r["brd approval date (nagad)"] || r["brd approval date"]),
+              commercialApprovalLog: commLog,
+              stagingDate: normalizeDate(r["staging date"]),
+              qaDate: normalizeDate(r["qa date"]),
+              uatDate: normalizeDate(r["uat date"]),
+              goLiveDate: normalizeDate(r["go-live date"] || r["go live date"]),
+              stageOverride: String(r["stage override"]).toLowerCase() === "yes",
+              notes: String(r["notes"] || ""),
+            };
+
+            return ticket;
+          })
+          .filter((t): t is Ticket => t !== null);
+
+        if (parsedTickets.length > 0) {
           setTickets((prev) => {
-            const map = new Map(prev.map((t) => [t.id, t]));
-            data.forEach((t) => map.set(t.id, t));
+            const map = new Map(prev.map((t) => [t.ticketId || t.id, t]));
+            parsedTickets.forEach((t) => map.set(t.ticketId || t.id, t));
             return Array.from(map.values());
           });
+        } else {
+          alert("No valid ticket rows found. Check column headers in your XLSX sheet.");
         }
-      } catch {
-        alert("Failed to parse JSON file.");
+      } catch (err) {
+        console.error(err);
+        alert("Failed to parse XLSX file.");
       }
     };
-    reader.readAsText(file);
+
+    reader.readAsArrayBuffer(file);
     e.target.value = "";
   }
 
@@ -253,7 +354,13 @@ export default function App() {
             >
               Import
             </button>
-            <input ref={importRef} type="file" accept=".json" className="hidden" onChange={importJSON} />
+            <input
+              ref={importRef}
+              type="file"
+              accept=".xlsx, .xls"
+              className="hidden"
+              onChange={importXLSX}
+            />
           </div>
 
           {/* New ticket */}
