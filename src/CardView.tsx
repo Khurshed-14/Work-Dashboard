@@ -17,6 +17,15 @@ const MILESTONE_LABELS = [
 
 function getMilestoneFill(t: Ticket): boolean[] {
   const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
+  
+  // Check if goLiveDate is today or in the past
+  const isActuallyLive = !!t.goLiveDate && (() => {
+    const liveDate = new Date(t.goLiveDate + "T00:00:00");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return liveDate <= today;
+  })();
+
   return [
     !!t.conceptNoteDate,
     !!t.brdCreationDate,
@@ -25,7 +34,7 @@ function getMilestoneFill(t: Ticket): boolean[] {
     !!t.stagingDate,
     !!t.qaDate,
     !!t.uatDate,
-    !!t.goLiveDate,
+    isActuallyLive,
   ];
 }
 

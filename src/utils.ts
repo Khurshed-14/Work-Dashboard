@@ -91,8 +91,14 @@ export function milestonesComplete(ticket: Ticket): number {
   if (ticket.stagingDate) count++;
   if (ticket.qaDate) count++;
   if (ticket.uatDate) count++;
-  if (ticket.goLiveDate) count++;
+
+  if (ticket.goLiveDate) {
+    const liveDate = new Date(ticket.goLiveDate + "T00:00:00");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (liveDate <= today) count++;
+  }
+
   return count;
 }
-
 export const TOTAL_MILESTONES = 8;

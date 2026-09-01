@@ -189,8 +189,14 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
   const meta = STAGE_META[form.currentStage];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs">
-      <div className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors cursor-default"
+      >
         {/* Modal header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
           <div className="flex items-center gap-3">
