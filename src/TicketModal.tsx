@@ -69,6 +69,17 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
   const [addingEntry, setAddingEntry] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // Close modal on Escape key press
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   // Auto-derive stage unless overridden
   useEffect(() => {
     if (!form.stageOverride) {
@@ -191,11 +202,11 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors cursor-default"
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors"
       >
         {/* Modal header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
