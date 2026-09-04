@@ -12,8 +12,18 @@ interface Milestone {
 }
 
 const MONTHS_3 = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ];
 
 function parseLocalDate(str: string): Date {
@@ -28,17 +38,58 @@ function formatDate3(d: Date): string {
 }
 
 export default function TicketGantt({ ticket }: Props) {
-  const lastComm = ticket.commercialApprovalLog[ticket.commercialApprovalLog.length - 1];
+  const lastComm =
+    ticket.commercialApprovalLog[ticket.commercialApprovalLog.length - 1];
 
   const milestones: Milestone[] = [
-    { label: "Concept Note",     date: ticket.conceptNoteDate,  color: "text-slate-600 dark:text-zinc-400",   barColor: "bg-slate-500"   },
-    { label: "BRD Draft",        date: ticket.brdCreationDate,  color: "text-blue-600 dark:text-blue-400",   barColor: "bg-blue-500"   },
-    { label: "BRD Approval",     date: ticket.brdApprovalDate,  color: "text-indigo-600 dark:text-indigo-400", barColor: "bg-indigo-500" },
-    { label: "Commercial",       date: lastComm?.date ?? "",    color: "text-amber-600 dark:text-amber-400",  barColor: "bg-amber-500"  },
-    { label: "Staging",          date: ticket.stagingDate,      color: "text-violet-600 dark:text-violet-400", barColor: "bg-violet-500" },
-    { label: "QA",               date: ticket.qaDate,           color: "text-sky-600 dark:text-sky-400",    barColor: "bg-sky-500"    },
-    { label: "UAT",              date: ticket.uatDate,          color: "text-teal-600 dark:text-teal-400",   barColor: "bg-teal-500"   },
-    { label: "Go-Live",          date: ticket.goLiveDate,       color: "text-emerald-600 dark:text-emerald-400", barColor: "bg-emerald-500"},
+    {
+      label: "Concept Note",
+      date: ticket.conceptNoteDate,
+      color: "text-slate-600 dark:text-zinc-400",
+      barColor: "bg-slate-500",
+    },
+    {
+      label: "BRD Draft",
+      date: ticket.brdCreationDate,
+      color: "text-blue-600 dark:text-blue-400",
+      barColor: "bg-blue-500",
+    },
+    {
+      label: "BRD Approval",
+      date: ticket.brdApprovalDate,
+      color: "text-indigo-600 dark:text-indigo-400",
+      barColor: "bg-indigo-500",
+    },
+    {
+      label: "Commercial",
+      date: lastComm?.date ?? "",
+      color: "text-amber-600 dark:text-amber-400",
+      barColor: "bg-amber-500",
+    },
+    {
+      label: "Staging",
+      date: ticket.stagingDate,
+      color: "text-violet-600 dark:text-violet-400",
+      barColor: "bg-violet-500",
+    },
+    {
+      label: "QA",
+      date: ticket.qaDate,
+      color: "text-sky-600 dark:text-sky-400",
+      barColor: "bg-sky-500",
+    },
+    {
+      label: "UAT",
+      date: ticket.uatDate,
+      color: "text-teal-600 dark:text-teal-400",
+      barColor: "bg-teal-500",
+    },
+    {
+      label: "Go-Live",
+      date: ticket.goLiveDate,
+      color: "text-emerald-600 dark:text-emerald-400",
+      barColor: "bg-emerald-500",
+    },
   ].filter((m) => !!m.date);
 
   if (milestones.length === 0) {
@@ -59,7 +110,10 @@ export default function TicketGantt({ ticket }: Props) {
 
   function getProgressPct(d: Date): number {
     const ts = d.getTime();
-    return Math.min(100, Math.max(0, ((ts - timelineStartTs) / totalTimelineDuration) * 100));
+    return Math.min(
+      100,
+      Math.max(0, ((ts - timelineStartTs) / totalTimelineDuration) * 100),
+    );
   }
 
   const startDate = new Date(timelineStartTs);
@@ -72,10 +126,17 @@ export default function TicketGantt({ ticket }: Props) {
 
   while (cur <= endMonthBound) {
     const monthStartTs = cur.getTime();
-    const isStartMonth = cur.getMonth() === startDate.getMonth() && cur.getFullYear() === startDate.getFullYear();
-    
-    const nextMonthTs = new Date(cur.getFullYear(), cur.getMonth() + 1, 1).getTime();
-    const daysLeftInStartMonth = (nextMonthTs - timelineStartTs) / (1000 * 60 * 60 * 24);
+    const isStartMonth =
+      cur.getMonth() === startDate.getMonth() &&
+      cur.getFullYear() === startDate.getFullYear();
+
+    const nextMonthTs = new Date(
+      cur.getFullYear(),
+      cur.getMonth() + 1,
+      1,
+    ).getTime();
+    const daysLeftInStartMonth =
+      (nextMonthTs - timelineStartTs) / (1000 * 60 * 60 * 24);
 
     let pct: number;
     let skipThis = false;
@@ -106,14 +167,20 @@ export default function TicketGantt({ ticket }: Props) {
 
   const today = new Date();
   const todayPct = getProgressPct(today);
-  const isTodayInTimeline = today.getTime() >= timelineStartTs && today.getTime() <= timelineEndTs;
-  const totalDays = Math.max(1, Math.round((timelineEndTs - timelineStartTs) / (1000 * 60 * 60 * 24)));
+  const isTodayInTimeline =
+    today.getTime() >= timelineStartTs && today.getTime() <= timelineEndTs;
+  const totalDays = Math.max(
+    1,
+    Math.round((timelineEndTs - timelineStartTs) / (1000 * 60 * 60 * 24)),
+  );
 
   return (
     <div className="select-none flex flex-col w-full">
       {/* Header */}
       <div className="flex items-center justify-between mb-4 px-1">
-        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">Project Timeline</h2>
+        <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight">
+          Project Timeline
+        </h2>
         <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-zinc-400 font-medium">
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-violet-500/30 border border-violet-500" />
@@ -170,12 +237,22 @@ export default function TicketGantt({ ticket }: Props) {
           {milestones.map((m, i) => {
             const curDate = parseLocalDate(m.date);
             const nextMilestone = milestones[i + 1];
-            const nextDate = nextMilestone ? parseLocalDate(nextMilestone.date) : null;
+            const nextDate = nextMilestone
+              ? parseLocalDate(nextMilestone.date)
+              : null;
 
             const leftPct = getProgressPct(curDate);
             const nextPct = nextDate ? getProgressPct(nextDate) : leftPct;
             const widthPct = Math.max(nextPct - leftPct, 1.5);
-            const phaseDays = nextDate ? Math.max(1, Math.round((nextDate.getTime() - curDate.getTime()) / (1000 * 60 * 60 * 24))) : 0;
+            const phaseDays = nextDate
+              ? Math.max(
+                  1,
+                  Math.round(
+                    (nextDate.getTime() - curDate.getTime()) /
+                      (1000 * 60 * 60 * 24),
+                  ),
+                )
+              : 0;
 
             return (
               <div
@@ -185,12 +262,16 @@ export default function TicketGantt({ ticket }: Props) {
                 {/* Milestone Label & Date */}
                 <div className="w-38 flex-shrink-0 flex items-center justify-between pr-3 z-10">
                   <div className="flex items-center gap-1.5 min-w-0 pr-1.5">
-                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${m.barColor}`} />
+                    <span
+                      className={`w-2 h-2 rounded-full flex-shrink-0 ${m.barColor}`}
+                    />
                     <span className="text-xs font-semibold text-slate-700 dark:text-zinc-200 group-hover:text-slate-900 dark:group-hover:text-white truncate">
                       {m.label}
                     </span>
                   </div>
-                  <span className={`text-[10.5px] font-mono whitespace-nowrap tabular-nums ${m.color} font-semibold flex-shrink-0`}>
+                  <span
+                    className={`text-[10.5px] font-mono whitespace-nowrap tabular-nums ${m.color} font-semibold flex-shrink-0`}
+                  >
                     {formatDate3(curDate)}
                   </span>
                 </div>
@@ -201,19 +282,27 @@ export default function TicketGantt({ ticket }: Props) {
                   <div className="absolute inset-x-0 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full" />
 
                   {/* Phase Duration Fill with High-Contrast Text */}
-                  {nextMilestone && nextDate && nextDate.getTime() > curDate.getTime() && (
-                    <div
-                      className={`absolute h-5 rounded-md opacity-50 dark:opacity-60 group-hover:opacity-85 ${m.barColor} transition-all flex items-center justify-center overflow-hidden px-1`}
-                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                      title={`${m.label} → ${nextMilestone.label}: ${phaseDays} days`}
-                    >
-                      {widthPct >= 3.5 && (
-                        <span className="text-[10.5px] font-mono font-black text-slate-950 dark:text-white whitespace-nowrap leading-none tracking-tight">
-                          {phaseDays}d
-                        </span>
-                      )}
-                    </div>
-                  )}
+                  {nextMilestone &&
+                    nextDate &&
+                    nextDate.getTime() > curDate.getTime() && (
+                      <div
+                        className="absolute h-5 rounded-md flex items-center justify-center overflow-hidden px-1"
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                        title={`${m.label} → ${nextMilestone.label}: ${phaseDays} days`}
+                      >
+                        {/* Background color with opacity that doesn't wash out the text */}
+                        <div
+                          className={`absolute inset-0 opacity-50 dark:opacity-60 group-hover:opacity-85 ${m.barColor} transition-opacity`}
+                        />
+
+                        {/* Completely solid black text on hover and non-hover */}
+                        {widthPct >= 3.5 && (
+                          <span className="relative z-10 text-[10.5px] font-mono font-black text-black dark:text-white group-hover:text-black whitespace-nowrap leading-none tracking-tight">
+                            {phaseDays}d
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                   {/* Milestone Node */}
                   <div
@@ -237,7 +326,9 @@ export default function TicketGantt({ ticket }: Props) {
         <div className="mt-3 pt-2 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400 px-1">
           <span className="font-medium">Total Timeline Span</span>
           <span className="font-bold text-slate-800 dark:text-zinc-200 font-mono tabular-nums bg-slate-100 dark:bg-zinc-800 px-2.5 py-1 rounded-md">
-            {totalDays} days ({formatDate3(new Date(timelineStartTs))} – {formatDate3(new Date(timelineEndTs))} {new Date(timelineEndTs).getFullYear()})
+            {totalDays} days ({formatDate3(new Date(timelineStartTs))} –{" "}
+            {formatDate3(new Date(timelineEndTs))}{" "}
+            {new Date(timelineEndTs).getFullYear()})
           </span>
         </div>
       )}
