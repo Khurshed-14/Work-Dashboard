@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Ticket,
   Stage,
@@ -79,8 +79,12 @@ function BoardCard({
               <span>Live {formatDateShort(t.goLiveDate)}</span>
             ) : t.uatDate ? (
               <span>UAT {formatDateShort(t.uatDate)}</span>
+            ) : t.qaDate ? (
+              <span>QA {formatDateShort(t.qaDate)}</span>
             ) : t.stagingDate ? (
               <span>Staging {formatDateShort(t.stagingDate)}</span>
+            ) : t.kslReleaseDate ? (
+              <span>KSL Rel. {formatDateShort(t.kslReleaseDate)}</span>
             ) : lastCommercial ? (
               <span>
                 Comm: {lastCommercial.status === "Returned for Revision" ? "Returned" : lastCommercial.status}
@@ -120,7 +124,9 @@ interface PendingMove {
   isBackward: boolean;
   commercialStatus: CommercialStatus;
   commercialNote: string;
-  projectedGoLiveDate: string;
+  targetStageDate: string;
+  requiresExplicitDate: boolean;
+  futurePrecedingWarning?: string;
   error?: string;
 }
 
@@ -128,6 +134,16 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
   const [draggedTicketId, setDraggedTicketId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<Stage | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && pendingMove) {
+        setPendingMove(null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingMove]);
 
   function handleDragStart(e: React.DragEvent, id: string) {
     setDraggedTicketId(id);
@@ -147,31 +163,52 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
     setDragOverStage(null);
   }
 
+  function getMilestoneChain(t: Ticket): { stage: Stage; label: string; date: string }[] {
+    return [
+      { stage: "Concept", label: "Concept Note", date: t.conceptNoteDate },
+      { stage: "BRD Drafting", label: "BRD Creation", date: t.brdCreationDate },
+      { stage: "BRD Approval", label: "BRD Approval", date: t.brdApprovalDate },
+      {
+        stage: "Commercial Approval",
+        label: "Commercial Approval",
+        date: t.commercialApprovalLog.length
+          ? t.commercialApprovalLog[t.commercialApprovalLog.length - 1].date
+          : "",
+      },
+      { stage: "Release from KSL", label: "Release from KSL", date: t.kslReleaseDate || "" },
+      { stage: "Staging", label: "Staging", date: t.stagingDate },
+      { stage: "QA", label: "QA", date: t.qaDate },
+      { stage: "UAT", label: "UAT", date: t.uatDate },
+      { stage: "Projected to Go Live", label: "Go-Live", date: t.goLiveDate },
+    ];
+  }
+
   function getLatestPrecedingDate(
     t: Ticket,
     targetStage: Stage,
     targetDate: string
   ): { label: string; date: string } | null {
     const targetIdx = STAGES.indexOf(targetStage);
+    const chain = getMilestoneChain(t);
 
-    const stageDates: { stage: Stage; label: string; date: string }[] = [
-      { stage: "Concept", label: "Concept Note", date: t.conceptNoteDate },
-      { stage: "BRD Drafting", label: "BRD Creation", date: t.brdCreationDate },
-      { stage: "BRD Approval", label: "BRD Approval", date: t.brdApprovalDate },
-      {
-        stage: "Commercial Approval",
-        label: "Commercial",
-        date: t.commercialApprovalLog.length
-          ? t.commercialApprovalLog[t.commercialApprovalLog.length - 1].date
-          : "",
-      },
-      { stage: "Staging", label: "Staging", date: t.stagingDate },
-      { stage: "QA", label: "QA", date: t.qaDate },
-      { stage: "UAT", label: "UAT", date: t.uatDate },
-    ];
-
-    for (const item of stageDates) {
+    for (const item of chain) {
       if (STAGES.indexOf(item.stage) < targetIdx && item.date && item.date > targetDate) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  function getPrecedingFutureMilestone(
+    t: Ticket,
+    targetStage: Stage,
+    today: string
+  ): { label: string; date: string } | null {
+    const targetIdx = STAGES.indexOf(targetStage);
+    const chain = getMilestoneChain(t);
+
+    for (const item of chain) {
+      if (STAGES.indexOf(item.stage) < targetIdx && item.date && item.date > today) {
         return item;
       }
     }
@@ -190,19 +227,31 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
     const fromIndex = STAGES.indexOf(ticket.currentStage);
     const toIndex = STAGES.indexOf(targetStage);
     const today = getTodayString();
-    const initialProjected = ticket.goLiveDate && ticket.goLiveDate >= today ? ticket.goLiveDate : today;
+
+    const isExplicitDateStage =
+      targetStage === "Release from KSL" || targetStage === "Projected to Go Live";
+
+    const futurePreceding = getPrecedingFutureMilestone(ticket, targetStage, today);
+    const requiresExplicitDate = Boolean(isExplicitDateStage || futurePreceding);
+
+    let initialDate = today;
+    if (targetStage === "Release from KSL") {
+      initialDate = ticket.kslReleaseDate && ticket.kslReleaseDate >= today ? ticket.kslReleaseDate : today;
+    } else if (targetStage === "Projected to Go Live") {
+      initialDate = ticket.goLiveDate && ticket.goLiveDate >= today ? ticket.goLiveDate : today;
+    } else if (futurePreceding) {
+      initialDate = futurePreceding.date;
+    }
 
     let error = "";
-    if (targetStage !== "Projected to Go Live") {
-      const violatingPreceding = getLatestPrecedingDate(ticket, targetStage, today);
-      if (violatingPreceding) {
-        error = `Cannot set ${targetStage} to today (${today}) because preceding stage ${violatingPreceding.label} has a later date (${violatingPreceding.date}).`;
-      }
-    } else {
-      const violatingPreceding = getLatestPrecedingDate(ticket, targetStage, initialProjected);
-      if (violatingPreceding) {
-        error = `Projected Go-Live date (${initialProjected}) cannot be earlier than ${violatingPreceding.label} (${violatingPreceding.date}).`;
-      }
+    const violatingPreceding = getLatestPrecedingDate(ticket, targetStage, initialDate);
+    if (violatingPreceding) {
+      error = `Selected date (${initialDate}) cannot be earlier than preceding stage ${violatingPreceding.label} (${violatingPreceding.date}).`;
+    }
+
+    let futurePrecedingWarning = "";
+    if (futurePreceding) {
+      futurePrecedingWarning = `Notice: Preceding stage "${futurePreceding.label}" has a future date (${futurePreceding.date}). Please confirm or provide a compliant stage date.`;
     }
 
     setPendingMove({
@@ -213,34 +262,37 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
       isBackward: toIndex < fromIndex,
       commercialStatus: "Sent",
       commercialNote: "",
-      projectedGoLiveDate: initialProjected,
+      targetStageDate: initialDate,
+      requiresExplicitDate,
+      futurePrecedingWarning,
       error,
     });
   }
 
-  function handleProjectedDateChange(newDate: string) {
+  function handleStageDateChange(newDate: string) {
     if (!pendingMove) return;
     let error = "";
     if (!newDate) {
-      error = "Projected Go-Live date is required.";
+      error = "A valid stage date is required.";
     } else {
       const violating = getLatestPrecedingDate(pendingMove.ticket, pendingMove.toStage, newDate);
       if (violating) {
-        error = `Projected date (${newDate}) cannot be earlier than ${violating.label} (${violating.date}).`;
+        error = `Date (${newDate}) cannot be earlier than ${violating.label} (${violating.date}).`;
       }
     }
 
     setPendingMove({
       ...pendingMove,
-      projectedGoLiveDate: newDate,
+      targetStageDate: newDate,
       error,
     });
   }
 
   function applyStageMove() {
     if (!pendingMove || pendingMove.error) return;
-    const { ticket, toStage, commercialStatus, commercialNote, projectedGoLiveDate } = pendingMove;
+    const { ticket, toStage, commercialStatus, commercialNote, targetStageDate } = pendingMove;
     const today = getTodayString();
+    const effectiveDate = pendingMove.requiresExplicitDate ? targetStageDate : today;
 
     const updated: Ticket = {
       ...ticket,
@@ -250,41 +302,41 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
 
     switch (toStage) {
       case "Concept":
-        updated.conceptNoteDate = today;
+        updated.conceptNoteDate = effectiveDate;
         break;
       case "BRD Drafting":
-        updated.brdCreationDate = today;
+        updated.brdCreationDate = effectiveDate;
         break;
       case "BRD Approval":
-        updated.brdApprovalDate = today;
+        updated.brdApprovalDate = effectiveDate;
         break;
       case "Commercial Approval": {
         const newEntry: CommercialEntry = {
           id: newId(),
-          date: today,
+          date: effectiveDate,
           status: commercialStatus,
           note: commercialNote.trim() || undefined,
         };
         updated.commercialApprovalLog = [...(updated.commercialApprovalLog || []), newEntry];
         break;
       }
+      case "Release from KSL":
+        updated.kslReleaseDate = effectiveDate;
+        break;
       case "Staging":
-        updated.stagingDate = today;
+        updated.stagingDate = effectiveDate;
         break;
       case "QA":
-        updated.qaDate = today;
+        updated.qaDate = effectiveDate;
         break;
       case "UAT":
-        updated.uatDate = today;
-        break;
-      case "Pending Go Live":
-        updated.goLiveDate = today;
+        updated.uatDate = effectiveDate;
         break;
       case "Projected to Go Live":
-        updated.goLiveDate = projectedGoLiveDate;
+        updated.goLiveDate = effectiveDate;
         break;
       case "Live":
-        updated.goLiveDate = today;
+        updated.goLiveDate = effectiveDate;
         break;
     }
 
@@ -294,7 +346,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
 
   return (
     <div className="flex-1 w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
-      <div className="flex gap-1.5 h-full px-3 py-3 w-full">
+      <div className="flex gap-1.5 h-full px-3 py-3 w-full overflow-x-auto overflow-y-hidden pb-2">
         {STAGES.map((stage) => {
           const meta = STAGE_META[stage];
           const cards = tickets.filter((t) => t.currentStage === stage);
@@ -306,7 +358,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
               onDragOver={(e) => handleDragOver(e, stage)}
               onDragLeave={handleDragLeave}
               onDrop={(e) => handleDrop(e, stage)}
-              className={`flex flex-col flex-1 min-w-0 rounded-xl border transition-colors overflow-hidden ${
+              className={`flex flex-col flex-1 min-w-[155px] rounded-xl border transition-colors overflow-hidden ${
                 isOver
                   ? "bg-violet-500/10 border-violet-500/50 dark:border-violet-500/40"
                   : "bg-slate-200/60 dark:bg-zinc-900/40 border-slate-200/80 dark:border-white/5"
@@ -325,8 +377,8 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
                 </span>
               </div>
 
-              {/* Cards list */}
-              <div className="flex-1 overflow-y-auto p-1.5 space-y-1.5">
+              {/* Cards list with sleek, unobtrusive scroll container */}
+              <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5 pr-1 space-y-1.5">
                 {cards.length === 0 && (
                   <div className="text-center py-8 text-slate-400 dark:text-zinc-500 text-[11px] font-medium">
                     No tickets
@@ -348,10 +400,16 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
         })}
       </div>
 
-      {/* Confirmation, Commercial & Projected Date Modal */}
+      {/* Confirmation & Target Date Modal */}
       {pendingMove && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 overflow-hidden">
+        <div
+          onClick={() => setPendingMove(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 overflow-hidden cursor-default"
+          >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
               {pendingMove.error ? (
                 <span className="text-red-500">🚫 Invalid Transition</span>
@@ -374,43 +432,48 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
               </div>
             )}
 
-            {/* Stage-specific date actions */}
-            {!pendingMove.error && pendingMove.toStage !== "Projected to Go Live" && (
-              <div className="bg-slate-50 dark:bg-zinc-800/60 p-3 rounded-lg border border-slate-200 dark:border-white/5 mb-4 text-xs text-slate-600 dark:text-zinc-400">
-                <span className="font-semibold text-slate-700 dark:text-zinc-200">Date Action: </span>
-                {pendingMove.toStage === "Commercial Approval" ? (
-                  <span>
-                    Appends a new entry to the Commercial Approval Log dated <b>today ({getTodayString()})</b>.
-                  </span>
-                ) : (
-                  <span>
-                    Updates the <b>{pendingMove.toStage}</b> date to <b>today ({getTodayString()})</b>.
-                  </span>
-                )}
+            {pendingMove.futurePrecedingWarning && (
+              <div className="bg-amber-50 dark:bg-amber-950/40 p-3 rounded-lg border border-amber-300 dark:border-amber-700/50 mb-4 text-xs text-amber-800 dark:text-amber-300">
+                {pendingMove.futurePrecedingWarning}
               </div>
             )}
 
-            {/* Projected Go-Live Date Input */}
-            {pendingMove.toStage === "Projected to Go Live" && (
-              <div className="mb-4 bg-cyan-500/10 border border-cyan-500/20 p-3.5 rounded-xl space-y-2">
-                <label className="block text-[11px] font-bold text-cyan-900 dark:text-cyan-200 uppercase tracking-wider">
-                  Target Projected Go-Live Date <span className="text-red-500">*</span>
+            {pendingMove.requiresExplicitDate ? (
+              <div className="mb-4 bg-fuchsia-500/10 border border-fuchsia-500/20 p-3.5 rounded-xl space-y-2">
+                <label className="block text-[11px] font-bold text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
+                  Target Date for {pendingMove.toStage} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="date"
                   min="1900-01-01"
                   max="2099-12-31"
-                  value={pendingMove.projectedGoLiveDate}
-                  onChange={(e) => handleProjectedDateChange(e.target.value)}
-                  className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                  value={pendingMove.targetStageDate}
+                  onChange={(e) => handleStageDateChange(e.target.value)}
+                  className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
                 />
                 <p className="text-[10px] text-slate-500 dark:text-zinc-400">
-                  Select the future date planned for production release.
+                  {pendingMove.toStage === "Release from KSL"
+                    ? "Specify the planned or actual date for release delivery from KSL."
+                    : "Specify the designated date for this milestone transition."}
                 </p>
               </div>
+            ) : (
+              !pendingMove.error && (
+                <div className="bg-slate-50 dark:bg-zinc-800/60 p-3 rounded-lg border border-slate-200 dark:border-white/5 mb-4 text-xs text-slate-600 dark:text-zinc-400">
+                  <span className="font-semibold text-slate-700 dark:text-zinc-200">Date Action: </span>
+                  {pendingMove.toStage === "Commercial Approval" ? (
+                    <span>
+                      Appends a new entry to the Commercial Approval Log dated <b>today ({getTodayString()})</b>.
+                    </span>
+                  ) : (
+                    <span>
+                      Updates the <b>{pendingMove.toStage}</b> date to <b>today ({getTodayString()})</b>.
+                    </span>
+                  )}
+                </div>
+              )
             )}
 
-            {/* Commercial Option Form */}
             {!pendingMove.error && pendingMove.toStage === "Commercial Approval" && (
               <div className="mb-4 space-y-3 bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl">
                 <div>
@@ -460,7 +523,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
               </button>
               <button
                 onClick={applyStageMove}
-                disabled={!!pendingMove.error || (pendingMove.toStage === "Projected to Go Live" && !pendingMove.projectedGoLiveDate)}
+                disabled={!!pendingMove.error || (pendingMove.requiresExplicitDate && !pendingMove.targetStageDate)}
                 className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-colors shadow-sm"
               >
                 Confirm Move

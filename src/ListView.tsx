@@ -15,15 +15,31 @@ type SortKey =
   | "conceptNoteDate"
   | "brdCreationDate"
   | "brdApprovalDate"
+  | "kslReleaseDate"
   | "stagingDate"
   | "qaDate"
   | "uatDate"
+  | "projectedGoLive"
   | "goLiveDate";
 
-function DateCell({ value, highlight }: { value: string; highlight?: boolean }) {
+function DateCell({
+  value,
+  colorScheme,
+}: {
+  value?: string;
+  colorScheme?: "emerald" | "cyan";
+}) {
   if (!value) return <span className="text-slate-400 dark:text-zinc-600 tabular-nums text-xs">—</span>;
+
+  let textClass = "text-slate-600 dark:text-zinc-400";
+  if (colorScheme === "emerald") {
+    textClass = "text-emerald-600 dark:text-emerald-400 font-semibold";
+  } else if (colorScheme === "cyan") {
+    textClass = "text-cyan-600 dark:text-cyan-400 font-semibold";
+  }
+
   return (
-    <span className={`tabular-nums text-xs ${highlight ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-slate-600 dark:text-zinc-400"}`}>
+    <span className={`tabular-nums text-xs ${textClass}`}>
       {formatDateShort(value)}
     </span>
   );
@@ -53,9 +69,22 @@ export default function ListView({ tickets, onOpen }: Props) {
     }
     if (dateFrom) list = list.filter((t) => t.goLiveDate && t.goLiveDate >= dateFrom);
     if (dateTo) list = list.filter((t) => t.goLiveDate && t.goLiveDate <= dateTo);
+
     return list.sort((a, b) => {
-      const av = (a[sortKey as keyof Ticket] ?? "") as string;
-      const bv = (b[sortKey as keyof Ticket] ?? "") as string;
+      let av = "";
+      let bv = "";
+
+      if (sortKey === "projectedGoLive") {
+        av = a.currentStage === "Projected to Go Live" ? a.goLiveDate || "" : "";
+        bv = b.currentStage === "Projected to Go Live" ? b.goLiveDate || "" : "";
+      } else if (sortKey === "goLiveDate") {
+        av = a.currentStage === "Live" ? a.goLiveDate || "" : "";
+        bv = b.currentStage === "Live" ? b.goLiveDate || "" : "";
+      } else {
+        av = (a[sortKey as keyof Ticket] ?? "") as string;
+        bv = (b[sortKey as keyof Ticket] ?? "") as string;
+      }
+
       const cmp = String(av).localeCompare(String(bv));
       return sortAsc ? cmp : -cmp;
     });
@@ -143,7 +172,7 @@ export default function ListView({ tickets, onOpen }: Props) {
 
           {/* Go-live date range */}
           <div className="flex items-center gap-1.5 ml-auto">
-            <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">Go-Live:</span>
+            <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">Date Range:</span>
             <input
               type="date"
               value={dateFrom}
@@ -189,7 +218,7 @@ export default function ListView({ tickets, onOpen }: Props) {
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
               <tr className="border-b border-slate-200 dark:border-white/8">
                 <SortTh col="ticketId" label="ID" width="w-28" />
-                <SortTh col="title" label="Title" />
+                <SortTh col="title" label="Title" width="min-w-[220px]" />
                 <SortTh col="currentStage" label="Stage" width="w-40" />
                 <SortTh col="createdAt" label="Created" width="w-28" />
                 <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
@@ -198,10 +227,12 @@ export default function ListView({ tickets, onOpen }: Props) {
                 <th className="text-left pb-3 pr-4 w-36 whitespace-nowrap">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Commercial</span>
                 </th>
+                <SortTh col="kslReleaseDate" label="Release KSL" width="w-28" />
                 <SortTh col="stagingDate" label="Staging" width="w-28" />
                 <SortTh col="qaDate" label="QA" width="w-24" />
                 <SortTh col="uatDate" label="UAT" width="w-24" />
-                <SortTh col="goLiveDate" label="Go-Live" width="w-28" />
+                <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-32" />
+                <SortTh col="goLiveDate" label="Live" width="w-28" />
                 <th className="text-left pb-3 whitespace-nowrap">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Remarks</span>
                 </th>
@@ -211,33 +242,40 @@ export default function ListView({ tickets, onOpen }: Props) {
               {filtered.map((t) => {
                 const meta = STAGE_META[t.currentStage];
                 const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
+
+                const isProjected = t.currentStage === "Projected to Go Live";
+                const isLive = t.currentStage === "Live";
+
+                const projectedDate = isProjected ? t.goLiveDate : "";
+                const liveDate = isLive ? t.goLiveDate : "";
+
                 return (
                   <tr
                     key={t.id}
                     onClick={() => onOpen(t)}
                     className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
                   >
-                    <td className="py-3 pr-4">
+                    <td className="py-3 pr-4 align-top">
                       <span className="font-mono text-xs text-slate-600 dark:text-zinc-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-medium transition-colors">
                         {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                       </span>
                     </td>
-                    <td className="py-3 pr-4">
-                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 leading-snug max-w-[240px] block truncate">
+                    <td className="py-3 pr-4 align-top">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 leading-normal min-w-[200px] block whitespace-normal break-words">
                         {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
                       </span>
                     </td>
-                    <td className="py-3 pr-4">
+                    <td className="py-3 pr-4 align-top">
                       <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
                         {t.currentStage}
                       </span>
                     </td>
-                    <td className="py-3 pr-4"><DateCell value={t.createdAt} /></td>
-                    <td className="py-3 pr-4"><DateCell value={t.conceptNoteDate} /></td>
-                    <td className="py-3 pr-4"><DateCell value={t.brdCreationDate} /></td>
-                    <td className="py-3 pr-4"><DateCell value={t.brdApprovalDate} /></td>
-                    <td className="py-3 pr-4">
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.createdAt} /></td>
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.conceptNoteDate} /></td>
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.brdCreationDate} /></td>
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.brdApprovalDate} /></td>
+                    <td className="py-3 pr-4 align-top">
                       {lastComm ? (
                         <div className="flex flex-col gap-0.5">
                           <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${COMMERCIAL_STATUS_META[lastComm.status].bg} ${COMMERCIAL_STATUS_META[lastComm.status].text}`}>
@@ -249,11 +287,17 @@ export default function ListView({ tickets, onOpen }: Props) {
                         <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>
                       )}
                     </td>
-                    <td className="py-3 pr-4"><DateCell value={t.stagingDate} /></td>
-                    <td className="py-3 pr-4"><DateCell value={t.qaDate} /></td>
-                    <td className="py-3 pr-4"><DateCell value={t.uatDate} /></td>
-                    <td className="py-3 pr-4"><DateCell value={t.goLiveDate} highlight /></td>
-                    <td className="py-3">
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.kslReleaseDate} /></td>
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.stagingDate} /></td>
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.qaDate} /></td>
+                    <td className="py-3 pr-4 align-top"><DateCell value={t.uatDate} /></td>
+                    <td className="py-3 pr-4 align-top">
+                      <DateCell value={projectedDate} colorScheme="cyan" />
+                    </td>
+                    <td className="py-3 pr-4 align-top">
+                      <DateCell value={liveDate} colorScheme="emerald" />
+                    </td>
+                    <td className="py-3 align-top">
                       {t.notes
                         ? <span className="text-[11px] text-slate-500 dark:text-zinc-400 max-w-[180px] block truncate">{t.notes}</span>
                         : <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>

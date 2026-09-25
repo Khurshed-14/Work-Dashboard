@@ -3,10 +3,10 @@ export type Stage =
   | "BRD Drafting"
   | "BRD Approval"
   | "Commercial Approval"
+  | "Release from KSL"
   | "Staging"
   | "QA"
   | "UAT"
-  | "Pending Go Live"
   | "Projected to Go Live"
   | "Live";
 
@@ -15,10 +15,10 @@ export const STAGES: Stage[] = [
   "BRD Drafting",
   "BRD Approval",
   "Commercial Approval",
+  "Release from KSL",
   "Staging",
   "QA",
   "UAT",
-  "Pending Go Live",
   "Projected to Go Live",
   "Live",
 ];
@@ -50,6 +50,7 @@ export interface Ticket {
   brdCreationDate: string;
   brdApprovalDate: string;
   commercialApprovalLog: CommercialEntry[];
+  kslReleaseDate?: string;
   stagingDate: string;
   qaDate: string;
   uatDate: string;
@@ -70,11 +71,11 @@ export const STAGE_META: Record<
   }
 > = {
   Concept: {
-    dotColor: "bg-slate-400 dark:bg-zinc-500",
-    badgeBg: "bg-slate-100 dark:bg-zinc-800",
-    badgeText: "text-slate-700 dark:text-zinc-300 font-semibold",
-    cardAccent: "border-l-slate-400 dark:border-l-zinc-500",
-    headerText: "text-slate-700 dark:text-zinc-400",
+    dotColor: "bg-amber-800 dark:bg-amber-600",
+    badgeBg: "bg-amber-900/15 dark:bg-amber-950/70 border border-amber-800/30 dark:border-amber-700/40",
+    badgeText: "text-amber-900 dark:text-amber-300 font-semibold",
+    cardAccent: "border-l-amber-800 dark:border-l-amber-600",
+    headerText: "text-amber-900 dark:text-amber-400",
   },
   "BRD Drafting": {
     dotColor: "bg-blue-500",
@@ -97,6 +98,13 @@ export const STAGE_META: Record<
     cardAccent: "border-l-amber-500",
     headerText: "text-amber-700 dark:text-amber-400",
   },
+  "Release from KSL": {
+    dotColor: "bg-fuchsia-600 dark:bg-fuchsia-400",
+    badgeBg: "bg-fuchsia-100 dark:bg-fuchsia-950/60 border border-fuchsia-300 dark:border-fuchsia-800/40",
+    badgeText: "text-fuchsia-900 dark:text-fuchsia-300 font-semibold",
+    cardAccent: "border-l-fuchsia-600 dark:border-l-fuchsia-400",
+    headerText: "text-fuchsia-900 dark:text-fuchsia-400",
+  },
   Staging: {
     dotColor: "bg-violet-500",
     badgeBg: "bg-violet-100/80 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800/40",
@@ -117,13 +125,6 @@ export const STAGE_META: Record<
     badgeText: "text-teal-800 dark:text-teal-300 font-semibold",
     cardAccent: "border-l-teal-500",
     headerText: "text-teal-700 dark:text-teal-400",
-  },
-  "Pending Go Live": {
-    dotColor: "bg-orange-500",
-    badgeBg: "bg-orange-100/80 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-800/40",
-    badgeText: "text-orange-800 dark:text-orange-300 font-semibold",
-    cardAccent: "border-l-orange-500",
-    headerText: "text-orange-700 dark:text-orange-400",
   },
   "Projected to Go Live": {
     dotColor: "bg-cyan-600 dark:bg-cyan-400",

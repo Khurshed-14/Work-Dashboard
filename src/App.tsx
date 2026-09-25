@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import * as XLSX from "xlsx";
 import { Ticket, Stage, CommercialEntry, CommercialStatus } from "./types";
 import BoardView from "./BoardView";
@@ -11,6 +11,14 @@ import TicketGantt from "./TicketGantt";
 
 const STORAGE_KEY = "ngn-tickets";
 const THEME_KEY = "ngn-theme";
+
+function getTodayString(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 function loadTickets(): Ticket[] {
   try {
@@ -25,7 +33,6 @@ function saveTickets(tickets: Ticket[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets));
 }
 
-// Converts date objects, serial numbers, or strings from Excel into YYYY-MM-DD
 function parseExcelDate(val: any): string {
   if (!val) return "";
   if (val instanceof Date && !isNaN(val.getTime())) {
@@ -55,7 +62,6 @@ function parseExcelDate(val: any): string {
   return s;
 }
 
-// Parses commercial history logs exported by the app or raw status cells
 function parseCommercialEntries(
   historyStr?: string,
   statusStr?: string,
@@ -93,6 +99,11 @@ function parseCommercialEntries(
 
 type Tab = "home" | "board" | "records" | "calendar";
 
+interface DuePromptState {
+  ticket: Ticket;
+  type: "ksl" | "golive";
+}
+
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [tickets, setTickets] = useState<Ticket[]>(loadTickets);
@@ -101,6 +112,11 @@ export default function App() {
   const [editingTicket, setEditingTicket] = useState<Ticket | null | undefined>(undefined);
   const [ganttTicket, setGanttTicket] = useState<Ticket | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  const [duePrompt, setDuePrompt] = useState<DuePromptState | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<string>("");
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const [promptDismissedKeys, setPromptDismissedKeys] = useState<string[]>([]);
 
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     return (localStorage.getItem(THEME_KEY) as "light" | "dark") || "dark";
@@ -112,7 +128,7 @@ export default function App() {
     saveTickets(tickets);
   }, [tickets]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (theme === "dark") {
       root.classList.add("dark");
@@ -122,8 +138,121 @@ export default function App() {
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (showClearConfirm) {
+        setShowClearConfirm(false);
+      } else if (ganttTicket) {
+        setGanttTicket(null);
+      } else if (duePrompt) {
+        handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showClearConfirm, ganttTicket, duePrompt]);
+
+  // Prompt ONLY if the date has elapsed (< today), NOT on the day itself
+  useEffect(() => {
+    if (!loggedIn) return;
+    const today = getTodayString();
+
+    // 1. Check KSL Release strictly past
+    const kslCandidate = tickets.find(
+      (t) =>
+        t.currentStage === "Release from KSL" &&
+        t.kslReleaseDate &&
+        t.kslReleaseDate < today &&
+        !promptDismissedKeys.includes(`${t.id}_ksl`)
+    );
+
+    if (kslCandidate && !duePrompt) {
+      setDuePrompt({ ticket: kslCandidate, type: "ksl" });
+      setRescheduleDate(today);
+      setIsRescheduling(false);
+      return;
+    }
+
+    // 2. Check Go-Live strictly past
+    const goLiveCandidate = tickets.find(
+      (t) =>
+        t.currentStage === "Projected to Go Live" &&
+        t.goLiveDate &&
+        t.goLiveDate < today &&
+        !promptDismissedKeys.includes(`${t.id}_golive`)
+    );
+
+    if (goLiveCandidate && !duePrompt) {
+      setDuePrompt({ ticket: goLiveCandidate, type: "golive" });
+      setRescheduleDate(today);
+      setIsRescheduling(false);
+    }
+  }, [tickets, loggedIn, promptDismissedKeys, duePrompt]);
+
+  function handleConfirmPromptSuccess(prompt: DuePromptState) {
+    const today = getTodayString();
+    if (prompt.type === "ksl") {
+      const updated: Ticket = {
+        ...prompt.ticket,
+        kslReleaseDate: prompt.ticket.kslReleaseDate || today,
+        currentStage: "Staging",
+        stagingDate: today,
+        stageOverride: true,
+      };
+      handleUpdateTicket(updated);
+    } else {
+      const updated: Ticket = {
+        ...prompt.ticket,
+        currentStage: "Live",
+        goLiveDate: prompt.ticket.goLiveDate || today,
+        stageOverride: true,
+      };
+      handleUpdateTicket(updated);
+    }
+    setDuePrompt(null);
+    setIsRescheduling(false);
+  }
+
+  function handleSaveReschedule(prompt: DuePromptState) {
+    if (!rescheduleDate) return;
+    if (prompt.type === "ksl") {
+      const updated: Ticket = {
+        ...prompt.ticket,
+        kslReleaseDate: rescheduleDate,
+        currentStage: "Release from KSL",
+        stageOverride: true,
+      };
+      handleUpdateTicket(updated);
+    } else {
+      const updated: Ticket = {
+        ...prompt.ticket,
+        goLiveDate: rescheduleDate,
+        currentStage: "Projected to Go Live",
+        stageOverride: true,
+      };
+      handleUpdateTicket(updated);
+    }
+    setDuePrompt(null);
+    setIsRescheduling(false);
+  }
+
+  function handleDismissPrompt(dismissKey: string) {
+    setPromptDismissedKeys((prev) => [...prev, dismissKey]);
+    setDuePrompt(null);
+    setIsRescheduling(false);
+  }
+
   function toggleTheme() {
+    const root = document.documentElement;
+    root.classList.add("disable-transitions");
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        root.classList.remove("disable-transitions");
+      });
+    });
   }
 
   function handleSave(t: Ticket) {
@@ -173,6 +302,7 @@ export default function App() {
         "Commercial Status": lastComm?.status || "",
         "Commercial Date": lastComm?.date || "",
         "Commercial History": commHistory,
+        "Release from KSL": t.kslReleaseDate || "",
         "Staging Date": t.stagingDate || "",
         "QA Date": t.qaDate || "",
         "UAT Date": t.uatDate || "",
@@ -245,11 +375,16 @@ export default function App() {
           const parsedTickets: Ticket[] = rows.map((r, i) => {
             const rawId = String(r["Ticket ID"] || r["NGN ID"] || `PROJECT-${i + 1}`).trim();
             const rawTitle = String(r["Title"] || r["Feature/Task Name"] || "Untitled").trim();
-            const currentStage = (r["Current Stage"] || r["Status"] || "Concept") as Stage;
+            let currentStage = (r["Current Stage"] || r["Status"] || "Concept") as Stage;
+            if ((currentStage as string) === "Pending Go Live") {
+              currentStage = "Projected to Go Live";
+            }
+
             const createdAt = parseExcelDate(r["Created At"] || r["Concept Note received from Business"]);
             const conceptNoteDate = parseExcelDate(r["Concept Note Date"] || r["Concept Note provided (NGN Creation)"]);
             const brdCreationDate = parseExcelDate(r["BRD Creation Date (KSL)"]);
             const brdApprovalDate = parseExcelDate(r["BRD Approval Date (Nagad)"] || r["BRD Finalization Date (from Nagad to KSL)"]);
+            const kslReleaseDate = parseExcelDate(r["Release from KSL"] || r["KSL Release Date"]);
             const stagingDate = parseExcelDate(r["Staging Date"] || r["Deployment on Nagad Staging Server"]);
             const qaDate = parseExcelDate(r["QA Date"] || r["QA Release Date (from KSL to Nagad)"]);
             const uatDate = parseExcelDate(r["UAT Date"] || r["UAT Completion Date"]);
@@ -272,6 +407,7 @@ export default function App() {
               brdCreationDate,
               brdApprovalDate,
               commercialApprovalLog,
+              kslReleaseDate,
               stagingDate,
               qaDate,
               uatDate,
@@ -306,11 +442,10 @@ export default function App() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden transition-colors">
+    <div className="flex flex-col h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
       {/* Top bar */}
       <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950">
         <div className="flex items-center gap-3 px-5 h-13 border-b border-slate-100 dark:border-white/5">
-          {/* Logo */}
           <div className="flex items-center gap-2 mr-2">
             <div className="w-6 h-6 rounded-md bg-orange-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-orange-600/30">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -326,7 +461,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Tab nav */}
           <nav className="flex bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg p-0.5 gap-0.5">
             {(
               [
@@ -351,13 +485,11 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Search */}
           {tab !== "calendar" && tab !== "records" && (
             <div className="relative flex-1 max-w-xs">
               <svg
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
-                width="13" height="13" viewBox="0 0 13 13" fill="none"
-              >
+                width="13" height="13" viewBox="0 0 13 13" fill="none">
                 <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
                 <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
@@ -372,7 +504,6 @@ export default function App() {
 
           <div className="flex-1" />
 
-          {/* Theme Toggle Button */}
           <button
             onClick={toggleTheme}
             aria-label="Toggle theme"
@@ -390,7 +521,6 @@ export default function App() {
             )}
           </button>
 
-          {/* Export / Import */}
           <div className="flex items-center gap-1.5">
             <button
               onClick={exportXLSX}
@@ -412,8 +542,7 @@ export default function App() {
               onChange={handleImportFile}
             />
 
-            {/* Clear All Button */}
-            {tickets.length > 0 && (
+            {tab !== "calendar" && tickets.length > 0 && (
               <button
                 onClick={() => setShowClearConfirm(true)}
                 title="Delete all records"
@@ -431,7 +560,6 @@ export default function App() {
             )}
           </div>
 
-          {/* New ticket */}
           <button
             onClick={() => setEditingTicket(null)}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-md shadow-orange-600/25"
@@ -495,8 +623,14 @@ export default function App() {
 
       {/* Gantt modal */}
       {ganttTicket && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm">
-          <div className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <div 
+          onClick={() => setGanttTicket(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden cursor-default"
+          >
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">{ganttTicket.ticketId}</span>
@@ -518,8 +652,14 @@ export default function App() {
 
       {/* Delete All Confirmation Modal */}
       {showClearConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden">
+        <div 
+          onClick={() => setShowClearConfirm(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
+          >
             <div className="flex items-center gap-3 mb-3">
               <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/50 flex items-center justify-center text-red-600 dark:text-red-400 flex-shrink-0">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -558,6 +698,119 @@ export default function App() {
                 Yes, Delete All Records
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Due / Past Stage Verification Prompt */}
+      {duePrompt && (
+        <div 
+          onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-xl ${
+                  duePrompt.type === "ksl"
+                    ? "bg-fuchsia-100 dark:bg-fuchsia-950/60 text-fuchsia-600 dark:text-fuchsia-400"
+                    : "bg-cyan-100 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400"
+                }`}
+              >
+                {duePrompt.type === "ksl" ? "📦" : "🚀"}
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-zinc-400">
+                  {duePrompt.ticket.ticketId}
+                </span>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  {duePrompt.type === "ksl"
+                    ? "Was Release Provided from KSL?"
+                    : "Did this ticket go live?"}
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-3 leading-relaxed">
+              <strong className="text-slate-900 dark:text-white font-semibold">{duePrompt.ticket.title}</strong>{" "}
+              {duePrompt.type === "ksl" ? (
+                <span>
+                  had a scheduled release from KSL on{" "}
+                  <span className="font-mono font-semibold text-fuchsia-700 dark:text-fuchsia-400">
+                    {duePrompt.ticket.kslReleaseDate}
+                  </span>
+                  .
+                </span>
+              ) : (
+                <span>
+                  was projected to go live on{" "}
+                  <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-400">
+                    {duePrompt.ticket.goLiveDate}
+                  </span>
+                  .
+                </span>
+              )}
+            </p>
+
+            {isRescheduling ? (
+              <div className="mb-5 bg-slate-50 dark:bg-zinc-800/80 p-3.5 rounded-xl border border-slate-200 dark:border-white/8 space-y-2">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
+                  New Target Date
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+                />
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    onClick={() => setIsRescheduling(false)}
+                    className="px-3 py-1 text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-800"
+                  >
+                    Back
+                  </button>
+                  <button
+                    onClick={() => handleSaveReschedule(duePrompt)}
+                    disabled={!rescheduleDate}
+                    className="px-3 py-1 bg-violet-600 hover:bg-violet-500 text-white rounded-lg text-xs font-semibold"
+                  >
+                    Save Reschedule
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2 mb-2">
+                <button
+                  onClick={() => handleConfirmPromptSuccess(duePrompt)}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/25 active:scale-[0.98]"
+                >
+                  {duePrompt.type === "ksl"
+                    ? "✓ Yes, provided from KSL (advance to Staging)"
+                    : "✓ Yes, it went Live"}
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setIsRescheduling(true)}
+                    className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-semibold transition-colors"
+                  >
+                    No, update target date
+                  </button>
+                  <button
+                    onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}
+                    className="py-2 px-3 rounded-xl text-slate-400 hover:text-slate-600 dark:text-zinc-500 dark:hover:text-zinc-300 text-xs font-medium"
+                    title="Remind me next time"
+                  >
+                    Later
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

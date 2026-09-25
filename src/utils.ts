@@ -4,7 +4,7 @@ export function newId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-export function formatDate(dateStr: string): string {
+export function formatDate(dateStr?: string): string {
   if (!dateStr) return "—";
   const d = new Date(dateStr + "T00:00:00");
   return d.toLocaleDateString("en-GB", {
@@ -14,7 +14,7 @@ export function formatDate(dateStr: string): string {
   });
 }
 
-export function formatDateShort(dateStr: string): string {
+export function formatDateShort(dateStr?: string): string {
   if (!dateStr) return "—";
   const d = new Date(dateStr + "T00:00:00");
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
@@ -33,6 +33,7 @@ export function deriveStage(
     | "brdCreationDate"
     | "brdApprovalDate"
     | "commercialApprovalLog"
+    | "kslReleaseDate"
     | "stagingDate"
     | "qaDate"
     | "uatDate"
@@ -43,21 +44,22 @@ export function deriveStage(
     const goLiveDate = new Date(ticket.goLiveDate + "T00:00:00");
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
-    if (goLiveDate < today) {
+
+    if (goLiveDate <= today) {
       return "Live";
     } else {
       return "Projected to Go Live";
     }
   }
-  
-  if (ticket.uatDate) return "Pending Go Live";
+
+  if (ticket.uatDate) return "UAT";
   if (ticket.qaDate) return "UAT";
   if (ticket.stagingDate) return "QA";
+  if (ticket.kslReleaseDate) return "Staging";
 
   const log = ticket.commercialApprovalLog ?? [];
   const lastEntry = log[log.length - 1];
-  if (lastEntry?.status === "Approved") return "Staging";
+  if (lastEntry?.status === "Approved") return "Release from KSL";
   if (log.length > 0) return "Commercial Approval";
 
   if (ticket.brdApprovalDate) return "Commercial Approval";
@@ -73,6 +75,7 @@ export function milestonesComplete(ticket: Ticket): number {
   if (ticket.brdApprovalDate) count++;
   const lastCommercial = ticket.commercialApprovalLog[ticket.commercialApprovalLog.length - 1];
   if (lastCommercial?.status === "Approved") count++;
+  if (ticket.kslReleaseDate) count++;
   if (ticket.stagingDate) count++;
   if (ticket.qaDate) count++;
   if (ticket.uatDate) count++;
@@ -80,4 +83,4 @@ export function milestonesComplete(ticket: Ticket): number {
   return count;
 }
 
-export const TOTAL_MILESTONES = 8;
+export const TOTAL_MILESTONES = 9;

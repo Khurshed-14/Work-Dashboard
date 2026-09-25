@@ -31,10 +31,11 @@ export default function TicketGantt({ ticket }: Props) {
   const lastComm = ticket.commercialApprovalLog[ticket.commercialApprovalLog.length - 1];
 
   const milestones: Milestone[] = [
-    { label: "Concept Note", date: ticket.conceptNoteDate, color: "text-slate-600 dark:text-zinc-400", barColor: "bg-slate-500" },
+    { label: "Concept Note", date: ticket.conceptNoteDate, color: "text-amber-900 dark:text-amber-300", barColor: "bg-amber-800 dark:bg-amber-700" },
     { label: "BRD Draft", date: ticket.brdCreationDate, color: "text-blue-600 dark:text-blue-400", barColor: "bg-blue-500" },
     { label: "BRD Approval", date: ticket.brdApprovalDate, color: "text-indigo-600 dark:text-indigo-400", barColor: "bg-indigo-500" },
     { label: "Commercial", date: lastComm?.date ?? "", color: "text-amber-600 dark:text-amber-400", barColor: "bg-amber-500" },
+    { label: "KSL Release", date: ticket.kslReleaseDate ?? "", color: "text-fuchsia-600 dark:text-fuchsia-400", barColor: "bg-fuchsia-500" },
     { label: "Staging", date: ticket.stagingDate, color: "text-violet-600 dark:text-violet-400", barColor: "bg-violet-500" },
     { label: "QA", date: ticket.qaDate, color: "text-sky-600 dark:text-sky-400", barColor: "bg-sky-500" },
     { label: "UAT", date: ticket.uatDate, color: "text-teal-600 dark:text-teal-400", barColor: "bg-teal-500" },
@@ -71,7 +72,7 @@ export default function TicketGantt({ ticket }: Props) {
   while (cur <= endMonthBound) {
     const monthStartTs = cur.getTime();
     const isStartMonth = cur.getMonth() === startDate.getMonth() && cur.getFullYear() === startDate.getFullYear();
-    
+
     const nextMonthTs = new Date(cur.getFullYear(), cur.getMonth() + 1, 1).getTime();
     const daysLeftInStartMonth = (nextMonthTs - timelineStartTs) / (1000 * 60 * 60 * 24);
 

@@ -27,6 +27,7 @@ const EMPTY: Omit<Ticket, "id" | "createdTimestamp"> = {
   brdCreationDate: "",
   brdApprovalDate: "",
   commercialApprovalLog: [],
+  kslReleaseDate: "",
   stagingDate: "",
   qaDate: "",
   uatDate: "",
@@ -49,18 +50,18 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
           brdCreationDate: ticket.brdCreationDate,
           brdApprovalDate: ticket.brdApprovalDate,
           commercialApprovalLog: ticket.commercialApprovalLog,
+          kslReleaseDate: ticket.kslReleaseDate || "",
           stagingDate: ticket.stagingDate,
           qaDate: ticket.qaDate,
           uatDate: ticket.uatDate,
           goLiveDate: ticket.goLiveDate,
           currentStage: ticket.currentStage,
-          stageOverride: ticket.stageOverride,
+          stageOverride: ticket.stageOverride ?? true,
           notes: ticket.notes,
         }
       : { ...EMPTY }
   );
 
-  // Detect project type based on existing ticket ID
   const [idType, setIdType] = useState<"ngn" | "project">(() => {
     if (!ticket?.ticketId) return "ngn";
     return /^NGN-\d{4}$/.test(ticket.ticketId) ? "ngn" : "project";
@@ -73,19 +74,40 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
     note: string;
   }>({ date: "", status: "Sent", note: "" });
   const [addingEntry, setAddingEntry] = useState(false);
+
+  // State for editing an existing commercial entry
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+  const [editEntryForm, setEditEntryForm] = useState<{
+    date: string;
+    status: CommercialStatus;
+    note: string;
+  }>({ date: "", status: "Sent", note: "" });
+
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [commercialEntryError, setCommercialEntryError] = useState<string>("");
 
   useEffect(() => {
-    if (!form.stageOverride) {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (isNew && !form.stageOverride) {
       const derived = deriveStage(form);
       setForm((f) => ({ ...f, currentStage: derived }));
     }
   }, [
+    isNew,
     form.conceptNoteDate,
     form.brdCreationDate,
     form.brdApprovalDate,
     form.commercialApprovalLog,
+    form.kslReleaseDate,
     form.stagingDate,
     form.qaDate,
     form.uatDate,
@@ -137,7 +159,6 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
 
       set("ticketId", cleaned);
     } else {
-      // Separate Project allows letters, hyphens, and custom codes without requiring numbers
       const cleaned = val.toUpperCase().replace(/[^A-Z0-9-_]/g, "");
       set("ticketId", cleaned);
     }
@@ -163,6 +184,9 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
       if (currentForm.commercialApprovalLog.length > 1) {
         milestones.push({ key: "commercialLogLast", label: "Latest Commercial", date: lastComm.date });
       }
+    }
+    if (currentForm.kslReleaseDate) {
+      milestones.push({ key: "kslReleaseDate", label: "Release from KSL", date: currentForm.kslReleaseDate });
     }
     if (currentForm.stagingDate) {
       milestones.push({ key: "stagingDate", label: "Staging", date: currentForm.stagingDate });
@@ -216,6 +240,7 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
       id: ticket?.id ?? newId(),
       createdTimestamp: ticket?.createdTimestamp ?? Date.now(),
       ...form,
+      stageOverride: true,
     };
     onSave(saved);
   }
@@ -243,7 +268,7 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
       }
     }
 
-    const earliestLaterDate = form.stagingDate || form.qaDate || form.uatDate || form.goLiveDate;
+    const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaDate || form.uatDate || form.goLiveDate;
     if (earliestLaterDate && newEntry.date > earliestLaterDate) {
       setCommercialEntryError(
         `Commercial date (${newEntry.date}) cannot be later than subsequent milestones (${earliestLaterDate})`
@@ -265,7 +290,73 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
     setAddingEntry(false);
   }
 
+  function startEditingEntry(entry: CommercialEntry) {
+    setEditingEntryId(entry.id);
+    setEditEntryForm({
+      date: entry.date,
+      status: entry.status,
+      note: entry.note || "",
+    });
+    setCommercialEntryError("");
+    setAddingEntry(false);
+  }
+
+  function saveEditedEntry() {
+    if (!editingEntryId || !editEntryForm.date) return;
+    setCommercialEntryError("");
+
+    const index = form.commercialApprovalLog.findIndex((e) => e.id === editingEntryId);
+    if (index === -1) return;
+
+    // Check boundary with previous entry
+    if (index > 0) {
+      const prevEntry = form.commercialApprovalLog[index - 1];
+      if (editEntryForm.date < prevEntry.date) {
+        setCommercialEntryError(`Cannot be earlier than preceding round (${prevEntry.date})`);
+        return;
+      }
+    } else {
+      const latestPriorDate = form.brdApprovalDate || form.brdCreationDate || form.conceptNoteDate;
+      if (latestPriorDate && editEntryForm.date < latestPriorDate) {
+        setCommercialEntryError(`Cannot be earlier than preceding milestones (${latestPriorDate})`);
+        return;
+      }
+    }
+
+    // Check boundary with next entry
+    if (index < form.commercialApprovalLog.length - 1) {
+      const nextEntry = form.commercialApprovalLog[index + 1];
+      if (editEntryForm.date > nextEntry.date) {
+        setCommercialEntryError(`Cannot be later than subsequent round (${nextEntry.date})`);
+        return;
+      }
+    } else {
+      const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaDate || form.uatDate || form.goLiveDate;
+      if (earliestLaterDate && editEntryForm.date > earliestLaterDate) {
+        setCommercialEntryError(`Cannot be later than subsequent milestones (${earliestLaterDate})`);
+        return;
+      }
+    }
+
+    setForm((f) => ({
+      ...f,
+      commercialApprovalLog: f.commercialApprovalLog.map((e) =>
+        e.id === editingEntryId
+          ? {
+              ...e,
+              date: editEntryForm.date,
+              status: editEntryForm.status,
+              note: editEntryForm.note.trim() || undefined,
+            }
+          : e
+      ),
+    }));
+
+    setEditingEntryId(null);
+  }
+
   function removeCommercialEntry(id: string) {
+    if (editingEntryId === id) setEditingEntryId(null);
     setForm((f) => ({
       ...f,
       commercialApprovalLog: f.commercialApprovalLog.filter((e) => e.id !== id),
@@ -275,8 +366,14 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
   const meta = STAGE_META[form.currentStage];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs">
-      <div className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors">
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors cursor-default"
+      >
         {/* Modal header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
           <div className="flex items-center gap-3">
@@ -306,7 +403,6 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                 Identity
               </h3>
-              {/* Type Switcher */}
               <div className="flex bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200 dark:border-white/8">
                 <button
                   type="button"
@@ -475,7 +571,7 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                 Commercial Approval Log
               </h3>
-              {!addingEntry && (
+              {!addingEntry && !editingEntryId && (
                 <button
                   onClick={() => {
                     setAddingEntry(true);
@@ -494,11 +590,13 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
               </p>
             )}
 
-            {/* Timeline */}
+            {/* Timeline & Entries list */}
             {form.commercialApprovalLog.length > 0 && (
               <div className="space-y-2 mb-3">
                 {form.commercialApprovalLog.map((entry, i) => {
                   const sm = COMMERCIAL_STATUS_META[entry.status];
+                  const isEditingThis = editingEntryId === entry.id;
+
                   return (
                     <div
                       key={entry.id}
@@ -514,31 +612,119 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                           {i + 1}
                         </span>
                       </div>
-                      <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-lg px-3 py-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-slate-700 dark:text-zinc-300 font-mono font-medium">
-                              {formatDate(entry.date)}
-                            </span>
-                            <span
-                              className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${sm.bg} ${sm.text}`}
-                            >
-                              {entry.status}
-                            </span>
+
+                      {/* Display Mode / Inline Edit Form */}
+                      {isEditingThis ? (
+                        <div className="flex-1 bg-slate-50 dark:bg-zinc-800/90 border border-violet-500/40 rounded-xl p-3 space-y-2">
+                          {commercialEntryError && (
+                            <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
+                              {commercialEntryError}
+                            </p>
+                          )}
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                                Date
+                              </label>
+                              <input
+                                type="date"
+                                min="1900-01-01"
+                                max="2099-12-31"
+                                className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                                value={editEntryForm.date}
+                                onChange={(e) => {
+                                  setEditEntryForm((prev) => ({ ...prev, date: e.target.value }));
+                                  setCommercialEntryError("");
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                                Status
+                              </label>
+                              <select
+                                className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                                value={editEntryForm.status}
+                                onChange={(e) =>
+                                  setEditEntryForm((prev) => ({
+                                    ...prev,
+                                    status: e.target.value as CommercialStatus,
+                                  }))
+                                }
+                              >
+                                {COMMERCIAL_STATUSES.map((s) => (
+                                  <option key={s} value={s}>
+                                    {s}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                           </div>
-                          <button
-                            onClick={() => removeCommercialEntry(entry.id)}
-                            className="text-slate-400 hover:text-red-500 dark:text-zinc-500 dark:hover:text-red-400 text-xs font-medium transition-colors"
-                          >
-                            remove
-                          </button>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                              Note (optional)
+                            </label>
+                            <input
+                              className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                              placeholder="Any context for this round…"
+                              value={editEntryForm.note}
+                              onChange={(e) =>
+                                setEditEntryForm((prev) => ({ ...prev, note: e.target.value }))
+                              }
+                            />
+                          </div>
+                          <div className="flex gap-2 pt-1 justify-end">
+                            <button
+                              onClick={() => setEditingEntryId(null)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              onClick={saveEditedEntry}
+                              disabled={!editEntryForm.date}
+                              className="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors"
+                            >
+                              Save
+                            </button>
+                          </div>
                         </div>
-                        {entry.note && (
-                          <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">
-                            {entry.note}
-                          </p>
-                        )}
-                      </div>
+                      ) : (
+                        <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-lg px-3 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-slate-700 dark:text-zinc-300 font-mono font-medium">
+                                {formatDate(entry.date)}
+                              </span>
+                              <span
+                                className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${sm.bg} ${sm.text}`}
+                              >
+                                {entry.status}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => startEditingEntry(entry)}
+                                className="text-slate-400 hover:text-violet-600 dark:text-zinc-400 dark:hover:text-violet-300 text-xs font-medium transition-colors"
+                              >
+                                edit
+                              </button>
+                              <span className="text-slate-300 dark:text-zinc-600">·</span>
+                              <button
+                                onClick={() => removeCommercialEntry(entry.id)}
+                                className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors"
+                              >
+                                remove
+                              </button>
+                            </div>
+                          </div>
+                          {entry.note && (
+                            <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">
+                              {entry.note}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -613,14 +799,7 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                     }
                   />
                 </div>
-                <div className="flex gap-2 pt-1">
-                  <button
-                    onClick={addCommercialEntry}
-                    disabled={!newEntry.date}
-                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors"
-                  >
-                    Add
-                  </button>
+                <div className="flex gap-2 pt-1 justify-end">
                   <button
                     onClick={() => {
                       setAddingEntry(false);
@@ -629,6 +808,13 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                     className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
                   >
                     Cancel
+                  </button>
+                  <button
+                    onClick={addCommercialEntry}
+                    disabled={!newEntry.date}
+                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors"
+                  >
+                    Add
                   </button>
                 </div>
               </div>
@@ -641,33 +827,100 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
               Deployment Stages
             </h3>
             <div className="grid grid-cols-2 gap-3">
-              {(
-                [
-                  ["stagingDate", "Staging Deployment"],
-                  ["qaDate", "QA Completion"],
-                  ["uatDate", "UAT Approval"],
-                  ["goLiveDate", "Go-Live"],
-                ] as [keyof typeof form, string][]
-              ).map(([key, label]) => (
-                <div key={key}>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                    {label}
-                  </label>
-                  <input
-                    type="date"
-                    min="1900-01-01"
-                    max="2099-12-31"
-                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
-                      errors[key] ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                    }`}
-                    value={form[key] as string}
-                    onChange={(e) => handleDateChange(key, e.target.value)}
-                  />
-                  {errors[key] && (
-                    <p className="text-red-500 text-xs mt-1 font-medium">{errors[key]}</p>
-                  )}
-                </div>
-              ))}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Release from KSL
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.kslReleaseDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  value={form.kslReleaseDate || ""}
+                  onChange={(e) => handleDateChange("kslReleaseDate", e.target.value)}
+                />
+                {errors.kslReleaseDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.kslReleaseDate}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Staging Deployment
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.stagingDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  value={form.stagingDate}
+                  onChange={(e) => handleDateChange("stagingDate", e.target.value)}
+                />
+                {errors.stagingDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.stagingDate}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  QA Completion
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.qaDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  value={form.qaDate}
+                  onChange={(e) => handleDateChange("qaDate", e.target.value)}
+                />
+                {errors.qaDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.qaDate}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  UAT Approval
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.uatDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  value={form.uatDate}
+                  onChange={(e) => handleDateChange("uatDate", e.target.value)}
+                />
+                {errors.uatDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.uatDate}</p>
+                )}
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  Go-Live
+                </label>
+                <input
+                  type="date"
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.goLiveDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  value={form.goLiveDate}
+                  onChange={(e) => handleDateChange("goLiveDate", e.target.value)}
+                />
+                {errors.goLiveDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.goLiveDate}</p>
+                )}
+              </div>
             </div>
           </section>
 
@@ -683,12 +936,12 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                 </label>
                 <div className="flex gap-2 items-center">
                   <select
-                    disabled={!form.stageOverride}
-                    className="flex-1 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-50"
+                    className="flex-1 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
                     value={form.currentStage}
-                    onChange={(e) =>
-                      set("currentStage", e.target.value as Stage)
-                    }
+                    onChange={(e) => {
+                      set("currentStage", e.target.value as Stage);
+                      set("stageOverride", true);
+                    }}
                   >
                     {STAGES.map((s) => (
                       <option key={s} value={s}>
@@ -697,17 +950,6 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                     ))}
                   </select>
                 </div>
-                <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="accent-violet-600 rounded"
-                    checked={form.stageOverride}
-                    onChange={(e) => set("stageOverride", e.target.checked)}
-                  />
-                  <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">
-                    Override auto-derived stage
-                  </span>
-                </label>
               </div>
             </div>
             <div>

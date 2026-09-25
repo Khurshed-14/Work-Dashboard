@@ -12,7 +12,7 @@ type SortMode = "newest" | "oldest" | "stage" | "alpha";
 
 const MILESTONE_LABELS = [
   "Concept", "BRD Draft", "BRD Appr.", "Commercial",
-  "Staging", "QA", "UAT", "Go-Live",
+  "Release KSL", "Staging", "QA", "UAT", "Go-Live",
 ];
 
 function getMilestoneFill(t: Ticket): boolean[] {
@@ -22,6 +22,7 @@ function getMilestoneFill(t: Ticket): boolean[] {
     !!t.brdCreationDate,
     !!t.brdApprovalDate,
     lastComm?.status === "Approved",
+    !!t.kslReleaseDate,
     !!t.stagingDate,
     !!t.qaDate,
     !!t.uatDate,
@@ -34,6 +35,7 @@ function lastActivity(t: Ticket): string {
   if (t.uatDate) return `UAT approved ${formatDateShort(t.uatDate)}`;
   if (t.qaDate) return `QA done ${formatDateShort(t.qaDate)}`;
   if (t.stagingDate) return `Staged ${formatDateShort(t.stagingDate)}`;
+  if (t.kslReleaseDate) return `Released from KSL ${formatDateShort(t.kslReleaseDate)}`;
   const last = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
   if (last) return `Commercial: ${last.status} ${formatDateShort(last.date)}`;
   if (t.brdApprovalDate) return `BRD approved ${formatDateShort(t.brdApprovalDate)}`;
@@ -45,7 +47,7 @@ function lastActivity(t: Ticket): string {
 
 const STAGE_ORDER = [
   "Concept", "BRD Drafting", "BRD Approval",
-  "Commercial Approval", "Staging", "QA", "UAT", "Live",
+  "Commercial Approval", "Release from KSL", "Staging", "QA", "UAT", "Projected to Go Live", "Live",
 ];
 
 function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void; onOpenGantt: (t: Ticket) => void }) {
@@ -61,11 +63,9 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
       onClick={onOpen}
       className="w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-2xl overflow-hidden shadow-xs hover:shadow-md dark:shadow-none hover:border-slate-300 dark:hover:border-white/20 transition-all duration-200 cursor-pointer group"
     >
-      {/* Stage color strip */}
       <div className={`h-1.5 ${meta.dotColor}`} />
 
       <div className="p-4">
-        {/* Header row */}
         <div className="flex items-start justify-between gap-2 mb-2.5">
           <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
@@ -76,14 +76,12 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
           </span>
         </div>
 
-        {/* Title */}
         <div className="mb-3">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100 leading-snug line-clamp-2 min-h-[2.5rem] group-hover:text-violet-600 dark:group-hover:text-violet-300 transition-colors">
             {t.title || <span className="italic text-slate-400 dark:text-zinc-600">Untitled ticket</span>}
           </h3>
         </div>
 
-        {/* Progress bar */}
         <div className="mb-2">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[10px] font-medium text-slate-500 dark:text-zinc-400">Progress</span>
@@ -94,7 +92,6 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
           </div>
         </div>
 
-        {/* Milestone segments */}
         <div className="flex items-center gap-1 mb-3">
           {milestones.map((filled, i) => (
             <div key={i} title={MILESTONE_LABELS[i]} className="flex-1">
@@ -103,7 +100,6 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
           ))}
         </div>
 
-        {/* Footer row */}
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-white/5">
           <span className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">{activity}</span>
           <div className="flex items-center gap-2 flex-shrink-0">
@@ -179,7 +175,6 @@ export default function CardView({ tickets, onOpen, onOpenGantt }: Props) {
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5">
-      {/* Sort bar */}
       <div className="flex items-center gap-1 mb-5">
         <span className="text-xs text-slate-500 dark:text-zinc-500 mr-1 font-medium">Sort:</span>
         {SORT_OPTS.map((o) => (
