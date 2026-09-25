@@ -4,9 +4,11 @@ const CREDENTIALS = { username: "khurshed", password: "ngn2026" };
 
 interface Props {
   onLogin: () => void;
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
 }
 
-export default function LoginPage({ onLogin }: Props) {
+export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
@@ -31,8 +33,28 @@ export default function LoginPage({ onLogin }: Props) {
   }
 
   return (
-    <div className="min-h-full bg-slate-50 dark:bg-zinc-950 flex transition-colors">
-      {/* Left panel — branding */}
+    <div className="min-h-full bg-slate-50 dark:bg-zinc-950 flex transition-colors relative">
+      {/* Top-right theme toggle button */}
+      <div className="absolute top-4 right-4 z-20">
+        <button
+          onClick={onToggleTheme}
+          aria-label="Toggle theme"
+          className="p-2 rounded-xl text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 transition-colors shadow-xs"
+        >
+          {theme === "dark" ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="5" />
+              <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+            </svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          )}
+        </button>
+      </div>
+
+      {/* Left panel — branding & metrics */}
       <div
         className="hidden lg:flex lg:w-[480px] xl:w-[560px] flex-col justify-between p-12 flex-shrink-0 relative overflow-hidden"
         style={{
@@ -75,15 +97,15 @@ export default function LoginPage({ onLogin }: Props) {
           </h1>
           <p className="text-zinc-400 text-base leading-relaxed max-w-sm">
             From concept note to go-live — one place to manage BRD approvals,
-            commercial decisions, and deployment stages across your entire portfolio.
+            commercial decisions, KSL releases, and deployment stages across your portfolio.
           </p>
 
-          {/* Stats row */}
+          {/* Updated metrics row */}
           <div className="mt-10 grid grid-cols-3 gap-6">
             {[
-              { label: "Stages tracked", value: "8" },
-              { label: "Milestone fields", value: "12" },
-              { label: "Views", value: "4" },
+              { label: "Stages tracked", value: "9" },
+              { label: "Milestone fields", value: "9" },
+              { label: "Views", value: "5" },
             ].map(({ label, value }) => (
               <div key={label}>
                 <div className="text-2xl font-bold text-white tabular-nums">{value}</div>

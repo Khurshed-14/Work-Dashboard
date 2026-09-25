@@ -452,7 +452,13 @@ export default function App() {
   }, [tickets, roadmapOnlyFilter, tab, search]);
 
   if (!loggedIn) {
-    return <LoginPage onLogin={() => setLoggedIn(true)} />;
+    return (
+      <LoginPage
+        onLogin={() => setLoggedIn(true)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   return (
