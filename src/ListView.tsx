@@ -4,6 +4,7 @@ import { formatDateShort } from "./utils";
 
 interface Props {
   tickets: Ticket[];
+  readOnly?: boolean;
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
   onUpdateTicket: (ticket: Ticket) => void;
@@ -48,7 +49,7 @@ function DateCell({
   );
 }
 
-export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket }: Props) {
+export default function ListView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
@@ -56,7 +57,6 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
   const [dateTo, setDateTo] = useState("");
   const [search, setSearch] = useState("");
 
-  // Modal editing state for ticket remarks
   const [editingRemarksTicket, setEditingRemarksTicket] = useState<Ticket | null>(null);
   const [remarksDraft, setRemarksDraft] = useState("");
 
@@ -80,6 +80,7 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
 
   function toggleRoadmap(e: React.MouseEvent, t: Ticket) {
     e.stopPropagation();
+    if (readOnly) return;
     onUpdateTicket({
       ...t,
       isRoadmapActivity: !t.isRoadmapActivity,
@@ -87,12 +88,16 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
   }
 
   function openRemarksModal(t: Ticket) {
+    if (readOnly) {
+      onOpen(t);
+      return;
+    }
     setEditingRemarksTicket(t);
     setRemarksDraft(t.notes || "");
   }
 
   function saveRemarks() {
-    if (!editingRemarksTicket) return;
+    if (!editingRemarksTicket || readOnly) return;
     onUpdateTicket({
       ...editingRemarksTicket,
       notes: remarksDraft.trim() || undefined,
@@ -177,7 +182,6 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
       {/* Filter bar */}
       <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-6 py-3">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Search */}
           <div className="relative">
             <svg
               className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-400"
@@ -197,7 +201,6 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
             />
           </div>
 
-          {/* Stage pills */}
           <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setStageFilter("All")}
@@ -238,7 +241,6 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
             })}
           </div>
 
-          {/* Date range filter */}
           <div className="flex items-center gap-1.5 ml-auto">
             <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
               Date Range:
@@ -273,7 +275,6 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
         </div>
       </div>
 
-      {/* Count Header */}
       <div className="flex-shrink-0 px-6 pt-3 pb-1">
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
           {filtered.length} record{filtered.length !== 1 ? "s" : ""}
@@ -341,9 +342,12 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
                     <td className="py-3 pr-4 align-top" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
+                        disabled={readOnly}
                         onClick={(e) => toggleRoadmap(e, t)}
-                        title="Toggle Roadmap Activity"
-                        className="flex items-center gap-1.5 group/chk text-left transition-colors"
+                        title={readOnly ? "Roadmap Activity" : "Toggle Roadmap Activity"}
+                        className={`flex items-center gap-1.5 group/chk text-left transition-colors ${
+                          readOnly ? "cursor-default" : "cursor-pointer"
+                        }`}
                       >
                         <div
                           className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${
@@ -425,19 +429,17 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
                       <DateCell value={liveDate} colorScheme="emerald" />
                     </td>
 
-                    {/* Clickable Remarks Cell (Opens Edit Modal) */}
                     <td className="py-3 align-top" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => openRemarksModal(t)}
-                        title="Click to view and edit remarks"
+                        title={readOnly ? "View remarks" : "Click to view and edit remarks"}
                         className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 max-w-[180px] block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors"
                       >
-                        {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">+ Add remarks</span>}
+                        {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">{readOnly ? "—" : "+ Add remarks"}</span>}
                       </button>
                     </td>
 
-                    {/* Gantt Action Button */}
                     <td className="py-3 pr-2 align-top text-right" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
@@ -461,8 +463,7 @@ export default function ListView({ tickets, onOpen, onOpenGantt, onUpdateTicket 
         </div>
       )}
 
-      {/* Editable Remarks Modal */}
-      {editingRemarksTicket && (
+      {!readOnly && editingRemarksTicket && (
         <div
           onClick={() => setEditingRemarksTicket(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"

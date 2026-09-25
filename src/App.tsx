@@ -9,8 +9,16 @@ import RoadmapView from "./RoadmapView";
 import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
+import { supabase } from "./supabaseClient";
+import {
+  fetchTickets,
+  upsertTicket,
+  upsertTicketsBatch,
+  deleteTicket as deleteTicketDb,
+  clearAllTickets,
+  subscribeToTickets,
+} from "./ticketService";
 
-const STORAGE_KEY = "ngn-tickets";
 const THEME_KEY = "ngn-theme";
 
 function getTodayString(): string {
@@ -19,19 +27,6 @@ function getTodayString(): string {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function loadTickets(): Ticket[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Ticket[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveTickets(tickets: Ticket[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets));
 }
 
 function parseExcelDate(val: any): string {
@@ -107,7 +102,10 @@ interface DuePromptState {
 
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
-  const [tickets, setTickets] = useState<Ticket[]>(loadTickets);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [isViewer, setIsViewer] = useState(false);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const [tab, setTab] = useState<Tab>("home");
   const [search, setSearch] = useState("");
   const [roadmapOnlyFilter, setRoadmapOnlyFilter] = useState(false);
@@ -127,8 +125,54 @@ export default function App() {
   const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    saveTickets(tickets);
-  }, [tickets]);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setLoggedIn(!!session);
+      setIsViewer(session?.user?.user_metadata?.role === "viewer");
+      setCheckingAuth(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setLoggedIn(!!session);
+      setIsViewer(session?.user?.user_metadata?.role === "viewer");
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+
+    setIsLoading(true);
+    fetchTickets()
+      .then((data) => setTickets(data))
+      .catch((err) => alert(`Error loading tickets from Supabase: ${err.message}`))
+      .finally(() => setIsLoading(false));
+
+    const channel = subscribeToTickets(
+      (newTicket) => {
+        setTickets((prev) => {
+          if (prev.some((t) => t.id === newTicket.id)) return prev;
+          return [newTicket, ...prev];
+        });
+      },
+      (updatedTicket) => {
+        setTickets((prev) =>
+          prev.map((t) => (t.id === updatedTicket.id ? updatedTicket : t))
+        );
+      },
+      (deletedId) => {
+        setTickets((prev) => prev.filter((t) => t.id !== deletedId));
+      }
+    );
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [loggedIn]);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -157,7 +201,7 @@ export default function App() {
   }, [showClearConfirm, ganttTicket, duePrompt]);
 
   useEffect(() => {
-    if (!loggedIn) return;
+    if (!loggedIn || isLoading || isViewer) return;
     const today = getTodayString();
 
     const kslCandidate = tickets.find(
@@ -188,9 +232,17 @@ export default function App() {
       setRescheduleDate(today);
       setIsRescheduling(false);
     }
-  }, [tickets, loggedIn, promptDismissedKeys, duePrompt]);
+  }, [tickets, loggedIn, isLoading, isViewer, promptDismissedKeys, duePrompt]);
+
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    setLoggedIn(false);
+    setIsViewer(false);
+    setTickets([]);
+  }
 
   function handleConfirmPromptSuccess(prompt: DuePromptState) {
+    if (isViewer) return;
     const today = getTodayString();
     if (prompt.type === "ksl") {
       const updated: Ticket = {
@@ -215,7 +267,7 @@ export default function App() {
   }
 
   function handleSaveReschedule(prompt: DuePromptState) {
-    if (!rescheduleDate) return;
+    if (isViewer || !rescheduleDate) return;
     if (prompt.type === "ksl") {
       const updated: Ticket = {
         ...prompt.ticket,
@@ -255,28 +307,51 @@ export default function App() {
     });
   }
 
-  function handleSave(t: Ticket) {
+  async function handleSave(t: Ticket) {
+    if (isViewer) return;
     setTickets((prev) => {
       const exists = prev.find((x) => x.id === t.id);
       if (exists) return prev.map((x) => (x.id === t.id ? t : x));
       return [...prev, t];
     });
     setEditingTicket(undefined);
+    try {
+      await upsertTicket(t);
+    } catch (err: any) {
+      alert(`Failed to save ticket to Supabase: ${err.message}`);
+    }
   }
 
-  function handleUpdateTicket(updated: Ticket) {
+  async function handleUpdateTicket(updated: Ticket) {
+    if (isViewer) return;
     setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    try {
+      await upsertTicket(updated);
+    } catch (err: any) {
+      alert(`Failed to update ticket in Supabase: ${err.message}`);
+    }
   }
 
-  function handleDelete(id: string) {
+  async function handleDelete(id: string) {
+    if (isViewer) return;
     setTickets((prev) => prev.filter((t) => t.id !== id));
     setEditingTicket(undefined);
+    try {
+      await deleteTicketDb(id);
+    } catch (err: any) {
+      alert(`Failed to delete ticket from Supabase: ${err.message}`);
+    }
   }
 
-  function handleClearAll() {
+  async function handleClearAll() {
+    if (isViewer) return;
     setTickets([]);
-    localStorage.removeItem(STORAGE_KEY);
     setShowClearConfirm(false);
+    try {
+      await clearAllTickets();
+    } catch (err: any) {
+      alert(`Failed to clear tickets in Supabase: ${err.message}`);
+    }
   }
 
   function exportXLSX() {
@@ -332,6 +407,7 @@ export default function App() {
   }
 
   function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    if (isViewer) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -339,7 +415,7 @@ export default function App() {
 
     if (fileName.endsWith(".json")) {
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = async (ev) => {
         try {
           const data = JSON.parse(ev.target?.result as string) as Ticket[];
           if (Array.isArray(data)) {
@@ -348,6 +424,7 @@ export default function App() {
               data.forEach((t) => map.set(t.id, t));
               return Array.from(map.values());
             });
+            await upsertTicketsBatch(data);
           }
         } catch {
           alert("Failed to parse JSON file.");
@@ -360,7 +437,7 @@ export default function App() {
       fileName.endsWith(".csv")
     ) {
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = async (ev) => {
         try {
           const data = new Uint8Array(ev.target?.result as ArrayBuffer);
           const workbook = XLSX.read(data, { type: "array", cellDates: true });
@@ -426,6 +503,8 @@ export default function App() {
             parsedTickets.forEach((t) => map.set(t.ticketId, t));
             return Array.from(map.values());
           });
+
+          await upsertTicketsBatch(parsedTickets);
         } catch {
           alert("Failed to parse the Excel file. Please ensure it has valid columns.");
         }
@@ -450,6 +529,18 @@ export default function App() {
     }
     return list;
   }, [tickets, roadmapOnlyFilter, tab, search]);
+
+  if (checkingAuth) {
+    return (
+      <div className="flex items-center justify-center h-full bg-slate-50 dark:bg-zinc-950 text-slate-500 dark:text-zinc-400">
+        <svg className="animate-spin w-6 h-6 mr-2 text-orange-600" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+          <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+        </svg>
+        <span className="text-sm font-medium">Verifying session…</span>
+      </div>
+    );
+  }
 
   if (!loggedIn) {
     return (
@@ -476,8 +567,15 @@ export default function App() {
               </svg>
             </div>
             <div>
-              <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">NGN Board</span>
-              <span className="text-xs text-slate-500 dark:text-zinc-500 ml-1">SPD Tracker</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">NGN Board</span>
+                {isViewer && (
+                  <span className="text-[10px] font-semibold tracking-wider uppercase px-1.5 py-0.2 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded">
+                    Viewer
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-slate-500 dark:text-zinc-500 ml-0.5">SPD Tracker</span>
             </div>
           </div>
 
@@ -568,6 +666,19 @@ export default function App() {
             )}
           </button>
 
+          {/* Sign Out Button */}
+          <button
+            onClick={handleLogout}
+            title="Sign Out"
+            className="p-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
+
           <div className="flex items-center gap-1.5">
             <button
               onClick={exportXLSX}
@@ -575,50 +686,65 @@ export default function App() {
             >
               Export
             </button>
-            <button
-              onClick={() => importRef.current?.click()}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
-            >
-              Import
-            </button>
-            <input
-              ref={importRef}
-              type="file"
-              accept=".xlsx,.xls,.csv,.json"
-              className="hidden"
-              onChange={handleImportFile}
-            />
 
-            {tab !== "calendar" && tickets.length > 0 && (
-              <button
-                onClick={() => setShowClearConfirm(true)}
-                title="Delete all records"
-                className="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 6h18" />
-                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                  <line x1="10" y1="11" x2="10" y2="17" />
-                  <line x1="14" y1="11" x2="14" y2="17" />
-                </svg>
-                Delete All
-              </button>
+            {!isViewer && (
+              <>
+                <button
+                  onClick={() => importRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
+                >
+                  Import
+                </button>
+                <input
+                  ref={importRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv,.json"
+                  className="hidden"
+                  onChange={handleImportFile}
+                />
+
+                {tab !== "calendar" && tickets.length > 0 && (
+                  <button
+                    onClick={() => setShowClearConfirm(true)}
+                    title="Delete all records"
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                      <line x1="10" y1="11" x2="10" y2="17" />
+                      <line x1="14" y1="11" x2="14" y2="17" />
+                    </svg>
+                    Delete All
+                  </button>
+                )}
+              </>
             )}
           </div>
 
-          <button
-            onClick={() => setEditingTicket(null)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-md shadow-orange-600/25"
-          >
-            <span className="text-base leading-none -mt-px">+</span>
-            New Ticket
-          </button>
+          {!isViewer && (
+            <button
+              onClick={() => setEditingTicket(null)}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-md shadow-orange-600/25"
+            >
+              <span className="text-base leading-none -mt-px">+</span>
+              New Ticket
+            </button>
+          )}
         </div>
       </header>
 
       {/* Main content */}
-      {displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" ? (
+      {isLoading ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400">
+          <svg className="animate-spin w-6 h-6 mb-3 text-orange-600" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+            <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+          </svg>
+          <span className="text-xs font-medium tracking-wide">Syncing with Supabase…</span>
+        </div>
+      ) : displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 shadow-xs flex items-center justify-center mb-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -630,14 +756,18 @@ export default function App() {
           </div>
           <h2 className="text-base font-semibold text-slate-800 dark:text-zinc-300 mb-1">No NGN tickets yet</h2>
           <p className="text-sm text-slate-500 dark:text-zinc-600 mb-5 max-w-xs">
-            Add your first ticket to start tracking its lifecycle from concept note through go-live.
+            {isViewer
+              ? "There are currently no tickets available to display."
+              : "Add your first ticket to start tracking its lifecycle from concept note through go-live."}
           </p>
-          <button
-            onClick={() => setEditingTicket(null)}
-            className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-orange-600/30"
-          >
-            + New Ticket
-          </button>
+          {!isViewer && (
+            <button
+              onClick={() => setEditingTicket(null)}
+              className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-orange-600/30"
+            >
+              + New Ticket
+            </button>
+          )}
         </div>
       ) : tab === "home" ? (
         <CardView 
@@ -648,6 +778,7 @@ export default function App() {
       ) : tab === "board" ? (
         <BoardView 
           tickets={displayedTickets} 
+          readOnly={isViewer}
           onOpen={(t) => setEditingTicket(t)} 
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
@@ -655,6 +786,7 @@ export default function App() {
       ) : tab === "records" ? (
         <ListView
           tickets={displayedTickets}
+          readOnly={isViewer}
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
@@ -674,6 +806,7 @@ export default function App() {
       {editingTicket !== undefined && (
         <TicketModal
           ticket={editingTicket}
+          readOnly={isViewer}
           onSave={handleSave}
           onDelete={handleDelete}
           onClose={() => setEditingTicket(undefined)}
@@ -710,7 +843,7 @@ export default function App() {
       )}
 
       {/* Delete All Confirmation Modal */}
-      {showClearConfirm && (
+      {!isViewer && showClearConfirm && (
         <div 
           onClick={() => setShowClearConfirm(false)}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
@@ -762,7 +895,7 @@ export default function App() {
       )}
 
       {/* Due / Past Stage Verification Prompt */}
-      {duePrompt && (
+      {!isViewer && duePrompt && (
         <div 
           onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"

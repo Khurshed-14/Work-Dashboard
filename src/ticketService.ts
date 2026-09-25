@@ -1,0 +1,155 @@
+import { RealtimeChannel } from "@supabase/supabase-js";
+import { supabase } from "./supabaseClient";
+import { Ticket } from "./types";
+
+export interface TicketRow {
+  id: string;
+  ticket_id: string;
+  title: string;
+  created_at: string;
+  created_timestamp: number;
+  concept_note_date: string;
+  concept_note_same_as_created: boolean;
+  brd_creation_date: string;
+  brd_approval_date: string;
+  commercial_approval_log: any;
+  ksl_release_date: string;
+  staging_date: string;
+  qa_date: string;
+  uat_date: string;
+  go_live_date: string;
+  current_stage: string;
+  stage_override: boolean;
+  notes: string;
+  is_roadmap_activity: boolean;
+}
+
+export function toRow(t: Ticket): TicketRow {
+  return {
+    id: t.id,
+    ticket_id: t.ticketId,
+    title: t.title,
+    created_at: t.createdAt || "",
+    created_timestamp: t.createdTimestamp,
+    concept_note_date: t.conceptNoteDate || "",
+    concept_note_same_as_created: Boolean(t.conceptNoteSameAsCreated),
+    brd_creation_date: t.brdCreationDate || "",
+    brd_approval_date: t.brdApprovalDate || "",
+    commercial_approval_log: t.commercialApprovalLog || [],
+    ksl_release_date: t.kslReleaseDate || "",
+    staging_date: t.stagingDate || "",
+    qa_date: t.qaDate || "",
+    uat_date: t.uatDate || "",
+    go_live_date: t.goLiveDate || "",
+    current_stage: t.currentStage,
+    stage_override: Boolean(t.stageOverride),
+    notes: t.notes || "",
+    is_roadmap_activity: Boolean(t.isRoadmapActivity),
+  };
+}
+
+export function fromRow(row: TicketRow): Ticket {
+  return {
+    id: row.id,
+    ticketId: row.ticket_id,
+    title: row.title,
+    createdAt: row.created_at || "",
+    createdTimestamp: Number(row.created_timestamp),
+    conceptNoteDate: row.concept_note_date || "",
+    conceptNoteSameAsCreated: Boolean(row.concept_note_same_as_created),
+    brdCreationDate: row.brd_creation_date || "",
+    brdApprovalDate: row.brd_approval_date || "",
+    commercialApprovalLog: Array.isArray(row.commercial_approval_log)
+      ? row.commercial_approval_log
+      : [],
+    kslReleaseDate: row.ksl_release_date || "",
+    stagingDate: row.staging_date || "",
+    qaDate: row.qa_date || "",
+    uatDate: row.uat_date || "",
+    goLiveDate: row.go_live_date || "",
+    currentStage: row.current_stage as Ticket["currentStage"],
+    stageOverride: Boolean(row.stage_override),
+    notes: row.notes || "",
+    isRoadmapActivity: Boolean(row.is_roadmap_activity),
+  };
+}
+
+export async function fetchTickets(): Promise<Ticket[]> {
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("*")
+    .order("created_timestamp", { ascending: false });
+
+  if (error) {
+    console.error("Failed to fetch tickets from Supabase:", error.message);
+    throw error;
+  }
+  return (data as TicketRow[]).map(fromRow);
+}
+
+export async function upsertTicket(ticket: Ticket): Promise<void> {
+  const { error } = await supabase.from("tickets").upsert(toRow(ticket));
+  if (error) {
+    console.error("Failed to upsert ticket into Supabase:", error.message);
+    throw error;
+  }
+}
+
+export async function upsertTicketsBatch(tickets: Ticket[]): Promise<void> {
+  const rows = tickets.map(toRow);
+  const { error } = await supabase.from("tickets").upsert(rows);
+  if (error) {
+    console.error("Failed to batch upsert tickets into Supabase:", error.message);
+    throw error;
+  }
+}
+
+export async function deleteTicket(id: string): Promise<void> {
+  const { error } = await supabase.from("tickets").delete().eq("id", id);
+  if (error) {
+    console.error("Failed to delete ticket from Supabase:", error.message);
+    throw error;
+  }
+}
+
+export async function clearAllTickets(): Promise<void> {
+  const { error } = await supabase.from("tickets").delete().neq("id", "");
+  if (error) {
+    console.error("Failed to clear tickets from Supabase:", error.message);
+    throw error;
+  }
+}
+
+export function subscribeToTickets(
+  onInsert: (ticket: Ticket) => void,
+  onUpdate: (ticket: Ticket) => void,
+  onDelete: (id: string) => void
+): RealtimeChannel {
+  const channel = supabase
+    .channel("tickets-realtime-channel")
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "tickets" },
+      (payload) => {
+        onInsert(fromRow(payload.new as TicketRow));
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "tickets" },
+      (payload) => {
+        onUpdate(fromRow(payload.new as TicketRow));
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "DELETE", schema: "public", table: "tickets" },
+      (payload) => {
+        const deletedId = (payload.old as { id: string }).id;
+        if (deletedId) onDelete(deletedId);
+      }
+    )
+    .subscribe();
+
+  return channel;
+}

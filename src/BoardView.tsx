@@ -12,6 +12,7 @@ import { formatDateShort, milestonesComplete, TOTAL_MILESTONES, newId } from "./
 
 interface Props {
   tickets: Ticket[];
+  readOnly?: boolean;
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
   onUpdateTicket: (ticket: Ticket) => void;
@@ -28,12 +29,14 @@ function getTodayString(): string {
 function BoardCard({
   t,
   meta,
+  readOnly,
   onOpen,
   onOpenGantt,
   onDragStart,
 }: {
   t: Ticket;
   meta: typeof STAGE_META[keyof typeof STAGE_META];
+  readOnly?: boolean;
   onOpen: () => void;
   onOpenGantt: () => void;
   onDragStart: (e: React.DragEvent) => void;
@@ -44,10 +47,12 @@ function BoardCard({
 
   return (
     <div
-      draggable
-      onDragStart={onDragStart}
+      draggable={!readOnly}
+      onDragStart={!readOnly ? onDragStart : undefined}
       onClick={onOpen}
-      className={`w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 ${meta.cardAccent} border-l-2 rounded-lg overflow-hidden shadow-xs hover:shadow-md dark:shadow-none hover:border-slate-300 dark:hover:border-white/20 transition-all cursor-grab active:cursor-grabbing group`}
+      className={`w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 ${meta.cardAccent} border-l-2 rounded-lg overflow-hidden shadow-xs hover:shadow-md dark:shadow-none hover:border-slate-300 dark:hover:border-white/20 transition-all ${
+        readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+      } group`}
     >
       <div className="p-2.5">
         <div className="flex items-start justify-between gap-1 mb-1">
@@ -131,7 +136,7 @@ interface PendingMove {
   error?: string;
 }
 
-export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket }: Props) {
+export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket }: Props) {
   const [draggedTicketId, setDraggedTicketId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<Stage | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
@@ -147,12 +152,14 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
   }, [pendingMove]);
 
   function handleDragStart(e: React.DragEvent, id: string) {
+    if (readOnly) return;
     setDraggedTicketId(id);
     e.dataTransfer.setData("text/plain", id);
     e.dataTransfer.effectAllowed = "move";
   }
 
   function handleDragOver(e: React.DragEvent, stage: Stage) {
+    if (readOnly) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     if (dragOverStage !== stage) {
@@ -161,6 +168,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
   }
 
   function handleDragLeave() {
+    if (readOnly) return;
     setDragOverStage(null);
   }
 
@@ -217,6 +225,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
   }
 
   function handleDrop(e: React.DragEvent, targetStage: Stage) {
+    if (readOnly) return;
     e.preventDefault();
     setDragOverStage(null);
     const ticketId = e.dataTransfer.getData("text/plain") || draggedTicketId;
@@ -293,7 +302,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
   }
 
   function handleStageDateChange(newDate: string) {
-    if (!pendingMove) return;
+    if (!pendingMove || readOnly) return;
     let error = "";
     if (!newDate) {
       error = "A valid stage date is required.";
@@ -312,12 +321,11 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
   }
 
   function applyStageMove() {
-    if (!pendingMove || pendingMove.error) return;
+    if (!pendingMove || pendingMove.error || readOnly) return;
     const { ticket, toStage, isBackward, commercialStatus, commercialNote, targetStageDate } = pendingMove;
     const today = getTodayString();
     const effectiveDate = pendingMove.requiresExplicitDate ? targetStageDate : today;
 
-    // Preserve projected go live date if ticket was projected or planned ahead
     const preservedProjectedGoLive =
       ticket.goLiveDate && ticket.goLiveDate >= today ? ticket.goLiveDate : "";
 
@@ -327,12 +335,10 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
       stageOverride: true,
     };
 
-    // If moving backward, clear all subsequent stage milestone dates
     if (isBackward) {
       const targetIdx = STAGES.indexOf(toStage);
 
       if (targetIdx < STAGES.indexOf("Live")) {
-        // Clear go-live date if it was marked as Live in the past, but keep future projected go-live
         updated.goLiveDate = preservedProjectedGoLive;
       }
       if (targetIdx < STAGES.indexOf("UAT")) {
@@ -413,16 +419,15 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
           return (
             <div
               key={stage}
-              onDragOver={(e) => handleDragOver(e, stage)}
-              onDragLeave={handleDragLeave}
-              onDrop={(e) => handleDrop(e, stage)}
+              onDragOver={!readOnly ? (e) => handleDragOver(e, stage) : undefined}
+              onDragLeave={!readOnly ? handleDragLeave : undefined}
+              onDrop={!readOnly ? (e) => handleDrop(e, stage) : undefined}
               className={`flex flex-col flex-1 min-w-[155px] rounded-xl border transition-colors overflow-hidden ${
-                isOver
+                isOver && !readOnly
                   ? "bg-violet-500/10 border-violet-500/50 dark:border-violet-500/40"
                   : "bg-slate-200/60 dark:bg-zinc-900/40 border-slate-200/80 dark:border-white/5"
               }`}
             >
-              {/* Column header */}
               <div className="flex items-center justify-between px-2 py-2 border-b border-slate-200/80 dark:border-white/5">
                 <div className="flex items-center gap-1 min-w-0 mr-1">
                   <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${meta.dotColor}`} />
@@ -435,7 +440,6 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
                 </span>
               </div>
 
-              {/* Cards list */}
               <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5 pr-1 space-y-1.5">
                 {cards.length === 0 && (
                   <div className="text-center py-8 text-slate-400 dark:text-zinc-500 text-[11px] font-medium">
@@ -447,6 +451,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
                     key={t.id}
                     t={t}
                     meta={meta}
+                    readOnly={readOnly}
                     onOpen={() => onOpen(t)}
                     onOpenGantt={() => onOpenGantt(t)}
                     onDragStart={(e) => handleDragStart(e, t.id)}
@@ -458,8 +463,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
         })}
       </div>
 
-      {/* Confirmation & Target Date Modal */}
-      {pendingMove && (
+      {!readOnly && pendingMove && (
         <div
           onClick={() => setPendingMove(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"

@@ -1,6 +1,5 @@
 import { useState, useRef } from "react";
-
-const CREDENTIALS = { username: "khurshed", password: "ngn2026" };
+import { supabase } from "./supabaseClient";
 
 interface Props {
   onLogin: () => void;
@@ -9,25 +8,35 @@ interface Props {
 }
 
 export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (isLoading) return;
-    const valid =
-      username.trim().toLowerCase() === CREDENTIALS.username &&
-      password === CREDENTIALS.password;
-    if (valid) {
-      setError("");
-      setIsLoading(true);
-      setTimeout(() => onLogin(), 800);
-    } else {
-      setError("Incorrect username or password.");
+    if (isLoading || !email.trim() || !password) return;
+
+    setError("");
+    setIsLoading(true);
+
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (authError) {
+        setError(authError.message);
+        setIsLoading(false);
+        return;
+      }
+
+      onLogin();
+    } catch (err: any) {
+      setError(err?.message || "An unexpected error occurred during login.");
       setIsLoading(false);
     }
   }
@@ -62,7 +71,6 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
             "linear-gradient(150deg, #18181b 0%, #431407 60%, #1c0a00 100%)",
         }}
       >
-        {/* Subtle grid */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -71,10 +79,8 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
             backgroundSize: "48px 48px",
           }}
         />
-        {/* Glow orb */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[480px] h-[480px] rounded-full bg-orange-600/10 blur-[100px] pointer-events-none" />
 
-        {/* Logo */}
         <div className="relative flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-orange-600 flex items-center justify-center shadow-lg shadow-orange-950/40">
             <svg width="18" height="18" viewBox="0 0 12 12" fill="none">
@@ -90,7 +96,6 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
           </div>
         </div>
 
-        {/* Central copy */}
         <div className="relative">
           <h1 className="text-4xl font-bold text-white leading-tight tracking-tight mb-4">
             Track every<br />project milestone.
@@ -100,7 +105,6 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
             commercial decisions, KSL releases, and deployment stages across your portfolio.
           </p>
 
-          {/* Updated metrics row */}
           <div className="mt-10 grid grid-cols-3 gap-6">
             {[
               { label: "Stages tracked", value: "9" },
@@ -115,7 +119,6 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="relative text-xs text-zinc-500">
           Internal use only · NGN SPD Operations
         </div>
@@ -124,7 +127,6 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
       {/* Right panel — form */}
       <div className="flex-1 flex items-center justify-center px-6 py-12 bg-white dark:bg-zinc-950">
         <div className="w-full max-w-sm">
-          {/* Mobile logo */}
           <div className="flex items-center gap-2.5 mb-10 lg:hidden">
             <div className="w-8 h-8 rounded-lg bg-orange-600 flex items-center justify-center shadow-sm shadow-orange-600/30">
               <svg width="14" height="14" viewBox="0 0 12 12" fill="none">
@@ -147,15 +149,16 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-400 uppercase tracking-wider mb-2">
-                Username
+                Email Address
               </label>
               <input
-                autoComplete="username"
+                type="email"
+                autoComplete="email"
                 autoFocus
-                value={username}
-                onChange={(e) => { setUsername(e.target.value); setError(""); }}
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setError(""); }}
                 onKeyDown={(e) => e.key === "Enter" && passwordRef.current?.focus()}
-                placeholder="Enter your username"
+                placeholder="name@company.com"
                 disabled={isLoading}
                 className={`w-full bg-slate-50 dark:bg-zinc-900 border rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none transition-colors ${
                   error ? "border-red-500/60 focus:border-red-500" : "border-slate-200 dark:border-white/10 focus:border-orange-500"
@@ -215,7 +218,7 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
 
             <button
               type="submit"
-              disabled={isLoading || !username || !password}
+              disabled={isLoading || !email || !password}
               className="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all font-semibold text-sm text-white shadow-md shadow-orange-600/30 active:scale-[0.98] mt-2"
             >
               {isLoading ? (
@@ -230,13 +233,6 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
               )}
             </button>
           </form>
-
-          <p className="mt-8 text-center text-xs text-slate-400 dark:text-zinc-700">
-            Credentials:{" "}
-            <span className="font-mono text-slate-500 dark:text-zinc-600">
-              {CREDENTIALS.username} / {CREDENTIALS.password}
-            </span>
-          </p>
         </div>
       </div>
     </div>
