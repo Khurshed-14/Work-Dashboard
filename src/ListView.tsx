@@ -52,7 +52,7 @@ export default function ListView({ tickets, onOpen }: Props) {
       );
     }
     if (dateFrom) list = list.filter((t) => t.goLiveDate && t.goLiveDate >= dateFrom);
-    if (dateTo)   list = list.filter((t) => t.goLiveDate && t.goLiveDate <= dateTo);
+    if (dateTo) list = list.filter((t) => t.goLiveDate && t.goLiveDate <= dateTo);
     return list.sort((a, b) => {
       const av = (a[sortKey as keyof Ticket] ?? "") as string;
       const bv = (b[sortKey as keyof Ticket] ?? "") as string;
@@ -128,7 +128,7 @@ export default function ListView({ tickets, onOpen }: Props) {
                   key={s}
                   onClick={() => setStageFilter(s)}
                   className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
-                    active ? `${meta.badgeBg} ${meta.badgeText}` : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
+                    active ? `${meta.badgeBg}${meta.badgeText}` : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
                   }`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${active ? meta.dotColor : "bg-slate-400 dark:bg-zinc-700"}`} />
@@ -188,22 +188,22 @@ export default function ListView({ tickets, onOpen }: Props) {
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
               <tr className="border-b border-slate-200 dark:border-white/8">
-                <SortTh col="ticketId"        label="ID"           width="w-28"  />
-                <SortTh col="title"           label="Title"        />
-                <SortTh col="currentStage"    label="Stage"        width="w-40"  />
-                <SortTh col="createdAt"       label="Created"      width="w-28"  />
-                <SortTh col="conceptNoteDate" label="Concept Note" width="w-28"  />
-                <SortTh col="brdCreationDate" label="BRD Draft"    width="w-28"  />
-                <SortTh col="brdApprovalDate" label="BRD Appr."    width="w-28"  />
+                <SortTh col="ticketId" label="ID" width="w-28" />
+                <SortTh col="title" label="Title" />
+                <SortTh col="currentStage" label="Stage" width="w-40" />
+                <SortTh col="createdAt" label="Created" width="w-28" />
+                <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
+                <SortTh col="brdCreationDate" label="BRD Draft" width="w-28" />
+                <SortTh col="brdApprovalDate" label="BRD Appr." width="w-28" />
                 <th className="text-left pb-3 pr-4 w-36 whitespace-nowrap">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Commercial</span>
                 </th>
-                <SortTh col="stagingDate"     label="Staging"      width="w-28"  />
-                <SortTh col="qaDate"          label="QA"           width="w-24"  />
-                <SortTh col="uatDate"         label="UAT"          width="w-24"  />
-                <SortTh col="goLiveDate"      label="Go-Live"      width="w-28"  />
+                <SortTh col="stagingDate" label="Staging" width="w-28" />
+                <SortTh col="qaDate" label="QA" width="w-24" />
+                <SortTh col="uatDate" label="UAT" width="w-24" />
+                <SortTh col="goLiveDate" label="Go-Live" width="w-28" />
                 <th className="text-left pb-3 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Notes</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Remarks</span>
                 </th>
               </tr>
             </thead>

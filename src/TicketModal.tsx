@@ -12,7 +12,7 @@ import {
 import { deriveStage, formatDate, newId } from "./utils";
 
 interface Props {
-  ticket: Ticket | null; // null = new ticket
+  ticket: Ticket | null;
   onSave: (t: Ticket) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
@@ -60,6 +60,12 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
       : { ...EMPTY }
   );
 
+  // Detect project type based on existing ticket ID
+  const [idType, setIdType] = useState<"ngn" | "project">(() => {
+    if (!ticket?.ticketId) return "ngn";
+    return /^NGN-\d{4}$/.test(ticket.ticketId) ? "ngn" : "project";
+  });
+
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newEntry, setNewEntry] = useState<{
     date: string;
@@ -68,19 +74,8 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
   }>({ date: "", status: "Sent", note: "" });
   const [addingEntry, setAddingEntry] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [commercialEntryError, setCommercialEntryError] = useState<string>("");
 
-  // Close modal on Escape key press
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
-  // Auto-derive stage unless overridden
   useEffect(() => {
     if (!form.stageOverride) {
       const derived = deriveStage(form);
@@ -98,7 +93,6 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
     form.stageOverride,
   ]);
 
-  // conceptNoteSameAsCreated auto-fill
   useEffect(() => {
     if (form.conceptNoteSameAsCreated) {
       setForm((f) => ({ ...f, conceptNoteDate: f.createdAt }));
@@ -110,54 +104,106 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
     setErrors((e) => ({ ...e, [key]: "" }));
   }
 
-  // Enforces 4-digit maximum year on dates (YYYY-MM-DD)
   function handleDateChange(key: keyof typeof form, val: string) {
-    if (!val) {
-      set(key, "" as (typeof form)[typeof key]);
-      return;
-    }
-    const parts = val.split("-");
-    if (parts.length === 3) {
-      let [year, month, day] = parts;
-      if (year.length > 4) {
-        year = year.slice(0, 4);
+    let cleanVal = val;
+    if (val) {
+      const parts = val.split("-");
+      if (parts.length === 3) {
+        let [year, month, day] = parts;
+        if (year.length > 4) {
+          year = year.slice(0, 4);
+        }
+        cleanVal = `${year}-${month}-${day}`;
       }
-      set(key, `${year}-${month}-${day}` as (typeof form)[typeof key]);
-    } else {
-      set(key, val as (typeof form)[typeof key]);
     }
+    set(key, cleanVal as (typeof form)[typeof key]);
   }
 
   function handleTicketIdChange(val: string) {
-    let cleaned = val.toUpperCase().replace(/[^A-Z0-9-]/g, "");
+    if (idType === "ngn") {
+      let cleaned = val.toUpperCase().replace(/[^A-Z0-9-]/g, "");
 
-    if (!cleaned) {
-      set("ticketId", "");
-      return;
-    }
+      if (!cleaned) {
+        set("ticketId", "");
+        return;
+      }
 
-    if (/^\d+$/.test(cleaned)) {
-      cleaned = `NGN-${cleaned.slice(0, 4)}`;
+      if (/^\d+$/.test(cleaned)) {
+        cleaned = `NGN-${cleaned.slice(0, 4)}`;
+      } else {
+        const digits = cleaned.replace(/^NGN-?/, "").replace(/[^0-9]/g, "").slice(0, 4);
+        cleaned = digits ? `NGN-${digits}` : "NGN-";
+      }
+
+      set("ticketId", cleaned);
     } else {
-      const digits = cleaned.replace(/^NGN-?/, "").replace(/[^0-9]/g, "").slice(0, 4);
-      cleaned = digits ? `NGN-${digits}` : "NGN-";
+      // Separate Project allows letters, hyphens, and custom codes without requiring numbers
+      const cleaned = val.toUpperCase().replace(/[^A-Z0-9-_]/g, "");
+      set("ticketId", cleaned);
+    }
+  }
+
+  function validateChronology(currentForm: typeof form): Record<string, string> {
+    const errs: Record<string, string> = {};
+    const milestones: { key: string; label: string; date: string }[] = [];
+
+    if (currentForm.conceptNoteDate) {
+      milestones.push({ key: "conceptNoteDate", label: "Concept Note", date: currentForm.conceptNoteDate });
+    }
+    if (currentForm.brdCreationDate) {
+      milestones.push({ key: "brdCreationDate", label: "BRD Creation", date: currentForm.brdCreationDate });
+    }
+    if (currentForm.brdApprovalDate) {
+      milestones.push({ key: "brdApprovalDate", label: "BRD Approval", date: currentForm.brdApprovalDate });
+    }
+    if (currentForm.commercialApprovalLog.length > 0) {
+      const firstComm = currentForm.commercialApprovalLog[0];
+      const lastComm = currentForm.commercialApprovalLog[currentForm.commercialApprovalLog.length - 1];
+      milestones.push({ key: "commercialLogFirst", label: "Initial Commercial", date: firstComm.date });
+      if (currentForm.commercialApprovalLog.length > 1) {
+        milestones.push({ key: "commercialLogLast", label: "Latest Commercial", date: lastComm.date });
+      }
+    }
+    if (currentForm.stagingDate) {
+      milestones.push({ key: "stagingDate", label: "Staging", date: currentForm.stagingDate });
+    }
+    if (currentForm.qaDate) {
+      milestones.push({ key: "qaDate", label: "QA", date: currentForm.qaDate });
+    }
+    if (currentForm.uatDate) {
+      milestones.push({ key: "uatDate", label: "UAT", date: currentForm.uatDate });
+    }
+    if (currentForm.goLiveDate) {
+      milestones.push({ key: "goLiveDate", label: "Go-Live", date: currentForm.goLiveDate });
     }
 
-    set("ticketId", cleaned);
+    for (let i = 1; i < milestones.length; i++) {
+      const prev = milestones[i - 1];
+      const curr = milestones[i];
+
+      if (curr.date < prev.date) {
+        const errorKey = curr.key.startsWith("commercialLog") ? "commercialApprovalLog" : curr.key;
+        errs[errorKey] = `${curr.label} (${curr.date}) cannot be earlier than ${prev.label} (${prev.date})`;
+      }
+    }
+
+    return errs;
   }
 
   function validate() {
     const e: Record<string, string> = {};
     if (!form.ticketId.trim()) {
       e.ticketId = "Ticket ID is required";
-    } else if (!/^NGN-\d{4}$/.test(form.ticketId)) {
+    } else if (idType === "ngn" && !/^NGN-\d{4}$/.test(form.ticketId)) {
       e.ticketId = "Must match format NGN-XXXX (e.g. NGN-0001)";
     }
 
     if (!form.title.trim()) {
       e.title = "Title is required";
     }
-    return e;
+
+    const chronoErrors = validateChronology(form);
+    return { ...e, ...chronoErrors };
   }
 
   function handleSave() {
@@ -176,6 +222,35 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
 
   function addCommercialEntry() {
     if (!newEntry.date) return;
+    setCommercialEntryError("");
+
+    const latestPriorDate =
+      form.brdApprovalDate || form.brdCreationDate || form.conceptNoteDate;
+    if (latestPriorDate && newEntry.date < latestPriorDate) {
+      setCommercialEntryError(
+        `Commercial date (${newEntry.date}) cannot be earlier than preceding milestones (${latestPriorDate})`
+      );
+      return;
+    }
+
+    if (form.commercialApprovalLog.length > 0) {
+      const lastEntry = form.commercialApprovalLog[form.commercialApprovalLog.length - 1];
+      if (newEntry.date < lastEntry.date) {
+        setCommercialEntryError(
+          `Cannot be earlier than the previous commercial round (${lastEntry.date})`
+        );
+        return;
+      }
+    }
+
+    const earliestLaterDate = form.stagingDate || form.qaDate || form.uatDate || form.goLiveDate;
+    if (earliestLaterDate && newEntry.date > earliestLaterDate) {
+      setCommercialEntryError(
+        `Commercial date (${newEntry.date}) cannot be later than subsequent milestones (${earliestLaterDate})`
+      );
+      return;
+    }
+
     const entry: CommercialEntry = {
       id: newId(),
       date: newEntry.date,
@@ -200,14 +275,8 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
   const meta = STAGE_META[form.currentStage];
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors"
-      >
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs">
+      <div className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors">
         {/* Modal header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
           <div className="flex items-center gap-3">
@@ -233,25 +302,64 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
         <div className="overflow-y-auto flex-1 px-6 py-5 space-y-6">
           {/* Identity */}
           <section>
-            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
-              Identity
-            </h3>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                Identity
+              </h3>
+              {/* Type Switcher */}
+              <div className="flex bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200 dark:border-white/8">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIdType("ngn");
+                    if (!form.ticketId.startsWith("NGN-")) {
+                      set("ticketId", "NGN-");
+                    }
+                  }}
+                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md transition-colors ${
+                    idType === "ngn"
+                      ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  NGN Ticket
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIdType("project")}
+                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md transition-colors ${
+                    idType === "project"
+                      ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
+                      : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  Separate Project
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Ticket ID <span className="text-red-500">*</span>
+                  {idType === "ngn" ? "Ticket ID" : "Project Identifier"}{" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <input
-                  maxLength={8}
+                  maxLength={idType === "ngn" ? 8 : 24}
                   className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors font-mono font-medium uppercase ${
                     errors.ticketId ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
-                  placeholder="NGN-0001"
+                  placeholder={idType === "ngn" ? "NGN-0001" : "e.g. PROJECT-NAME"}
                   value={form.ticketId}
                   onChange={(e) => handleTicketIdChange(e.target.value)}
                 />
                 {errors.ticketId && (
                   <p className="text-red-500 text-xs mt-1 font-medium">{errors.ticketId}</p>
+                )}
+                {idType === "project" && (
+                  <p className="text-[10.5px] text-slate-400 dark:text-zinc-500 mt-1">
+                    No numbers required for separate projects.
+                  </p>
                 )}
               </div>
               <div>
@@ -300,11 +408,16 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                   type="date"
                   min="1900-01-01"
                   max="2099-12-31"
-                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-50"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-50 ${
+                    errors.conceptNoteDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
                   value={form.conceptNoteDate}
                   disabled={form.conceptNoteSameAsCreated}
                   onChange={(e) => handleDateChange("conceptNoteDate", e.target.value)}
                 />
+                {errors.conceptNoteDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.conceptNoteDate}</p>
+                )}
                 <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -325,10 +438,15 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                   type="date"
                   min="1900-01-01"
                   max="2099-12-31"
-                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.brdCreationDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
                   value={form.brdCreationDate}
                   onChange={(e) => handleDateChange("brdCreationDate", e.target.value)}
                 />
+                {errors.brdCreationDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.brdCreationDate}</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
@@ -338,10 +456,15 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                   type="date"
                   min="1900-01-01"
                   max="2099-12-31"
-                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    errors.brdApprovalDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
                   value={form.brdApprovalDate}
                   onChange={(e) => handleDateChange("brdApprovalDate", e.target.value)}
                 />
+                {errors.brdApprovalDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.brdApprovalDate}</p>
+                )}
               </div>
             </div>
           </section>
@@ -354,13 +477,22 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
               </h3>
               {!addingEntry && (
                 <button
-                  onClick={() => setAddingEntry(true)}
+                  onClick={() => {
+                    setAddingEntry(true);
+                    setCommercialEntryError("");
+                  }}
                   className="text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 font-semibold transition-colors"
                 >
                   + Add entry
                 </button>
               )}
             </div>
+
+            {errors.commercialApprovalLog && (
+              <p className="text-red-500 text-xs mb-2 font-medium bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
+                {errors.commercialApprovalLog}
+              </p>
+            )}
 
             {/* Timeline */}
             {form.commercialApprovalLog.length > 0 && (
@@ -422,6 +554,11 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
             {/* New entry form */}
             {addingEntry && (
               <div className="bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-xl p-3 space-y-2">
+                {commercialEntryError && (
+                  <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
+                    {commercialEntryError}
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Date</label>
@@ -439,6 +576,7 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                         } else {
                           setNewEntry((n) => ({ ...n, date: val }));
                         }
+                        setCommercialEntryError("");
                       }}
                     />
                   </div>
@@ -484,7 +622,10 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                     Add
                   </button>
                   <button
-                    onClick={() => setAddingEntry(false)}
+                    onClick={() => {
+                      setAddingEntry(false);
+                      setCommercialEntryError("");
+                    }}
                     className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
                   >
                     Cancel
@@ -516,19 +657,24 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
                     type="date"
                     min="1900-01-01"
                     max="2099-12-31"
-                    className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                      errors[key] ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
                     value={form[key] as string}
                     onChange={(e) => handleDateChange(key, e.target.value)}
                   />
+                  {errors[key] && (
+                    <p className="text-red-500 text-xs mt-1 font-medium">{errors[key]}</p>
+                  )}
                 </div>
               ))}
             </div>
           </section>
 
-          {/* Stage & Notes */}
+          {/* Stage & Remarks */}
           <section>
             <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
-              Stage & Notes
+              Stage & Remarks
             </h3>
             <div className="grid grid-cols-2 gap-3 mb-3">
               <div>
@@ -566,7 +712,7 @@ export default function TicketModal({ ticket, onSave, onDelete, onClose }: Props
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                Notes / Remarks
+                Remarks
               </label>
               <textarea
                 rows={3}

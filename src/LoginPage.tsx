@@ -74,7 +74,8 @@ export default function LoginPage({ onLogin }: Props) {
             Track every<br />project milestone.
           </h1>
           <p className="text-zinc-400 text-base leading-relaxed max-w-sm">
-            One place to manage your tickets.
+            From concept note to go-live — one place to manage BRD approvals,
+            commercial decisions, and deployment stages across your entire portfolio.
           </p>
 
           {/* Stats row */}
@@ -208,9 +209,9 @@ export default function LoginPage({ onLogin }: Props) {
             </button>
           </form>
 
-          <p className="mt-8 text-center text-xs text-slate-400 dark:text-zinc-500">
+          <p className="mt-8 text-center text-xs text-slate-400 dark:text-zinc-700">
             Credentials:{" "}
-            <span className="font-mono text-slate-5 00 dark:text-zinc-400">
+            <span className="font-mono text-slate-500 dark:text-zinc-600">
               {CREDENTIALS.username} / {CREDENTIALS.password}
             </span>
           </p>

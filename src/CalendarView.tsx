@@ -134,7 +134,7 @@ export default function CalendarView({ tickets, onOpen }: Props) {
                         <button
                           key={t.id}
                           onClick={() => onOpen(t)}
-                          className={`text-left text-xs font-bold font-mono px-1.5 py-0.5 rounded-md truncate ${meta.badgeBg} ${meta.badgeText} hover:opacity-85 transition-opacity`}
+                          className={`text-left text-xs font-bold font-mono px-1.5 py-0.5 rounded-md truncate ${meta.badgeBg} ${meta.badgeText}`}
                           title={`${t.ticketId}: ${t.title}`}
                         >
                           {t.ticketId}

@@ -17,15 +17,6 @@ const MILESTONE_LABELS = [
 
 function getMilestoneFill(t: Ticket): boolean[] {
   const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
-  
-  // Check if goLiveDate is today or in the past
-  const isActuallyLive = !!t.goLiveDate && (() => {
-    const liveDate = new Date(t.goLiveDate + "T00:00:00");
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return liveDate <= today;
-  })();
-
   return [
     !!t.conceptNoteDate,
     !!t.brdCreationDate,
@@ -34,21 +25,12 @@ function getMilestoneFill(t: Ticket): boolean[] {
     !!t.stagingDate,
     !!t.qaDate,
     !!t.uatDate,
-    isActuallyLive,
+    !!t.goLiveDate,
   ];
 }
 
 function lastActivity(t: Ticket): string {
-  if (t.goLiveDate) {
-    const liveDate = new Date(t.goLiveDate + "T00:00:00");
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    if (liveDate > today) {
-      return `Projected to go live ${formatDateShort(t.goLiveDate)}`;
-    }
-    return `Went live ${formatDateShort(t.goLiveDate)}`;
-  }
+  if (t.goLiveDate) return `Went live ${formatDateShort(t.goLiveDate)}`;
   if (t.uatDate) return `UAT approved ${formatDateShort(t.uatDate)}`;
   if (t.qaDate) return `QA done ${formatDateShort(t.qaDate)}`;
   if (t.stagingDate) return `Staged ${formatDateShort(t.stagingDate)}`;
@@ -63,8 +45,7 @@ function lastActivity(t: Ticket): string {
 
 const STAGE_ORDER = [
   "Concept", "BRD Drafting", "BRD Approval",
-  "Commercial Approval", "Staging", "QA", "UAT",
-  "Pending Go Live", "Projected to Go Live", "Live",
+  "Commercial Approval", "Staging", "QA", "UAT", "Live",
 ];
 
 function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void; onOpenGantt: (t: Ticket) => void }) {

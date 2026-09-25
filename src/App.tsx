@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import * as XLSX from "xlsx";
-import { Ticket } from "./types";
-import { deriveStage } from "./utils";
+import { Ticket, Stage, CommercialEntry, CommercialStatus } from "./types";
 import BoardView from "./BoardView";
 import CardView from "./CardView";
 import CalendarView from "./CalendarView";
@@ -13,20 +12,10 @@ import TicketGantt from "./TicketGantt";
 const STORAGE_KEY = "ngn-tickets";
 const THEME_KEY = "ngn-theme";
 
-function syncTicketStages(tickets: Ticket[]): Ticket[] {
-  return tickets.map((t) => {
-    if (t.stageOverride) return t;
-    const derived = deriveStage(t);
-    return t.currentStage !== derived ? { ...t, currentStage: derived } : t;
-  });
-}
-
 function loadTickets(): Ticket[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as Ticket[];
-    return syncTicketStages(parsed);
+    return raw ? (JSON.parse(raw) as Ticket[]) : [];
   } catch {
     return [];
   }
@@ -36,7 +25,8 @@ function saveTickets(tickets: Ticket[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(tickets));
 }
 
-function normalizeDate(val: any): string {
+// Converts date objects, serial numbers, or strings from Excel into YYYY-MM-DD
+function parseExcelDate(val: any): string {
   if (!val) return "";
   if (val instanceof Date && !isNaN(val.getTime())) {
     const y = val.getFullYear();
@@ -44,23 +34,61 @@ function normalizeDate(val: any): string {
     const d = String(val.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
-  if (typeof val === "number") {
-    const date = new Date(Math.round((val - 25569) * 86400 * 1000));
-    const y = date.getUTCFullYear();
-    const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(date.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
   const s = String(val).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const d = new Date(s);
-  if (!isNaN(d.getTime())) {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+  if (typeof val === "number") {
+    const jsDate = new Date(Math.round((val - 25569) * 86400 * 1000));
+    if (!isNaN(jsDate.getTime())) {
+      const y = jsDate.getFullYear();
+      const m = String(jsDate.getMonth() + 1).padStart(2, "0");
+      const d = String(jsDate.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+  }
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
   return s;
+}
+
+// Parses commercial history logs exported by the app or raw status cells
+function parseCommercialEntries(
+  historyStr?: string,
+  statusStr?: string,
+  dateVal?: any
+): CommercialEntry[] {
+  const entries: CommercialEntry[] = [];
+
+  if (historyStr && historyStr.trim()) {
+    const segments = historyStr.split("|");
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i].trim();
+      const match = seg.match(/^\[(.*?)\]\s*([^:]+)(?::\s*(.*))?$/);
+      if (match) {
+        entries.push({
+          id: `comm_${Date.now()}_${i}`,
+          date: parseExcelDate(match[1]),
+          status: match[2].trim() as CommercialStatus,
+          note: match[3]?.trim() || undefined,
+        });
+      }
+    }
+  }
+
+  if (entries.length === 0 && statusStr && statusStr.trim()) {
+    entries.push({
+      id: `comm_${Date.now()}_0`,
+      date: parseExcelDate(dateVal),
+      status: statusStr.trim() as CommercialStatus,
+      note: undefined,
+    });
+  }
+
+  return entries;
 }
 
 type Tab = "home" | "board" | "records" | "calendar";
@@ -72,17 +100,13 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [editingTicket, setEditingTicket] = useState<Ticket | null | undefined>(undefined);
   const [ganttTicket, setGanttTicket] = useState<Ticket | null>(null);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     return (localStorage.getItem(THEME_KEY) as "light" | "dark") || "dark";
   });
 
   const importRef = useRef<HTMLInputElement>(null);
-
-  // Auto-sync stages on mount and when tickets change
-  useEffect(() => {
-    setTickets((prev) => syncTicketStages(prev));
-  }, []);
 
   useEffect(() => {
     saveTickets(tickets);
@@ -98,34 +122,32 @@ export default function App() {
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
-  // Close Gantt modal on Escape key press
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && ganttTicket) {
-        setGanttTicket(null);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [ganttTicket]);
-
   function toggleTheme() {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   }
 
   function handleSave(t: Ticket) {
-    const finalTicket = t.stageOverride ? t : { ...t, currentStage: deriveStage(t) };
     setTickets((prev) => {
-      const exists = prev.find((x) => x.id === finalTicket.id);
-      if (exists) return prev.map((x) => (x.id === finalTicket.id ? finalTicket : x));
-      return [...prev, finalTicket];
+      const exists = prev.find((x) => x.id === t.id);
+      if (exists) return prev.map((x) => (x.id === t.id ? t : x));
+      return [...prev, t];
     });
     setEditingTicket(undefined);
+  }
+
+  function handleUpdateTicket(updated: Ticket) {
+    setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
   }
 
   function handleDelete(id: string) {
     setTickets((prev) => prev.filter((t) => t.id !== id));
     setEditingTicket(undefined);
+  }
+
+  function handleClearAll() {
+    setTickets([]);
+    localStorage.removeItem(STORAGE_KEY);
+    setShowClearConfirm(false);
   }
 
   function exportXLSX() {
@@ -156,7 +178,7 @@ export default function App() {
         "UAT Date": t.uatDate || "",
         "Go-Live Date": t.goLiveDate || "",
         "Stage Override": t.stageOverride ? "Yes" : "No",
-        "Notes": t.notes || "",
+        "Remarks": t.notes || "",
       };
     });
 
@@ -178,105 +200,99 @@ export default function App() {
     XLSX.writeFile(workbook, fileName);
   }
 
-  function importXLSX(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const buffer = ev.target?.result as ArrayBuffer;
-        const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(worksheet, { defval: "" });
+    const fileName = file.name.toLowerCase();
 
-        const parsedTickets: Ticket[] = rawRows
-          .map((row) => {
-            const r: Record<string, any> = {};
-            Object.keys(row).forEach((k) => {
-              r[k.trim().toLowerCase()] = row[k];
+    if (fileName.endsWith(".json")) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target?.result as string) as Ticket[];
+          if (Array.isArray(data)) {
+            setTickets((prev) => {
+              const map = new Map(prev.map((t) => [t.id, t]));
+              data.forEach((t) => map.set(t.id, t));
+              return Array.from(map.values());
             });
+          }
+        } catch {
+          alert("Failed to parse JSON file.");
+        }
+      };
+      reader.readAsText(file);
+    } else if (
+      fileName.endsWith(".xlsx") ||
+      fileName.endsWith(".xls") ||
+      fileName.endsWith(".csv")
+    ) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = new Uint8Array(ev.target?.result as ArrayBuffer);
+          const workbook = XLSX.read(data, { type: "array", cellDates: true });
+          const sheetName = workbook.SheetNames[0];
+          const sheet = workbook.Sheets[sheetName];
+          const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet);
 
-            const ticketId = String(r["ticket id"] || r["ticketid"] || r["id"] || "").trim();
-            const title = String(r["title"] || r["summary"] || "").trim();
+          if (!Array.isArray(rows) || rows.length === 0) {
+            alert("No data found in the imported spreadsheet.");
+            return;
+          }
 
-            if (!ticketId && !title) return null;
+          const parsedTickets: Ticket[] = rows.map((r, i) => {
+            const rawId = String(r["Ticket ID"] || r["NGN ID"] || `PROJECT-${i + 1}`).trim();
+            const rawTitle = String(r["Title"] || r["Feature/Task Name"] || "Untitled").trim();
+            const currentStage = (r["Current Stage"] || r["Status"] || "Concept") as Stage;
+            const createdAt = parseExcelDate(r["Created At"] || r["Concept Note received from Business"]);
+            const conceptNoteDate = parseExcelDate(r["Concept Note Date"] || r["Concept Note provided (NGN Creation)"]);
+            const brdCreationDate = parseExcelDate(r["BRD Creation Date (KSL)"]);
+            const brdApprovalDate = parseExcelDate(r["BRD Approval Date (Nagad)"] || r["BRD Finalization Date (from Nagad to KSL)"]);
+            const stagingDate = parseExcelDate(r["Staging Date"] || r["Deployment on Nagad Staging Server"]);
+            const qaDate = parseExcelDate(r["QA Date"] || r["QA Release Date (from KSL to Nagad)"]);
+            const uatDate = parseExcelDate(r["UAT Date"] || r["UAT Completion Date"]);
+            const goLiveDate = parseExcelDate(r["Go-Live Date"] || r["Deployment on Nagad Production Server"]);
+            const notes = String(r["Remarks"] || r["Notes"] || "").trim();
 
-            const commLog: { id: string; date: string; status: any; note?: string }[] = [];
-            const rawHistory = String(r["commercial history"] || "").trim();
-
-            if (rawHistory) {
-              rawHistory.split(" | ").forEach((entry, idx) => {
-                const match = entry.match(/^\[(.*?)\]\s*([^:]+)(?::\s*(.*))?$/);
-                if (match) {
-                  commLog.push({
-                    id: `comm-import-${Date.now()}-${idx}`,
-                    date: normalizeDate(match[1]?.trim()),
-                    status: match[2]?.trim() || "Sent",
-                    note: match[3]?.trim() || "",
-                  });
-                }
-              });
-            } else if (r["commercial status"] || r["commercial date"]) {
-              commLog.push({
-                id: `comm-import-${Date.now()}-0`,
-                date: normalizeDate(r["commercial date"]),
-                status: r["commercial status"] || "Sent",
-                note: "",
-              });
-            }
-
-            const createdAt = normalizeDate(r["created at"] || r["created"]);
-            const createdTimestamp = createdAt ? new Date(createdAt).getTime() || Date.now() : Date.now();
-            const stageOverride = String(r["stage override"]).toLowerCase() === "yes";
-
-            const partialTicket = {
-              id: ticketId || `ticket-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-              ticketId: ticketId || "NGN-0000",
-              title: title || "Untitled",
-              createdAt,
-              createdTimestamp,
-              conceptNoteDate: normalizeDate(r["concept note date"]),
-              conceptNoteSameAsCreated: false,
-              brdCreationDate: normalizeDate(r["brd creation date (ksl)"] || r["brd creation date"]),
-              brdApprovalDate: normalizeDate(r["brd approval date (nagad)"] || r["brd approval date"]),
-              commercialApprovalLog: commLog,
-              stagingDate: normalizeDate(r["staging date"]),
-              qaDate: normalizeDate(r["qa date"]),
-              uatDate: normalizeDate(r["uat date"]),
-              goLiveDate: normalizeDate(r["go-live date"] || r["go live date"]),
-              stageOverride,
-              notes: String(r["notes"] || ""),
-            };
-
-            const currentStage = stageOverride
-              ? r["current stage"] || "Concept"
-              : deriveStage(partialTicket);
+            const commHistory = r["Commercial History"] || "";
+            const commStatus = r["Commercial Status"] || r["Commercial Proposal Status"] || "";
+            const commDate = r["Commercial Date"] || "";
+            const commercialApprovalLog = parseCommercialEntries(commHistory, commStatus, commDate);
 
             return {
-              ...partialTicket,
+              id: `t_${Date.now()}_${i}`,
+              ticketId: rawId,
+              title: rawTitle,
+              createdAt,
+              createdTimestamp: Date.now() - (rows.length - i) * 60000,
+              conceptNoteDate,
+              conceptNoteSameAsCreated: Boolean(createdAt && createdAt === conceptNoteDate),
+              brdCreationDate,
+              brdApprovalDate,
+              commercialApprovalLog,
+              stagingDate,
+              qaDate,
+              uatDate,
+              goLiveDate,
               currentStage,
+              stageOverride: String(r["Stage Override"]).toLowerCase() === "yes",
+              notes,
             };
-          })
-          .filter((t): t is Ticket => t !== null);
-
-        if (parsedTickets.length > 0) {
-          setTickets((prev) => {
-            const map = new Map(prev.map((t) => [t.ticketId || t.id, t]));
-            parsedTickets.forEach((t) => map.set(t.ticketId || t.id, t));
-            return syncTicketStages(Array.from(map.values()));
           });
-        } else {
-          alert("No valid ticket rows found. Check column headers in your XLSX sheet.");
-        }
-      } catch (err) {
-        console.error(err);
-        alert("Failed to parse XLSX file.");
-      }
-    };
 
-    reader.readAsArrayBuffer(file);
+          setTickets((prev) => {
+            const map = new Map(prev.map((t) => [t.ticketId, t]));
+            parsedTickets.forEach((t) => map.set(t.ticketId, t));
+            return Array.from(map.values());
+          });
+        } catch {
+          alert("Failed to parse the Excel file. Please ensure it has valid columns.");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
     e.target.value = "";
   }
 
@@ -314,9 +330,9 @@ export default function App() {
           <nav className="flex bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg p-0.5 gap-0.5">
             {(
               [
-                { key: "home",     label: "Home",     icon: "⊞" },
-                { key: "board",    label: "Board",    icon: "⋮⋮" },
-                { key: "records",  label: "Records",  icon: "≡" },
+                { key: "home", label: "Home", icon: "⊞" },
+                { key: "board", label: "Board", icon: "⋮⋮" },
+                { key: "records", label: "Records", icon: "≡" },
                 { key: "calendar", label: "Calendar", icon: "▦" },
               ] as { key: Tab; label: string; icon: string }[]
             ).map(({ key, label, icon }) => (
@@ -391,10 +407,28 @@ export default function App() {
             <input
               ref={importRef}
               type="file"
-              accept=".xlsx, .xls"
+              accept=".xlsx,.xls,.csv,.json"
               className="hidden"
-              onChange={importXLSX}
+              onChange={handleImportFile}
             />
+
+            {/* Clear All Button */}
+            {tickets.length > 0 && (
+              <button
+                onClick={() => setShowClearConfirm(true)}
+                title="Delete all records"
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
+                </svg>
+                Delete All
+              </button>
+            )}
           </div>
 
           {/* New ticket */}
@@ -440,7 +474,8 @@ export default function App() {
         <BoardView 
           tickets={filtered} 
           onOpen={(t) => setEditingTicket(t)} 
-          onOpenGantt={(t) => setGanttTicket(t)} 
+          onOpenGantt={(t) => setGanttTicket(t)}
+          onUpdateTicket={handleUpdateTicket}
         />
       ) : tab === "records" ? (
         <ListView tickets={tickets} onOpen={(t) => setEditingTicket(t)} />
@@ -460,14 +495,8 @@ export default function App() {
 
       {/* Gantt modal */}
       {ganttTicket && (
-        <div
-          onClick={() => setGanttTicket(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm cursor-default"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm">
+          <div className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">{ganttTicket.ticketId}</span>
@@ -482,6 +511,52 @@ export default function App() {
             </div>
             <div className="p-6">
               <TicketGantt ticket={ganttTicket} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete All Confirmation Modal */}
+      {showClearConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/50 flex items-center justify-center text-red-600 dark:text-red-400 flex-shrink-0">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Delete All Records?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
+              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>? We strongly recommend exporting your current dataset via the <b>Export</b> button before proceeding.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                onClick={() => setShowClearConfirm(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleClearAll}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-95"
+              >
+                Yes, Delete All Records
+              </button>
             </div>
           </div>
         </div>
