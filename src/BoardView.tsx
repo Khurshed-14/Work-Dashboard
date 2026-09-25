@@ -126,6 +126,7 @@ interface PendingMove {
   commercialNote: string;
   targetStageDate: string;
   requiresExplicitDate: boolean;
+  clearedStagesNotice?: string;
   futurePrecedingWarning?: string;
   error?: string;
 }
@@ -226,12 +227,14 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
 
     const fromIndex = STAGES.indexOf(ticket.currentStage);
     const toIndex = STAGES.indexOf(targetStage);
+    const isBackward = toIndex < fromIndex;
+    const isForward = toIndex > fromIndex;
     const today = getTodayString();
 
     const isExplicitDateStage =
       targetStage === "Release from KSL" || targetStage === "Projected to Go Live";
 
-    const futurePreceding = getPrecedingFutureMilestone(ticket, targetStage, today);
+    const futurePreceding = isForward ? getPrecedingFutureMilestone(ticket, targetStage, today) : null;
     const requiresExplicitDate = Boolean(isExplicitDateStage || futurePreceding);
 
     let initialDate = today;
@@ -254,16 +257,36 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
       futurePrecedingWarning = `Notice: Preceding stage "${futurePreceding.label}" has a future date (${futurePreceding.date}). Please confirm or provide a compliant stage date.`;
     }
 
+    let clearedStagesNotice = "";
+    if (isBackward) {
+      const proceedingStages: string[] = [];
+      const targetOrder = STAGES.indexOf(targetStage);
+
+      if (targetOrder < STAGES.indexOf("Live") && ticket.currentStage === "Live") proceedingStages.push("Live");
+      if (targetOrder < STAGES.indexOf("UAT") && ticket.uatDate) proceedingStages.push("UAT");
+      if (targetOrder < STAGES.indexOf("QA") && ticket.qaDate) proceedingStages.push("QA");
+      if (targetOrder < STAGES.indexOf("Staging") && ticket.stagingDate) proceedingStages.push("Staging");
+      if (targetOrder < STAGES.indexOf("Release from KSL") && ticket.kslReleaseDate) proceedingStages.push("Release from KSL");
+      if (targetOrder < STAGES.indexOf("Commercial Approval") && ticket.commercialApprovalLog.length > 0) proceedingStages.push("Commercial Approval");
+      if (targetOrder < STAGES.indexOf("BRD Approval") && ticket.brdApprovalDate) proceedingStages.push("BRD Approval");
+      if (targetOrder < STAGES.indexOf("BRD Drafting") && ticket.brdCreationDate) proceedingStages.push("BRD Creation");
+
+      if (proceedingStages.length > 0) {
+        clearedStagesNotice = `Reverting will reset dates for succeeding stages: ${proceedingStages.join(", ")} (projected go-live date will be preserved).`;
+      }
+    }
+
     setPendingMove({
       ticket,
       fromStage: ticket.currentStage,
       toStage: targetStage,
-      isForward: toIndex > fromIndex,
-      isBackward: toIndex < fromIndex,
+      isForward,
+      isBackward,
       commercialStatus: "Sent",
       commercialNote: "",
       targetStageDate: initialDate,
       requiresExplicitDate,
+      clearedStagesNotice,
       futurePrecedingWarning,
       error,
     });
@@ -290,15 +313,50 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
 
   function applyStageMove() {
     if (!pendingMove || pendingMove.error) return;
-    const { ticket, toStage, commercialStatus, commercialNote, targetStageDate } = pendingMove;
+    const { ticket, toStage, isBackward, commercialStatus, commercialNote, targetStageDate } = pendingMove;
     const today = getTodayString();
     const effectiveDate = pendingMove.requiresExplicitDate ? targetStageDate : today;
+
+    // Preserve projected go live date if ticket was projected or planned ahead
+    const preservedProjectedGoLive =
+      ticket.goLiveDate && ticket.goLiveDate >= today ? ticket.goLiveDate : "";
 
     const updated: Ticket = {
       ...ticket,
       currentStage: toStage,
       stageOverride: true,
     };
+
+    // If moving backward, clear all subsequent stage milestone dates
+    if (isBackward) {
+      const targetIdx = STAGES.indexOf(toStage);
+
+      if (targetIdx < STAGES.indexOf("Live")) {
+        // Clear go-live date if it was marked as Live in the past, but keep future projected go-live
+        updated.goLiveDate = preservedProjectedGoLive;
+      }
+      if (targetIdx < STAGES.indexOf("UAT")) {
+        updated.uatDate = "";
+      }
+      if (targetIdx < STAGES.indexOf("QA")) {
+        updated.qaDate = "";
+      }
+      if (targetIdx < STAGES.indexOf("Staging")) {
+        updated.stagingDate = "";
+      }
+      if (targetIdx < STAGES.indexOf("Release from KSL")) {
+        updated.kslReleaseDate = "";
+      }
+      if (targetIdx < STAGES.indexOf("Commercial Approval")) {
+        updated.commercialApprovalLog = [];
+      }
+      if (targetIdx < STAGES.indexOf("BRD Approval")) {
+        updated.brdApprovalDate = "";
+      }
+      if (targetIdx < STAGES.indexOf("BRD Drafting")) {
+        updated.brdCreationDate = "";
+      }
+    }
 
     switch (toStage) {
       case "Concept":
@@ -377,7 +435,7 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
                 </span>
               </div>
 
-              {/* Cards list with sleek, unobtrusive scroll container */}
+              {/* Cards list */}
               <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5 pr-1 space-y-1.5">
                 {cards.length === 0 && (
                   <div className="text-center py-8 text-slate-400 dark:text-zinc-500 text-[11px] font-medium">
@@ -426,15 +484,21 @@ export default function BoardView({ tickets, onOpen, onOpenGantt, onUpdateTicket
               <span className="font-semibold text-slate-800 dark:text-white">{pendingMove.toStage}</span>?
             </p>
 
-            {pendingMove.error && (
-              <div className="bg-red-50 dark:bg-red-950/40 p-3 rounded-lg border border-red-200 dark:border-red-800/50 mb-4 text-xs text-red-700 dark:text-red-300">
-                {pendingMove.error}
+            {pendingMove.clearedStagesNotice && (
+              <div className="bg-amber-50 dark:bg-amber-950/40 p-3 rounded-lg border border-amber-300 dark:border-amber-700/50 mb-4 text-xs text-amber-800 dark:text-amber-300">
+                {pendingMove.clearedStagesNotice}
               </div>
             )}
 
             {pendingMove.futurePrecedingWarning && (
               <div className="bg-amber-50 dark:bg-amber-950/40 p-3 rounded-lg border border-amber-300 dark:border-amber-700/50 mb-4 text-xs text-amber-800 dark:text-amber-300">
                 {pendingMove.futurePrecedingWarning}
+              </div>
+            )}
+
+            {pendingMove.error && (
+              <div className="bg-red-50 dark:bg-red-950/40 p-3 rounded-lg border border-red-200 dark:border-red-800/50 mb-4 text-xs text-red-700 dark:text-red-300">
+                {pendingMove.error}
               </div>
             )}
 

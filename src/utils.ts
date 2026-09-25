@@ -1,23 +1,33 @@
 import { Stage, Ticket } from "./types";
 
+const MONTHS_SHORT = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+// Non-breaking hyphen (\u2011) prevents line breaks between day, month, and year
+const NB_HYPHEN = "\u2011";
+
 export function newId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
 export function formatDate(dateStr?: string): string {
   if (!dateStr) return "—";
-  const d = new Date(dateStr + "T00:00:00");
-  return d.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const month = MONTHS_SHORT[m - 1] || "";
+  const year2 = String(y).slice(-2);
+  return `${d}${NB_HYPHEN}${month}${NB_HYPHEN}${year2}`;
 }
 
 export function formatDateShort(dateStr?: string): string {
   if (!dateStr) return "—";
-  const d = new Date(dateStr + "T00:00:00");
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const month = MONTHS_SHORT[m - 1] || "";
+  const year2 = String(y).slice(-2);
+  return `${d}${NB_HYPHEN}${month}${NB_HYPHEN}${year2}`;
 }
 
 export function daysSince(dateStr: string): number {

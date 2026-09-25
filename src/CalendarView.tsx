@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Ticket, STAGE_META } from "./types";
+import { formatDateShort } from "./utils";
 
 interface Props {
   tickets: Ticket[];
@@ -152,7 +153,6 @@ export default function CalendarView({ tickets, onOpen }: Props) {
             })}
           </div>
 
-          {/* Empty state */}
           {liveTickets.length === 0 && (
             <div className="mt-10 text-center text-slate-400 dark:text-zinc-500 text-sm">
               No tickets have a go-live date yet. Add one via the ticket modal.
@@ -210,8 +210,8 @@ export default function CalendarView({ tickets, onOpen }: Props) {
                         <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
                         {t.currentStage}
                       </span>
-                      <span className="text-[10px] text-slate-400 dark:text-zinc-400 ml-auto font-medium">
-                        {d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                      <span className="text-[10.5px] font-mono text-slate-500 dark:text-zinc-400 ml-auto font-medium">
+                        {formatDateShort(t.goLiveDate)}
                       </span>
                     </div>
                   </button>
@@ -220,7 +220,7 @@ export default function CalendarView({ tickets, onOpen }: Props) {
             </div>
           )}
 
-          {/* All past go-lives */}
+          {/* Past go-lives */}
           {(() => {
             const past = liveTickets
               .filter((t) => parseLocalDate(t.goLiveDate) < today)
@@ -245,8 +245,8 @@ export default function CalendarView({ tickets, onOpen }: Props) {
                           {t.ticketId}
                         </span>
                         <span className="text-xs text-slate-600 dark:text-zinc-300 truncate">{t.title}</span>
-                        <span className="text-[10px] text-slate-400 dark:text-zinc-500 ml-auto flex-shrink-0 font-medium">
-                          {t.goLiveDate.slice(0, 7)}
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 ml-auto flex-shrink-0 font-medium">
+                          {formatDateShort(t.goLiveDate)}
                         </span>
                       </button>
                     );

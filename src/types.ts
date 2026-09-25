@@ -58,6 +58,7 @@ export interface Ticket {
   currentStage: Stage;
   stageOverride: boolean;
   notes?: string;
+  isRoadmapActivity?: boolean;
 }
 
 export const STAGE_META: Record<

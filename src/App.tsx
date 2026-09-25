@@ -1,10 +1,11 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { Ticket, Stage, CommercialEntry, CommercialStatus } from "./types";
 import BoardView from "./BoardView";
 import CardView from "./CardView";
 import CalendarView from "./CalendarView";
 import ListView from "./ListView";
+import RoadmapView from "./RoadmapView";
 import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
@@ -97,7 +98,7 @@ function parseCommercialEntries(
   return entries;
 }
 
-type Tab = "home" | "board" | "records" | "calendar";
+type Tab = "home" | "board" | "records" | "roadmap" | "calendar";
 
 interface DuePromptState {
   ticket: Ticket;
@@ -109,6 +110,7 @@ export default function App() {
   const [tickets, setTickets] = useState<Ticket[]>(loadTickets);
   const [tab, setTab] = useState<Tab>("home");
   const [search, setSearch] = useState("");
+  const [roadmapOnlyFilter, setRoadmapOnlyFilter] = useState(false);
   const [editingTicket, setEditingTicket] = useState<Ticket | null | undefined>(undefined);
   const [ganttTicket, setGanttTicket] = useState<Ticket | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -140,25 +142,24 @@ export default function App() {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
-      if (showClearConfirm) {
-        setShowClearConfirm(false);
-      } else if (ganttTicket) {
-        setGanttTicket(null);
-      } else if (duePrompt) {
-        handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`);
+      if (e.key === "Escape") {
+        if (showClearConfirm) {
+          setShowClearConfirm(false);
+        } else if (ganttTicket) {
+          setGanttTicket(null);
+        } else if (duePrompt) {
+          handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`);
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showClearConfirm, ganttTicket, duePrompt]);
 
-  // Prompt ONLY if the date has elapsed (< today), NOT on the day itself
   useEffect(() => {
     if (!loggedIn) return;
     const today = getTodayString();
 
-    // 1. Check KSL Release strictly past
     const kslCandidate = tickets.find(
       (t) =>
         t.currentStage === "Release from KSL" &&
@@ -174,7 +175,6 @@ export default function App() {
       return;
     }
 
-    // 2. Check Go-Live strictly past
     const goLiveCandidate = tickets.find(
       (t) =>
         t.currentStage === "Projected to Go Live" &&
@@ -294,6 +294,7 @@ export default function App() {
       return {
         "Ticket ID": t.ticketId,
         "Title": t.title,
+        "Roadmap Activity": t.isRoadmapActivity ? "Yes" : "No",
         "Current Stage": t.currentStage,
         "Created At": t.createdAt || "",
         "Concept Note Date": t.conceptNoteDate || "",
@@ -395,6 +396,7 @@ export default function App() {
             const commStatus = r["Commercial Status"] || r["Commercial Proposal Status"] || "";
             const commDate = r["Commercial Date"] || "";
             const commercialApprovalLog = parseCommercialEntries(commHistory, commStatus, commDate);
+            const isRoadmapActivity = String(r["Roadmap Activity"]).toLowerCase() === "yes";
 
             return {
               id: `t_${Date.now()}_${i}`,
@@ -415,6 +417,7 @@ export default function App() {
               currentStage,
               stageOverride: String(r["Stage Override"]).toLowerCase() === "yes",
               notes,
+              isRoadmapActivity,
             };
           });
 
@@ -432,10 +435,21 @@ export default function App() {
     e.target.value = "";
   }
 
-  const filtered = tickets.filter((t) => {
-    const q = search.toLowerCase();
-    return !q || t.ticketId.toLowerCase().includes(q) || t.title.toLowerCase().includes(q);
-  });
+  const roadmapCount = useMemo(() => {
+    return tickets.filter((t) => Boolean(t.isRoadmapActivity)).length;
+  }, [tickets]);
+
+  const displayedTickets = useMemo(() => {
+    let list = tickets;
+    if (roadmapOnlyFilter && tab !== "roadmap") {
+      list = list.filter((t) => Boolean(t.isRoadmapActivity));
+    }
+    const q = search.toLowerCase().trim();
+    if (q) {
+      list = list.filter((t) => t.ticketId.toLowerCase().includes(q) || t.title.toLowerCase().includes(q));
+    }
+    return list;
+  }, [tickets, roadmapOnlyFilter, tab, search]);
 
   if (!loggedIn) {
     return <LoginPage onLogin={() => setLoggedIn(true)} />;
@@ -467,6 +481,7 @@ export default function App() {
                 { key: "home", label: "Home", icon: "⊞" },
                 { key: "board", label: "Board", icon: "⋮⋮" },
                 { key: "records", label: "Records", icon: "≡" },
+                { key: "roadmap", label: "Roadmap", icon: "⚑" },
                 { key: "calendar", label: "Calendar", icon: "▦" },
               ] as { key: Tab; label: string; icon: string }[]
             ).map(({ key, label, icon }) => (
@@ -479,13 +494,14 @@ export default function App() {
                     : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                 }`}
               >
-                <span className="text-[10px] opacity-60">{icon}</span>
+                <span className="text-[10px] opacity-75">{icon}</span>
                 {label}
               </button>
             ))}
           </nav>
 
-          {tab !== "calendar" && tab !== "records" && (
+          {/* Search */}
+          {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && (
             <div className="relative flex-1 max-w-xs">
               <svg
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
@@ -500,6 +516,31 @@ export default function App() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+          )}
+
+          {/* Roadmap Only Toggle Button */}
+          {tab !== "roadmap" && (
+            <button
+              onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
+              title="Show only Roadmap-active tickets"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                roadmapOnlyFilter
+                  ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
+                  : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
+              }`}
+            >
+              <span className="text-[11px]">⚑</span>
+              <span>Roadmap Only</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                  roadmapOnlyFilter
+                    ? "bg-white/20 text-white font-bold"
+                    : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
+                }`}
+              >
+                {roadmapCount}
+              </span>
+            </button>
           )}
 
           <div className="flex-1" />
@@ -571,7 +612,7 @@ export default function App() {
       </header>
 
       {/* Main content */}
-      {filtered.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" ? (
+      {displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 shadow-xs flex items-center justify-center mb-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -594,21 +635,33 @@ export default function App() {
         </div>
       ) : tab === "home" ? (
         <CardView 
-          tickets={filtered} 
+          tickets={displayedTickets} 
           onOpen={(t) => setEditingTicket(t)} 
           onOpenGantt={(t) => setGanttTicket(t)} 
         />
       ) : tab === "board" ? (
         <BoardView 
-          tickets={filtered} 
+          tickets={displayedTickets} 
           onOpen={(t) => setEditingTicket(t)} 
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
         />
       ) : tab === "records" ? (
-        <ListView tickets={tickets} onOpen={(t) => setEditingTicket(t)} />
+        <ListView
+          tickets={displayedTickets}
+          onOpen={(t) => setEditingTicket(t)}
+          onOpenGantt={(t) => setGanttTicket(t)}
+          onUpdateTicket={handleUpdateTicket}
+        />
+      ) : tab === "roadmap" ? (
+        <RoadmapView
+          tickets={tickets}
+          onOpen={(t) => setEditingTicket(t)}
+          onOpenGantt={(t) => setGanttTicket(t)}
+          onUpdateTicket={handleUpdateTicket}
+        />
       ) : (
-        <CalendarView tickets={tickets} onOpen={(t) => setEditingTicket(t)} />
+        <CalendarView tickets={displayedTickets} onOpen={(t) => setEditingTicket(t)} />
       )}
 
       {/* Ticket modal */}

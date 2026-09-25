@@ -22,9 +22,10 @@ function parseLocalDate(str: string): Date {
 }
 
 function formatDate3(d: Date): string {
-  const day = String(d.getDate()).padStart(2, "0");
+  const day = d.getDate();
   const month = MONTHS_3[d.getMonth()];
-  return `${day} ${month}`;
+  const year2 = String(d.getFullYear()).slice(-2);
+  return `${day}-${month}-${year2}`;
 }
 
 export default function TicketGantt({ ticket }: Props) {
@@ -148,7 +149,7 @@ export default function TicketGantt({ ticket }: Props) {
 
         {/* Timeline Track Rows */}
         <div className="relative space-y-2 py-1">
-          {/* Prominent Vertical Month Guidelines */}
+          {/* Vertical Month Guidelines */}
           <div className="absolute inset-y-0 left-40 right-3 pointer-events-none">
             {months.map((m, idx) => (
               <div
@@ -196,10 +197,8 @@ export default function TicketGantt({ ticket }: Props) {
 
                 {/* Monthly Bar Track */}
                 <div className="relative flex-1 mr-3 h-6 flex items-center">
-                  {/* Background Track Line */}
                   <div className="absolute inset-x-0 h-1 bg-slate-200 dark:bg-zinc-800 rounded-full" />
 
-                  {/* Phase Duration Fill */}
                   {nextMilestone && nextDate && nextDate.getTime() > curDate.getTime() && (
                     <div
                       className={`absolute h-5 rounded-md opacity-50 dark:opacity-60 group-hover:opacity-85 ${m.barColor} transition-all flex items-center justify-center overflow-hidden px-1`}
@@ -214,14 +213,13 @@ export default function TicketGantt({ ticket }: Props) {
                     </div>
                   )}
 
-                  {/* Milestone Node */}
                   <div
                     className="absolute -translate-x-1/2 z-10"
                     style={{ left: `${leftPct}%` }}
                   >
                     <div
                       className={`w-3.5 h-3.5 rounded-full border-2 border-white dark:border-zinc-950 ${m.barColor} shadow-xs group-hover:scale-125 transition-transform cursor-pointer`}
-                      title={`${m.label}: ${formatDate3(curDate)} ${curDate.getFullYear()}`}
+                      title={`${m.label}: ${formatDate3(curDate)}`}
                     />
                   </div>
                 </div>
@@ -236,7 +234,7 @@ export default function TicketGantt({ ticket }: Props) {
         <div className="mt-3 pt-2 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400 px-1">
           <span className="font-medium">Total Timeline Span</span>
           <span className="font-bold text-slate-800 dark:text-zinc-200 font-mono tabular-nums bg-slate-100 dark:bg-zinc-800 px-2.5 py-1 rounded-md">
-            {totalDays} days ({formatDate3(new Date(timelineStartTs))} – {formatDate3(new Date(timelineEndTs))} {new Date(timelineEndTs).getFullYear()})
+            {totalDays} days ({formatDate3(new Date(timelineStartTs))} – {formatDate3(new Date(timelineEndTs))})
           </span>
         </div>
       )}
