@@ -5,7 +5,6 @@ const MONTHS_SHORT = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-// Non-breaking hyphen (\u2011) prevents line breaks between day, month, and year
 const NB_HYPHEN = "\u2011";
 
 export function newId(): string {
@@ -50,31 +49,67 @@ export function deriveStage(
     | "goLiveDate"
   >
 ): Stage {
-  if (ticket.goLiveDate) {
-    const goLiveDate = new Date(ticket.goLiveDate + "T00:00:00");
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  const todayStr = `${year}-${month}-${day}`;
 
-    if (goLiveDate <= today) {
-      return "Live";
-    } else {
-      return "Projected to Go Live";
-    }
+  // 1. Go-Live date
+  if (ticket.goLiveDate) {
+    // If today is on or past goLiveDate -> Live. If future -> Projected to Go Live
+    return ticket.goLiveDate <= todayStr ? "Live" : "Projected to Go Live";
   }
 
-  if (ticket.uatDate) return "UAT";
-  if (ticket.qaDate) return "UAT";
-  if (ticket.stagingDate) return "QA";
-  if (ticket.kslReleaseDate) return "Staging";
+  // 2. UAT Approval date
+  if (ticket.uatDate) {
+    // Passed -> Waiting for Go-Live deployment ('Projected to Go Live')
+    // Future -> Currently in UAT
+    return ticket.uatDate <= todayStr ? "Projected to Go Live" : "UAT";
+  }
 
+  // 3. QA Completion date
+  if (ticket.qaDate) {
+    // Passed -> QA finished, ticket is now in UAT
+    // Future -> Currently being tested in QA
+    return ticket.qaDate <= todayStr ? "UAT" : "QA";
+  }
+
+  // 4. Staging Deployment date
+  if (ticket.stagingDate) {
+    // Passed -> Staging deployed, ticket is now in QA
+    // Future -> Staging not deployed yet, ticket is still awaiting release delivery ('Release from KSL')
+    return ticket.stagingDate <= todayStr ? "QA" : "Release from KSL";
+  }
+
+  // 5. Release from KSL target date
+  if (ticket.kslReleaseDate) {
+    // Passed -> Release handed over, moves to Staging
+    // Future -> Development / release pending handover ('Release from KSL')
+    return ticket.kslReleaseDate <= todayStr ? "Staging" : "Release from KSL";
+  }
+
+  // 6. Commercial Approval Log
   const log = ticket.commercialApprovalLog ?? [];
   const lastEntry = log[log.length - 1];
-  if (lastEntry?.status === "Approved") return "Release from KSL";
-  if (log.length > 0) return "Commercial Approval";
+  if (lastEntry?.status === "Approved") {
+    return "Release from KSL";
+  }
+  if (log.length > 0) {
+    return "Commercial Approval";
+  }
 
-  if (ticket.brdApprovalDate) return "Commercial Approval";
-  if (ticket.brdCreationDate) return "BRD Approval";
-  if (ticket.conceptNoteDate) return "BRD Drafting";
+  // 7. BRD dates
+  if (ticket.brdApprovalDate) {
+    return "Commercial Approval";
+  }
+  if (ticket.brdCreationDate) {
+    return "BRD Approval";
+  }
+  if (ticket.conceptNoteDate) {
+    return "BRD Drafting";
+  }
+
   return "Concept";
 }
 

@@ -57,7 +57,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
           uatDate: ticket.uatDate,
           goLiveDate: ticket.goLiveDate,
           currentStage: ticket.currentStage,
-          stageOverride: ticket.stageOverride ?? true,
+          stageOverride: Boolean(ticket.stageOverride),
           notes: ticket.notes,
         }
       : { ...EMPTY }
@@ -96,13 +96,13 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
+  // Dynamically calculate currentStage based on dates whenever dates change, unless overridden
   useEffect(() => {
-    if (isNew && !form.stageOverride) {
+    if (!form.stageOverride) {
       const derived = deriveStage(form);
       setForm((f) => ({ ...f, currentStage: derived }));
     }
   }, [
-    isNew,
     form.conceptNoteDate,
     form.brdCreationDate,
     form.brdApprovalDate,
@@ -164,6 +164,16 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     } else {
       const cleaned = val.toUpperCase().replace(/[^A-Z0-9-_]/g, "");
       set("ticketId", cleaned);
+    }
+  }
+
+  function handleToggleOverride(override: boolean) {
+    if (readOnly) return;
+    if (override) {
+      setForm((f) => ({ ...f, stageOverride: true }));
+    } else {
+      const derived = deriveStage(form);
+      setForm((f) => ({ ...f, stageOverride: false, currentStage: derived }));
     }
   }
 
@@ -243,10 +253,8 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     const saved: Ticket = {
       id: ticket?.id ?? newId(),
       createdTimestamp: ticket?.createdTimestamp ?? Date.now(),
-      // Preserve roadmap status from existing ticket, or default to false for new tickets
       isRoadmapActivity: ticket?.isRoadmapActivity ?? false,
       ...form,
-      stageOverride: true,
     };
     onSave(saved);
   }
@@ -945,18 +953,38 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
             </h3>
             <div className="grid grid-cols-2 gap-3 mb-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Current Stage
-                </label>
-                <div className="flex gap-2 items-center">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Current Stage
+                  </label>
+                  {!readOnly && (
+                    <span
+                      className={`text-[10.5px] font-semibold flex items-center gap-1 ${
+                        !form.stageOverride
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          !form.stageOverride ? "bg-emerald-500" : "bg-amber-500"
+                        }`}
+                      />
+                      {!form.stageOverride ? "Auto from dates" : "Manual override"}
+                    </span>
+                  )}
+                </div>
+                
+                <div className="space-y-2">
                   <select
-                    disabled={readOnly}
-                    className="flex-1 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75"
+                    disabled={readOnly || !form.stageOverride}
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                      !form.stageOverride
+                        ? "opacity-80 cursor-not-allowed bg-slate-100/70 dark:bg-zinc-800/40 border-slate-200 dark:border-white/5"
+                        : "border-amber-400/50 dark:border-amber-500/40"
+                    }`}
                     value={form.currentStage}
-                    onChange={(e) => {
-                      set("currentStage", e.target.value as Stage);
-                      set("stageOverride", true);
-                    }}
+                    onChange={(e) => set("currentStage", e.target.value as Stage)}
                   >
                     {STAGES.map((s) => (
                       <option key={s} value={s}>
@@ -964,6 +992,20 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                       </option>
                     ))}
                   </select>
+
+                  {!readOnly && (
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={form.stageOverride}
+                        onChange={(e) => handleToggleOverride(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-amber-600 rounded cursor-pointer"
+                      />
+                      <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
+                        Override stage manually
+                      </span>
+                    </label>
+                  )}
                 </div>
               </div>
             </div>

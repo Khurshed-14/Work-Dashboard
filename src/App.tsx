@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { Ticket, Stage, CommercialEntry, CommercialStatus } from "./types";
+import { deriveStage } from "./utils";
 import BoardView from "./BoardView";
 import CardView from "./CardView";
 import CalendarView from "./CalendarView";
@@ -95,9 +96,15 @@ function parseCommercialEntries(
 
 type Tab = "home" | "board" | "records" | "roadmap" | "calendar";
 
+type PromptStageType = "ksl" | "staging" | "qa" | "uat" | "golive";
+
 interface DuePromptState {
   ticket: Ticket;
-  type: "ksl" | "golive";
+  type: PromptStageType;
+  titleText: string;
+  stageName: string;
+  nextStageName: string;
+  dueDate: string;
 }
 
 export default function App() {
@@ -112,6 +119,7 @@ export default function App() {
   const [editingTicket, setEditingTicket] = useState<Ticket | null | undefined>(undefined);
   const [ganttTicket, setGanttTicket] = useState<Ticket | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const [duePrompt, setDuePrompt] = useState<DuePromptState | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<string>("");
@@ -189,6 +197,8 @@ export default function App() {
       if (e.key === "Escape") {
         if (showClearConfirm) {
           setShowClearConfirm(false);
+        } else if (showExportModal) {
+          setShowExportModal(false);
         } else if (ganttTicket) {
           setGanttTicket(null);
         } else if (duePrompt) {
@@ -198,39 +208,77 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showClearConfirm, ganttTicket, duePrompt]);
+  }, [showClearConfirm, showExportModal, ganttTicket, duePrompt]);
 
   useEffect(() => {
-    if (!loggedIn || isLoading || isViewer) return;
+    if (!loggedIn || isLoading || isViewer || duePrompt) return;
     const today = getTodayString();
 
-    const kslCandidate = tickets.find(
-      (t) =>
-        t.currentStage === "Release from KSL" &&
-        t.kslReleaseDate &&
-        t.kslReleaseDate < today &&
-        !promptDismissedKeys.includes(`${t.id}_ksl`)
-    );
+    const candidates: {
+      type: PromptStageType;
+      match: (t: Ticket) => boolean;
+      titleText: string;
+      stageName: string;
+      nextStageName: string;
+      getDate: (t: Ticket) => string;
+    }[] = [
+      {
+        type: "ksl",
+        match: (t) => t.currentStage === "Release from KSL" && Boolean(t.kslReleaseDate && t.kslReleaseDate < today),
+        titleText: "Was Release Provided from KSL?",
+        stageName: "Release from KSL",
+        nextStageName: "Staging",
+        getDate: (t) => t.kslReleaseDate || "",
+      },
+      {
+        type: "staging",
+        match: (t) => t.currentStage === "Staging" && Boolean(t.stagingDate && t.stagingDate < today),
+        titleText: "Was Staging Deployment completed?",
+        stageName: "Staging Deployment",
+        nextStageName: "QA",
+        getDate: (t) => t.stagingDate || "",
+      },
+      {
+        type: "qa",
+        match: (t) => t.currentStage === "QA" && Boolean(t.qaDate && t.qaDate < today),
+        titleText: "Was QA completed?",
+        stageName: "QA Completion",
+        nextStageName: "UAT",
+        getDate: (t) => t.qaDate || "",
+      },
+      {
+        type: "uat",
+        match: (t) => t.currentStage === "UAT" && Boolean(t.uatDate && t.uatDate < today),
+        titleText: "Was UAT Approved?",
+        stageName: "UAT Approval",
+        nextStageName: "Projected to Go Live",
+        getDate: (t) => t.uatDate || "",
+      },
+      {
+        type: "golive",
+        match: (t) => t.currentStage === "Projected to Go Live" && Boolean(t.goLiveDate && t.goLiveDate < today),
+        titleText: "Did this ticket go live?",
+        stageName: "Projected to Go Live",
+        nextStageName: "Live",
+        getDate: (t) => t.goLiveDate || "",
+      },
+    ];
 
-    if (kslCandidate && !duePrompt) {
-      setDuePrompt({ ticket: kslCandidate, type: "ksl" });
-      setRescheduleDate(today);
-      setIsRescheduling(false);
-      return;
-    }
-
-    const goLiveCandidate = tickets.find(
-      (t) =>
-        t.currentStage === "Projected to Go Live" &&
-        t.goLiveDate &&
-        t.goLiveDate < today &&
-        !promptDismissedKeys.includes(`${t.id}_golive`)
-    );
-
-    if (goLiveCandidate && !duePrompt) {
-      setDuePrompt({ ticket: goLiveCandidate, type: "golive" });
-      setRescheduleDate(today);
-      setIsRescheduling(false);
+    for (const c of candidates) {
+      const found = tickets.find((t) => c.match(t) && !promptDismissedKeys.includes(`${t.id}_${c.type}`));
+      if (found) {
+        setDuePrompt({
+          ticket: found,
+          type: c.type,
+          titleText: c.titleText,
+          stageName: c.stageName,
+          nextStageName: c.nextStageName,
+          dueDate: c.getDate(found),
+        });
+        setRescheduleDate(today);
+        setIsRescheduling(false);
+        break;
+      }
     }
   }, [tickets, loggedIn, isLoading, isViewer, promptDismissedKeys, duePrompt]);
 
@@ -244,47 +292,63 @@ export default function App() {
   function handleConfirmPromptSuccess(prompt: DuePromptState) {
     if (isViewer) return;
     const today = getTodayString();
-    if (prompt.type === "ksl") {
-      const updated: Ticket = {
-        ...prompt.ticket,
-        kslReleaseDate: prompt.ticket.kslReleaseDate || today,
-        currentStage: "Staging",
-        stagingDate: today,
-        stageOverride: true,
-      };
-      handleUpdateTicket(updated);
-    } else {
-      const updated: Ticket = {
-        ...prompt.ticket,
-        currentStage: "Live",
-        goLiveDate: prompt.ticket.goLiveDate || today,
-        stageOverride: true,
-      };
-      handleUpdateTicket(updated);
+    const updated: Ticket = {
+      ...prompt.ticket,
+      stageOverride: false,
+    };
+
+    switch (prompt.type) {
+      case "ksl":
+        updated.stagingDate = today;
+        break;
+      case "staging":
+        updated.qaDate = today;
+        break;
+      case "qa":
+        updated.uatDate = today;
+        break;
+      case "uat":
+        updated.goLiveDate = prompt.ticket.goLiveDate || today;
+        break;
+      case "golive":
+        updated.goLiveDate = today;
+        updated.currentStage = "Live";
+        break;
     }
+
+    updated.currentStage = deriveStage(updated);
+    handleUpdateTicket(updated);
     setDuePrompt(null);
     setIsRescheduling(false);
   }
 
   function handleSaveReschedule(prompt: DuePromptState) {
     if (isViewer || !rescheduleDate) return;
-    if (prompt.type === "ksl") {
-      const updated: Ticket = {
-        ...prompt.ticket,
-        kslReleaseDate: rescheduleDate,
-        currentStage: "Release from KSL",
-        stageOverride: true,
-      };
-      handleUpdateTicket(updated);
-    } else {
-      const updated: Ticket = {
-        ...prompt.ticket,
-        goLiveDate: rescheduleDate,
-        currentStage: "Projected to Go Live",
-        stageOverride: true,
-      };
-      handleUpdateTicket(updated);
+    const updated: Ticket = {
+      ...prompt.ticket,
+      stageOverride: false,
+    };
+
+    switch (prompt.type) {
+      case "ksl":
+        updated.kslReleaseDate = rescheduleDate;
+        break;
+      case "staging":
+        updated.stagingDate = rescheduleDate;
+        break;
+      case "qa":
+        updated.qaDate = rescheduleDate;
+        break;
+      case "uat":
+        updated.uatDate = rescheduleDate;
+        break;
+      case "golive":
+        updated.goLiveDate = rescheduleDate;
+        break;
     }
+
+    updated.currentStage = deriveStage(updated);
+    handleUpdateTicket(updated);
     setDuePrompt(null);
     setIsRescheduling(false);
   }
@@ -354,22 +418,31 @@ export default function App() {
     }
   }
 
-  function exportXLSX() {
-    if (tickets.length === 0) {
-      alert("No tickets available to export.");
+  function triggerExport(exportRoadmapOnly: boolean) {
+    const sourceTickets = exportRoadmapOnly
+      ? tickets.filter((t) => Boolean(t.isRoadmapActivity))
+      : tickets;
+
+    if (sourceTickets.length === 0) {
+      alert(
+        exportRoadmapOnly
+          ? "No roadmap-active tickets available to export."
+          : "No tickets available to export."
+      );
+      setShowExportModal(false);
       return;
     }
 
-    const rows = tickets.map((t) => {
+    const rows = sourceTickets.map((t) => {
       const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
       const commHistory = t.commercialApprovalLog
         .map((e) => `[${e.date}] ${e.status}${e.note ? `: ${e.note}` : ""}`)
         .join(" | ");
 
+      // Excludes "Roadmap Activity" and "Stage Override"
       return {
         "Ticket ID": t.ticketId,
         "Title": t.title,
-        "Roadmap Activity": t.isRoadmapActivity ? "Yes" : "No",
         "Current Stage": t.currentStage,
         "Created At": t.createdAt || "",
         "Concept Note Date": t.conceptNoteDate || "",
@@ -383,7 +456,6 @@ export default function App() {
         "QA Date": t.qaDate || "",
         "UAT Date": t.uatDate || "",
         "Go-Live Date": t.goLiveDate || "",
-        "Stage Override": t.stageOverride ? "Yes" : "No",
         "Remarks": t.notes || "",
       };
     });
@@ -400,10 +472,13 @@ export default function App() {
     worksheet["!cols"] = colWidths;
 
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "NGN Tickets");
+    const sheetName = exportRoadmapOnly ? "NGN Roadmap Tickets" : "NGN Tickets";
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
-    const fileName = `ngn-tickets-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const suffix = exportRoadmapOnly ? "roadmap" : "all";
+    const fileName = `ngn-tickets-${suffix}-${new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(workbook, fileName);
+    setShowExportModal(false);
   }
 
   function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -474,6 +549,19 @@ export default function App() {
             const commDate = r["Commercial Date"] || "";
             const commercialApprovalLog = parseCommercialEntries(commHistory, commStatus, commDate);
             const isRoadmapActivity = String(r["Roadmap Activity"]).toLowerCase() === "yes";
+            const isStageOverridden = String(r["Stage Override"]).toLowerCase() === "yes";
+
+            const autoStage = deriveStage({
+              conceptNoteDate,
+              brdCreationDate,
+              brdApprovalDate,
+              commercialApprovalLog,
+              kslReleaseDate,
+              stagingDate,
+              qaDate,
+              uatDate,
+              goLiveDate,
+            });
 
             return {
               id: `t_${Date.now()}_${i}`,
@@ -491,8 +579,8 @@ export default function App() {
               qaDate,
               uatDate,
               goLiveDate,
-              currentStage,
-              stageOverride: String(r["Stage Override"]).toLowerCase() === "yes",
+              currentStage: isStageOverridden ? currentStage : autoStage,
+              stageOverride: isStageOverridden,
               notes,
               isRoadmapActivity,
             };
@@ -681,7 +769,13 @@ export default function App() {
 
           <div className="flex items-center gap-1.5">
             <button
-              onClick={exportXLSX}
+              onClick={() => {
+                if (tickets.length === 0) {
+                  alert("No tickets available to export.");
+                  return;
+                }
+                setShowExportModal(true);
+              }}
               className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
             >
               Export
@@ -842,6 +936,67 @@ export default function App() {
         </div>
       )}
 
+      {/* Export Selection Modal */}
+      {showExportModal && (
+        <div
+          onClick={() => setShowExportModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
+                📥
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Export Tickets
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  Select which tickets you want to export to Excel.
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
+              Choose whether you would like to export all records or only those currently flagged as roadmap activities.
+            </p>
+
+            <div className="flex flex-col gap-2.5">
+              <button
+                onClick={() => triggerExport(false)}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-100 font-semibold text-xs transition-colors flex items-center justify-between"
+              >
+                <span>Export All Tickets</span>
+                <span className="text-[11px] font-mono bg-white dark:bg-zinc-900 px-2 py-0.5 rounded-md border border-slate-200 dark:border-white/8">
+                  {tickets.length} tickets
+                </span>
+              </button>
+
+              <button
+                onClick={() => triggerExport(true)}
+                disabled={roadmapCount === 0}
+                className="w-full py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-xs transition-colors flex items-center justify-between shadow-sm shadow-orange-600/30"
+              >
+                <span>Export Roadmap Only</span>
+                <span className="text-[11px] font-mono bg-orange-700/60 px-2 py-0.5 rounded-md">
+                  {roadmapCount} tickets
+                </span>
+              </button>
+
+              <button
+                onClick={() => setShowExportModal(false)}
+                className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors mt-1"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Delete All Confirmation Modal */}
       {!isViewer && showClearConfirm && (
         <div 
@@ -873,7 +1028,7 @@ export default function App() {
             </div>
 
             <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
-              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>? We strongly recommend exporting your current dataset via the <b>Export</b> button before proceeding.
+              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>? We strongly recommend exporting your current dataset via the <b>Export</b> button before proceeding[cite: 1].
             </p>
 
             <div className="flex items-center justify-end gap-2.5">
@@ -905,46 +1060,26 @@ export default function App() {
             className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
           >
             <div className="flex items-center gap-3 mb-4">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-xl ${
-                  duePrompt.type === "ksl"
-                    ? "bg-fuchsia-100 dark:bg-fuchsia-950/60 text-fuchsia-600 dark:text-fuchsia-400"
-                    : "bg-cyan-100 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400"
-                }`}
-              >
-                {duePrompt.type === "ksl" ? "📦" : "🚀"}
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400">
+                🔔
               </div>
               <div className="min-w-0">
                 <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-zinc-400">
                   {duePrompt.ticket.ticketId}
                 </span>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                  {duePrompt.type === "ksl"
-                    ? "Was Release Provided from KSL?"
-                    : "Did this ticket go live?"}
+                  {duePrompt.titleText}
                 </h3>
               </div>
             </div>
 
             <p className="text-xs text-slate-600 dark:text-zinc-300 mb-3 leading-relaxed">
               <strong className="text-slate-900 dark:text-white font-semibold">{duePrompt.ticket.title}</strong>{" "}
-              {duePrompt.type === "ksl" ? (
-                <span>
-                  had a scheduled release from KSL on{" "}
-                  <span className="font-mono font-semibold text-fuchsia-700 dark:text-fuchsia-400">
-                    {duePrompt.ticket.kslReleaseDate}
-                  </span>
-                  .
-                </span>
-              ) : (
-                <span>
-                  was projected to go live on{" "}
-                  <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-400">
-                    {duePrompt.ticket.goLiveDate}
-                  </span>
-                  .
-                </span>
-              )}
+              had <strong>{duePrompt.stageName}</strong> targeted for{" "}
+              <span className="font-mono font-semibold text-orange-600 dark:text-orange-400">
+                {duePrompt.dueDate}
+              </span>
+              .
             </p>
 
             {isRescheduling ? (
@@ -982,9 +1117,7 @@ export default function App() {
                   onClick={() => handleConfirmPromptSuccess(duePrompt)}
                   className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/25 active:scale-[0.98]"
                 >
-                  {duePrompt.type === "ksl"
-                    ? "✓ Yes, provided from KSL (advance to Staging)"
-                    : "✓ Yes, it went Live"}
+                  ✓ Yes, advance to {duePrompt.nextStageName}
                 </button>
                 <div className="flex items-center gap-2">
                   <button
