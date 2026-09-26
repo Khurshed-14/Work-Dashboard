@@ -146,7 +146,7 @@ export default function TicketGantt({ ticket }: Props) {
           {shouldExtendToToday && (
             <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-semibold">
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-              <span>In Progress (Extended to Today)</span>
+              <span>In Progress</span>
             </div>
           )}
           {isTodayInTimeline && (
