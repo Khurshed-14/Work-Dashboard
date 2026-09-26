@@ -10,6 +10,7 @@ import RoadmapView from "./RoadmapView";
 import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
+import ChangePasswordModal from "./ChangePasswordModal";
 import { supabase } from "./supabaseClient";
 import {
   fetchTickets,
@@ -111,6 +112,9 @@ export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isViewer, setIsViewer] = useState(false);
+  const [userEmail, setUserEmail] = useState<string>("");
+  const [showUserMenu, setShowUserMenu] = useState(false);
+
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [tab, setTab] = useState<Tab>("home");
@@ -120,6 +124,7 @@ export default function App() {
   const [ganttTicket, setGanttTicket] = useState<Ticket | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   const [duePrompt, setDuePrompt] = useState<DuePromptState | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<string>("");
@@ -131,10 +136,12 @@ export default function App() {
   });
 
   const importRef = useRef<HTMLInputElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setLoggedIn(!!session);
+      setUserEmail(session?.user?.email || "");
       setIsViewer(session?.user?.user_metadata?.role === "viewer");
       setCheckingAuth(false);
     });
@@ -143,6 +150,7 @@ export default function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setLoggedIn(!!session);
+      setUserEmail(session?.user?.email || "");
       setIsViewer(session?.user?.user_metadata?.role === "viewer");
     });
 
@@ -157,8 +165,8 @@ export default function App() {
     setIsLoading(true);
     fetchTickets()
       .then((data) => setTickets(data))
-      .catch((err) => alert(`Error loading tickets from Supabase: ${err.message}`))
-      .finally(() => setIsLoading(false));
+      .catch((err) => alert(`Error loading tickets from Supabase: ${err.message}`));
+    setIsLoading(false);
 
     const channel = subscribeToTickets(
       (newTicket) => {
@@ -192,6 +200,17 @@ export default function App() {
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
+  // Click outside listener for user menu
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -199,6 +218,10 @@ export default function App() {
           setShowClearConfirm(false);
         } else if (showExportModal) {
           setShowExportModal(false);
+        } else if (showChangePassword) {
+          setShowChangePassword(false);
+        } else if (showUserMenu) {
+          setShowUserMenu(false);
         } else if (ganttTicket) {
           setGanttTicket(null);
         } else if (duePrompt) {
@@ -208,8 +231,9 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showClearConfirm, showExportModal, ganttTicket, duePrompt]);
+  }, [showClearConfirm, showExportModal, showChangePassword, showUserMenu, ganttTicket, duePrompt]);
 
+  // Check for past-due stages and prompt user
   useEffect(() => {
     if (!loggedIn || isLoading || isViewer || duePrompt) return;
     const today = getTodayString();
@@ -284,7 +308,9 @@ export default function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
+    setShowUserMenu(false);
     setLoggedIn(false);
+    setUserEmail("");
     setIsViewer(false);
     setTickets([]);
   }
@@ -439,7 +465,6 @@ export default function App() {
         .map((e) => `[${e.date}] ${e.status}${e.note ? `: ${e.note}` : ""}`)
         .join(" | ");
 
-      // Excludes "Roadmap Activity" and "Stage Override"
       return {
         "Ticket ID": t.ticketId,
         "Title": t.title,
@@ -737,6 +762,7 @@ export default function App() {
 
           <div className="flex-1" />
 
+          {/* Theme Toggle Button */}
           <button
             onClick={toggleTheme}
             aria-label="Toggle theme"
@@ -754,18 +780,67 @@ export default function App() {
             )}
           </button>
 
-          {/* Sign Out Button */}
-          <button
-            onClick={handleLogout}
-            title="Sign Out"
-            className="p-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
-          </button>
+          {/* User Profile Dropdown Menu */}
+          <div className="relative" ref={userMenuRef}>
+            <button
+              onClick={() => setShowUserMenu((prev) => !prev)}
+              aria-label="User menu"
+              title={userEmail || "Account"}
+              className={`p-1.5 rounded-lg border transition-all flex items-center justify-center ${
+                showUserMenu
+                  ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border-orange-500/50"
+                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/8"
+              }`}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </button>
+
+            {showUserMenu && (
+              <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in duration-100">
+                {userEmail && (
+                  <div className="px-3.5 py-2 border-b border-slate-100 dark:border-white/8">
+                    <p className="text-[10.5px] uppercase font-bold text-slate-400 dark:text-zinc-500 tracking-wider">
+                      Signed in as
+                    </p>
+                    <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate mt-0.5">
+                      {userEmail}
+                    </p>
+                  </div>
+                )}
+
+                {!isViewer && (
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      setShowChangePassword(true);
+                    }}
+                    className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2.5"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400 dark:text-zinc-500">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                    Change Password
+                  </button>
+                )}
+
+                <button
+                  onClick={handleLogout}
+                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center gap-2.5"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                  </svg>
+                  Sign Out
+                </button>
+              </div>
+            )}
+          </div>
 
           <div className="flex items-center gap-1.5">
             <button
@@ -995,6 +1070,11 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePassword && (
+        <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
       )}
 
       {/* Delete All Confirmation Modal */}
