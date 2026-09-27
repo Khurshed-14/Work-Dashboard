@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { Ticket, Stage, STAGES, STAGE_META, COMMERCIAL_STATUS_META } from "./types";
+import { Ticket, Stage, STAGES, STAGE_META, COMMERCIAL_STATUS_META, COMMERCIAL_STATUSES } from "./types";
 import { formatDateShort } from "./utils";
 
 interface Props {
@@ -21,10 +21,50 @@ type SortKey =
   | "brdApprovalDate"
   | "kslReleaseDate"
   | "stagingDate"
+  | "qaStartDate"
   | "qaDate"
   | "uatDate"
   | "projectedGoLive"
   | "goLiveDate";
+
+type FilterField =
+  | "all"
+  | "ticketId"
+  | "title"
+  | "notes"
+  | "isRoadmapActivity"
+  | "commercialStatus"
+  | "createdAt"
+  | "conceptNoteDate"
+  | "brdCreationDate"
+  | "brdApprovalDate"
+  | "kslReleaseDate"
+  | "stagingDate"
+  | "qaStartDate"
+  | "qaDate"
+  | "uatDate"
+  | "projectedGoLive"
+  | "goLiveDate";
+
+const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "select" | "date" }[] = [
+  { key: "all", label: "All Text Fields", type: "text" },
+  { key: "ticketId", label: "Ticket ID", type: "text" },
+  { key: "title", label: "Title / Summary", type: "text" },
+  { key: "notes", label: "Remarks", type: "text" },
+  { key: "isRoadmapActivity", label: "Roadmap Activity", type: "select" },
+  { key: "commercialStatus", label: "Commercial Status", type: "select" },
+  { key: "createdAt", label: "Created At", type: "date" },
+  { key: "conceptNoteDate", label: "Concept Note Date", type: "date" },
+  { key: "brdCreationDate", label: "BRD Creation Date", type: "date" },
+  { key: "brdApprovalDate", label: "BRD Approval Date", type: "date" },
+  { key: "kslReleaseDate", label: "Release from KSL", type: "date" },
+  { key: "stagingDate", label: "Staging Date", type: "date" },
+  { key: "qaStartDate", label: "QA Start Date", type: "date" },
+  { key: "qaDate", label: "QA Completion Date", type: "date" },
+  { key: "uatDate", label: "UAT Date", type: "date" },
+  { key: "projectedGoLive", label: "Projected Go-Live", type: "date" },
+  { key: "goLiveDate", label: "Go-Live Date (Live)", type: "date" },
+];
 
 function DateCell({
   value,
@@ -53,9 +93,13 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
+
+  // Dynamic field search filter states
+  const [filterField, setFilterField] = useState<FilterField>("all");
+  const [textQuery, setTextQuery] = useState("");
+  const [selectQuery, setSelectQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [search, setSearch] = useState("");
 
   const [editingRemarksTicket, setEditingRemarksTicket] = useState<Ticket | null>(null);
   const [remarksDraft, setRemarksDraft] = useState("");
@@ -69,6 +113,21 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [editingRemarksTicket]);
+
+  function handleFieldChange(newField: FilterField) {
+    setFilterField(newField);
+    setTextQuery("");
+    setSelectQuery("");
+    setDateFrom("");
+    setDateTo("");
+  }
+
+  function clearAllFilters() {
+    setTextQuery("");
+    setSelectQuery("");
+    setDateFrom("");
+    setDateTo("");
+  }
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortAsc((a) => !a);
@@ -105,17 +164,61 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
     setEditingRemarksTicket(null);
   }
 
+  const selectedFieldConfig = useMemo(
+    () => FILTER_FIELD_OPTIONS.find((f) => f.key === filterField) || FILTER_FIELD_OPTIONS[0],
+    [filterField]
+  );
+
   const filtered = useMemo(() => {
     let list = [...tickets];
-    if (stageFilter !== "All") list = list.filter((t) => t.currentStage === stageFilter);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (t) => t.ticketId.toLowerCase().includes(q) || t.title.toLowerCase().includes(q)
-      );
+
+    if (stageFilter !== "All") {
+      list = list.filter((t) => t.currentStage === stageFilter);
     }
-    if (dateFrom) list = list.filter((t) => t.goLiveDate && t.goLiveDate >= dateFrom);
-    if (dateTo) list = list.filter((t) => t.goLiveDate && t.goLiveDate <= dateTo);
+
+    if (selectedFieldConfig.type === "text" && textQuery.trim()) {
+      const q = textQuery.toLowerCase().trim();
+      if (filterField === "all") {
+        list = list.filter(
+          (t) =>
+            t.ticketId.toLowerCase().includes(q) ||
+            t.title.toLowerCase().includes(q) ||
+            (t.notes && t.notes.toLowerCase().includes(q))
+        );
+      } else if (filterField === "ticketId") {
+        list = list.filter((t) => t.ticketId.toLowerCase().includes(q));
+      } else if (filterField === "title") {
+        list = list.filter((t) => t.title.toLowerCase().includes(q));
+      } else if (filterField === "notes") {
+        list = list.filter((t) => Boolean(t.notes && t.notes.toLowerCase().includes(q)));
+      }
+    } else if (selectedFieldConfig.type === "select" && selectQuery) {
+      if (filterField === "isRoadmapActivity") {
+        const boolVal = selectQuery === "yes";
+        list = list.filter((t) => Boolean(t.isRoadmapActivity) === boolVal);
+      } else if (filterField === "commercialStatus") {
+        list = list.filter((t) => {
+          const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
+          return lastComm && lastComm.status === selectQuery;
+        });
+      }
+    } else if (selectedFieldConfig.type === "date" && (dateFrom || dateTo)) {
+      list = list.filter((t) => {
+        let fieldDate = "";
+        if (filterField === "projectedGoLive") {
+          fieldDate = t.currentStage === "Projected to Go Live" ? t.goLiveDate || "" : "";
+        } else if (filterField === "goLiveDate") {
+          fieldDate = t.currentStage === "Live" ? t.goLiveDate || "" : "";
+        } else {
+          fieldDate = (t[filterField as keyof Ticket] as string) || "";
+        }
+
+        if (!fieldDate) return false;
+        if (dateFrom && fieldDate < dateFrom) return false;
+        if (dateTo && fieldDate > dateTo) return false;
+        return true;
+      });
+    }
 
     return list.sort((a, b) => {
       if (sortKey === "isRoadmapActivity") {
@@ -141,7 +244,18 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
       const cmp = String(av).localeCompare(String(bv));
       return sortAsc ? cmp : -cmp;
     });
-  }, [tickets, sortKey, sortAsc, stageFilter, search, dateFrom, dateTo]);
+  }, [
+    tickets,
+    sortKey,
+    sortAsc,
+    stageFilter,
+    filterField,
+    selectedFieldConfig,
+    textQuery,
+    selectQuery,
+    dateFrom,
+    dateTo,
+  ]);
 
   const stageCounts = useMemo(
     () =>
@@ -152,19 +266,19 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
     [tickets]
   );
 
-  function SortTh({ col, label, width }: { col: SortKey; label: string; width?: string }) {
+  function SortTh({ col, label, width }: { col: SortKey; label: string; width: string }) {
     const active = sortKey === col;
     return (
-      <th className={`text-left pb-3 pr-4 whitespace-nowrap ${width ?? ""}`}>
+      <th className={`text-left py-3 px-3 whitespace-nowrap font-medium ${width}`}>
         <button
           onClick={() => toggleSort(col)}
-          className={`flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition-colors group ${
+          className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition-colors group ${
             active
               ? "text-violet-600 dark:text-violet-400"
               : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
           }`}
         >
-          {label}
+          <span>{label}</span>
           <span
             className={`text-[10px] transition-opacity ${
               active ? "opacity-100" : "opacity-0 group-hover:opacity-50"
@@ -177,30 +291,108 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
     );
   }
 
+  const isFilteringActive = Boolean(textQuery || selectQuery || dateFrom || dateTo);
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-zinc-950">
-      {/* Filter bar */}
+      {/* Filter and control bar */}
       <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-6 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <svg
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-400"
-              width="12"
-              height="12"
-              viewBox="0 0 13 13"
-              fill="none"
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Dynamic Field-Based Search/Filter Controls */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Filter by:</span>
+
+            {/* Field Selector Dropdown */}
+            <select
+              value={filterField}
+              onChange={(e) => handleFieldChange(e.target.value as FilterField)}
+              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:border-violet-500 transition-colors"
             >
-              <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search ID or title…"
-              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors w-48"
-            />
+              {FILTER_FIELD_OPTIONS.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+
+            {/* Conditional Input Control depending on Field Type */}
+            {selectedFieldConfig.type === "text" && (
+              <div className="relative">
+                <input
+                  value={textQuery}
+                  onChange={(e) => setTextQuery(e.target.value)}
+                  placeholder={`Search ${selectedFieldConfig.label.toLowerCase()}…`}
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-3 pr-7 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors w-48 sm:w-60"
+                />
+                {textQuery && (
+                  <button
+                    onClick={() => setTextQuery("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            )}
+
+            {selectedFieldConfig.type === "select" && filterField === "isRoadmapActivity" && (
+              <select
+                value={selectQuery}
+                onChange={(e) => setSelectQuery(e.target.value)}
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+              >
+                <option value="">All</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            )}
+
+            {selectedFieldConfig.type === "select" && filterField === "commercialStatus" && (
+              <select
+                value={selectQuery}
+                onChange={(e) => setSelectQuery(e.target.value)}
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+              >
+                <option value="">All Statuses</option>
+                {COMMERCIAL_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {selectedFieldConfig.type === "date" && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-zinc-300 focus:outline-none focus:border-violet-500 transition-colors"
+                  title="From Date"
+                />
+                <span className="text-slate-400 text-xs">→</span>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-zinc-300 focus:outline-none focus:border-violet-500 transition-colors"
+                  title="To Date"
+                />
+              </div>
+            )}
+
+            {isFilteringActive && (
+              <button
+                onClick={clearAllFilters}
+                className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors font-medium"
+              >
+                Clear Filter
+              </button>
+            )}
           </div>
 
+          {/* Stage pills */}
           <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setStageFilter("All")}
@@ -240,82 +432,53 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
               );
             })}
           </div>
-
-          <div className="flex items-center gap-1.5 ml-auto">
-            <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
-              Date Range:
-            </span>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-zinc-400 focus:outline-none focus:border-violet-500 transition-colors"
-              title="From"
-            />
-            <span className="text-slate-400 text-xs">→</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-zinc-400 focus:outline-none focus:border-violet-500 transition-colors"
-              title="To"
-            />
-            {(dateFrom || dateTo) && (
-              <button
-                onClick={() => {
-                  setDateFrom("");
-                  setDateTo("");
-                }}
-                className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-300 px-1.5 py-1 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors"
-              >
-                ✕
-              </button>
-            )}
-          </div>
         </div>
       </div>
 
+      {/* Record Count Header */}
       <div className="flex-shrink-0 px-6 pt-3 pb-1">
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
           {filtered.length} record{filtered.length !== 1 ? "s" : ""}
-          {stageFilter !== "All" || search || dateFrom || dateTo ? " — filtered" : ""}
+          {stageFilter !== "All" || isFilteringActive ? " — filtered" : ""}
         </span>
       </div>
 
+      {/* Main Table with Strict Width Constraints & Alignment */}
       {filtered.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-sm">
           No records match the current filters.
         </div>
       ) : (
         <div className="flex-1 overflow-auto px-6 pb-6">
-          <table className="w-full text-sm border-collapse">
+          <table className="w-full text-sm border-collapse table-fixed min-w-[1920px]">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
               <tr className="border-b border-slate-200 dark:border-white/8">
                 <SortTh col="isRoadmapActivity" label="Roadmap" width="w-24" />
                 <SortTh col="ticketId" label="ID" width="w-28" />
-                <SortTh col="title" label="Title" width="min-w-[220px]" />
-                <SortTh col="currentStage" label="Stage" width="w-40" />
+                <SortTh col="title" label="Title" width="w-64" />
+                <SortTh col="currentStage" label="Stage" width="w-44" />
                 <SortTh col="createdAt" label="Created" width="w-28" />
                 <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
                 <SortTh col="brdCreationDate" label="BRD Draft" width="w-28" />
                 <SortTh col="brdApprovalDate" label="BRD Appr." width="w-28" />
-                <th className="text-left pb-3 pr-4 w-36 whitespace-nowrap">
+                <th className="text-left py-3 px-3 w-36 whitespace-nowrap">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                     Commercial
                   </span>
                 </th>
                 <SortTh col="kslReleaseDate" label="Release KSL" width="w-28" />
                 <SortTh col="stagingDate" label="Staging" width="w-28" />
-                <SortTh col="qaDate" label="QA" width="w-24" />
-                <SortTh col="uatDate" label="UAT" width="w-24" />
-                <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-32" />
+                <SortTh col="qaStartDate" label="QA Start" width="w-28" />
+                <SortTh col="qaDate" label="QA Completion" width="w-32" />
+                <SortTh col="uatDate" label="UAT" width="w-28" />
+                <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-36" />
                 <SortTh col="goLiveDate" label="Live" width="w-28" />
-                <th className="text-left pb-3 whitespace-nowrap">
+                <th className="text-left py-3 px-3 w-48 whitespace-nowrap">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                     Remarks
                   </span>
                 </th>
-                <th className="text-right pb-3 pr-2 w-20 whitespace-nowrap">
+                <th className="text-right py-3 px-3 w-24 whitespace-nowrap">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                     Actions
                   </span>
@@ -339,7 +502,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                     onClick={() => onOpen(t)}
                     className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
                   >
-                    <td className="py-3 pr-4 align-top" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-3 px-3 align-middle w-24" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={readOnly}
@@ -380,17 +543,17 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       </button>
                     </td>
 
-                    <td className="py-3 pr-4 align-top whitespace-nowrap">
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap">
                       <span className="font-mono text-xs text-slate-600 dark:text-zinc-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-medium transition-colors">
                         {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                       </span>
                     </td>
-                    <td className="py-3 pr-4 align-top">
-                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 leading-normal min-w-[200px] block whitespace-normal break-words">
+                    <td className="py-3 px-3 align-middle w-64">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
                         {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
                       </span>
                     </td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap">
+                    <td className="py-3 px-3 align-middle w-44 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
                       >
@@ -398,11 +561,11 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         {t.currentStage}
                       </span>
                     </td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.createdAt} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap">
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
+                    <td className="py-3 px-3 align-middle w-36 whitespace-nowrap">
                       {lastComm ? (
                         <div className="flex flex-col gap-0.5">
                           <span
@@ -418,29 +581,30 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>
                       )}
                     </td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.qaDate} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap"><DateCell value={t.uatDate} /></td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap">
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.qaStartDate} /></td>
+                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.qaDate} /></td>
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.uatDate} /></td>
+                    <td className="py-3 px-3 align-middle w-36 whitespace-nowrap">
                       <DateCell value={projectedDate} colorScheme="cyan" />
                     </td>
-                    <td className="py-3 pr-4 align-top whitespace-nowrap">
+                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap">
                       <DateCell value={liveDate} colorScheme="emerald" />
                     </td>
 
-                    <td className="py-3 align-top" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => openRemarksModal(t)}
                         title={readOnly ? "View remarks" : "Click to view and edit remarks"}
-                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 max-w-[180px] block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors"
+                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors w-full"
                       >
                         {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">{readOnly ? "—" : "+ Add remarks"}</span>}
                       </button>
                     </td>
 
-                    <td className="py-3 pr-2 align-top text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-3 px-3 align-middle w-24 text-right" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => onOpenGantt(t)}
@@ -463,6 +627,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       )}
 
+      {/* Remarks Edit Modal */}
       {!readOnly && editingRemarksTicket && (
         <div
           onClick={() => setEditingRemarksTicket(null)}

@@ -190,6 +190,10 @@ export default function App() {
     };
   }, [loggedIn]);
 
+  useEffect(() => {
+    setSearch("");
+  }, [tab]);
+
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (theme === "dark") {
@@ -200,7 +204,6 @@ export default function App() {
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
-  // Click outside listener for user menu
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
@@ -259,12 +262,12 @@ export default function App() {
         match: (t) => t.currentStage === "Staging" && Boolean(t.stagingDate && t.stagingDate < today),
         titleText: "Was Staging Deployment completed?",
         stageName: "Staging Deployment",
-        nextStageName: "QA",
+        nextStageName: "QA Completion",
         getDate: (t) => t.stagingDate || "",
       },
       {
         type: "qa",
-        match: (t) => t.currentStage === "QA" && Boolean(t.qaDate && t.qaDate < today),
+        match: (t) => t.currentStage === "QA Completion" && Boolean(t.qaDate && t.qaDate < today),
         titleText: "Was QA completed?",
         stageName: "QA Completion",
         nextStageName: "UAT",
@@ -478,6 +481,7 @@ export default function App() {
         "Commercial History": commHistory,
         "Release from KSL": t.kslReleaseDate || "",
         "Staging Date": t.stagingDate || "",
+        "QA Start Date": t.qaStartDate || "",
         "QA Date": t.qaDate || "",
         "UAT Date": t.uatDate || "",
         "Go-Live Date": t.goLiveDate || "",
@@ -556,6 +560,8 @@ export default function App() {
             let currentStage = (r["Current Stage"] || r["Status"] || "Concept") as Stage;
             if ((currentStage as string) === "Pending Go Live") {
               currentStage = "Projected to Go Live";
+            } else if ((currentStage as string) === "QA") {
+              currentStage = "QA Completion";
             }
 
             const createdAt = parseExcelDate(r["Created At"] || r["Concept Note received from Business"]);
@@ -564,6 +570,7 @@ export default function App() {
             const brdApprovalDate = parseExcelDate(r["BRD Approval Date (Nagad)"] || r["BRD Finalization Date (from Nagad to KSL)"]);
             const kslReleaseDate = parseExcelDate(r["Release from KSL"] || r["KSL Release Date"]);
             const stagingDate = parseExcelDate(r["Staging Date"] || r["Deployment on Nagad Staging Server"]);
+            const qaStartDate = parseExcelDate(r["QA Start Date"] || r["QA Start"]);
             const qaDate = parseExcelDate(r["QA Date"] || r["QA Release Date (from KSL to Nagad)"]);
             const uatDate = parseExcelDate(r["UAT Date"] || r["UAT Completion Date"]);
             const goLiveDate = parseExcelDate(r["Go-Live Date"] || r["Deployment on Nagad Production Server"]);
@@ -583,6 +590,7 @@ export default function App() {
               commercialApprovalLog,
               kslReleaseDate,
               stagingDate,
+              qaStartDate,
               qaDate,
               uatDate,
               goLiveDate,
@@ -601,6 +609,7 @@ export default function App() {
               commercialApprovalLog,
               kslReleaseDate,
               stagingDate,
+              qaStartDate,
               qaDate,
               uatDate,
               goLiveDate,
@@ -668,9 +677,10 @@ export default function App() {
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
       {/* Top bar */}
-      <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950">
-        <div className="flex items-center gap-3 px-5 h-13 border-b border-slate-100 dark:border-white/5">
-          <div className="flex items-center gap-2 mr-2">
+      <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2 sm:gap-2.5 px-4 h-13 min-w-max">
+          {/* Brand Identity */}
+          <div className="flex items-center gap-2 mr-1 flex-shrink-0">
             <div className="w-6 h-6 rounded-md bg-orange-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-orange-600/30">
               <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                 <rect x="1" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.95" />
@@ -681,18 +691,19 @@ export default function App() {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">NGN Board</span>
+                <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white">NGN Board</span>
                 {isViewer && (
-                  <span className="text-[10px] font-semibold tracking-wider uppercase px-1.5 py-0.2 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded">
+                  <span className="text-[9px] font-semibold tracking-wider uppercase px-1 py-0.2 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded">
                     Viewer
                   </span>
                 )}
               </div>
-              <span className="text-xs text-slate-500 dark:text-zinc-500 ml-0.5">SPD Tracker</span>
+              <span className="text-[10px] text-slate-500 dark:text-zinc-500 block leading-tight">SPD Tracker</span>
             </div>
           </div>
 
-          <nav className="flex bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg p-0.5 gap-0.5">
+          {/* Navigation Pills */}
+          <nav className="flex bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg p-0.5 gap-0.5 flex-shrink-0">
             {(
               [
                 { key: "home", label: "Home", icon: "⊞" },
@@ -705,30 +716,30 @@ export default function App() {
               <button
                 key={key}
                 onClick={() => setTab(key)}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                   tab === key
                     ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
                     : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                 }`}
               >
                 <span className="text-[10px] opacity-75">{icon}</span>
-                {label}
+                <span>{label}</span>
               </button>
             ))}
           </nav>
 
           {/* Search */}
           {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && (
-            <div className="relative flex-1 max-w-xs">
+            <div className="relative w-36 lg:w-44 xl:w-56 flex-shrink">
               <svg
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
-                width="13" height="13" viewBox="0 0 13 13" fill="none">
+                width="12" height="12" viewBox="0 0 13 13" fill="none">
                 <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
                 <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
               <input
-                className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-8 pr-3 py-1.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
-                placeholder="Search by ID or title…"
+                className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2.5 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
+                placeholder="Search…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -740,14 +751,14 @@ export default function App() {
             <button
               onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
               title="Show only Roadmap-active tickets"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border flex-shrink-0 transition-all ${
                 roadmapOnlyFilter
                   ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
                   : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
               }`}
             >
               <span className="text-[11px]">⚑</span>
-              <span>Roadmap Only</span>
+              <span className="hidden lg:inline">Roadmap Only</span>
               <span
                 className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
                   roadmapOnlyFilter
@@ -760,89 +771,92 @@ export default function App() {
             </button>
           )}
 
-          <div className="flex-1" />
+          {/* Spacer */}
+          <div className="flex-1 min-w-2" />
 
-          {/* Theme Toggle Button */}
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="p-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors"
-          >
-            {theme === "dark" ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="5" />
-                <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-              </svg>
-            ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-            )}
-          </button>
-
-          {/* User Profile Dropdown Menu */}
-          <div className="relative" ref={userMenuRef}>
+          {/* Theme & User Profile */}
+          <div className="flex items-center gap-1 flex-shrink-0">
             <button
-              onClick={() => setShowUserMenu((prev) => !prev)}
-              aria-label="User menu"
-              title={userEmail || "Account"}
-              className={`p-1.5 rounded-lg border transition-all flex items-center justify-center ${
-                showUserMenu
-                  ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border-orange-500/50"
-                  : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/8"
-              }`}
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="p-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
+              {theme === "dark" ? (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="5" />
+                  <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                </svg>
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              )}
             </button>
 
-            {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in duration-100">
-                {userEmail && (
-                  <div className="px-3.5 py-2 border-b border-slate-100 dark:border-white/8">
-                    <p className="text-[10.5px] uppercase font-bold text-slate-400 dark:text-zinc-500 tracking-wider">
-                      Signed in as
-                    </p>
-                    <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate mt-0.5">
-                      {userEmail}
-                    </p>
-                  </div>
-                )}
+            <div className="relative" ref={userMenuRef}>
+              <button
+                onClick={() => setShowUserMenu((prev) => !prev)}
+                aria-label="User menu"
+                title={userEmail || "Account"}
+                className={`p-1.5 rounded-lg border transition-all flex items-center justify-center ${
+                  showUserMenu
+                    ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border-orange-500/50"
+                    : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/8"
+                }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              </button>
 
-                {!isViewer && (
+              {showUserMenu && (
+                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in duration-100">
+                  {userEmail && (
+                    <div className="px-3.5 py-2 border-b border-slate-100 dark:border-white/8">
+                      <p className="text-[10.5px] uppercase font-bold text-slate-400 dark:text-zinc-500 tracking-wider">
+                        Signed in as
+                      </p>
+                      <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate mt-0.5">
+                        {userEmail}
+                      </p>
+                    </div>
+                  )}
+
+                  {!isViewer && (
+                    <button
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        setShowChangePassword(true);
+                      }}
+                      className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2.5"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400 dark:text-zinc-500">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                      Change Password
+                    </button>
+                  )}
+
                   <button
-                    onClick={() => {
-                      setShowUserMenu(false);
-                      setShowChangePassword(true);
-                    }}
-                    className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2.5"
+                    onClick={handleLogout}
+                    className="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center gap-2.5"
                   >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400 dark:text-zinc-500">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
                     </svg>
-                    Change Password
+                    Sign Out
                   </button>
-                )}
-
-                <button
-                  onClick={handleLogout}
-                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center gap-2.5"
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                    <polyline points="16 17 21 12 16 7" />
-                    <line x1="21" y1="12" x2="9" y2="12" />
-                  </svg>
-                  Sign Out
-                </button>
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          {/* Action Buttons */}
+          <div className="flex items-center gap-1.5 flex-shrink-0">
             <button
               onClick={() => {
                 if (tickets.length === 0) {
@@ -851,7 +865,7 @@ export default function App() {
                 }
                 setShowExportModal(true);
               }}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
+              className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
             >
               Export
             </button>
@@ -860,7 +874,7 @@ export default function App() {
               <>
                 <button
                   onClick={() => importRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
                 >
                   Import
                 </button>
@@ -876,7 +890,7 @@ export default function App() {
                   <button
                     onClick={() => setShowClearConfirm(true)}
                     title="Delete all records"
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
+                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1"
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M3 6h18" />
@@ -885,22 +899,22 @@ export default function App() {
                       <line x1="10" y1="11" x2="10" y2="17" />
                       <line x1="14" y1="11" x2="14" y2="17" />
                     </svg>
-                    Delete All
+                    <span className="hidden xl:inline">Delete All</span>
                   </button>
                 )}
               </>
             )}
-          </div>
 
-          {!isViewer && (
-            <button
-              onClick={() => setEditingTicket(null)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-md shadow-orange-600/25"
-            >
-              <span className="text-base leading-none -mt-px">+</span>
-              New Ticket
-            </button>
-          )}
+            {!isViewer && (
+              <button
+                onClick={() => setEditingTicket(null)}
+                className="flex items-center gap-1 px-3 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0"
+              >
+                <span className="text-sm leading-none font-bold">+</span>
+                <span>New Ticket</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 

@@ -44,6 +44,7 @@ export function deriveStage(
     | "commercialApprovalLog"
     | "kslReleaseDate"
     | "stagingDate"
+    | "qaStartDate"
     | "qaDate"
     | "uatDate"
     | "goLiveDate"
@@ -55,54 +56,68 @@ export function deriveStage(
   const day = String(d.getDate()).padStart(2, "0");
   const todayStr = `${year}-${month}-${day}`;
 
-  // 1. Go-Live date
-  if (ticket.goLiveDate) {
-    // If today is on or past goLiveDate -> Live. If future -> Projected to Go Live
-    return ticket.goLiveDate <= todayStr ? "Live" : "Projected to Go Live";
+  // 1. Live Check: Has production go-live arrived or passed?
+  if (ticket.goLiveDate && ticket.goLiveDate <= todayStr) {
+    return "Live";
   }
 
-  // 2. UAT Approval date
-  if (ticket.uatDate) {
-    // Passed -> Waiting for Go-Live deployment ('Projected to Go Live')
-    // Future -> Currently in UAT
-    return ticket.uatDate <= todayStr ? "Projected to Go Live" : "UAT";
+  // 2. Projected to Go Live: UAT is confirmed complete (passed today), awaiting Go-Live
+  if (ticket.uatDate && ticket.uatDate <= todayStr) {
+    return "Projected to Go Live";
   }
 
-  // 3. QA Completion date
+  // 3. UAT: Has UAT started / QA finished, or target UAT date is ongoing in future?
+  if (ticket.qaDate && ticket.qaDate <= todayStr) {
+    return "UAT";
+  }
+
+  // If UAT date is scheduled in future and staging has already deployed
+  if (ticket.uatDate && ticket.stagingDate && ticket.stagingDate <= todayStr) {
+    if (ticket.qaDate && ticket.qaDate <= todayStr) {
+      return "UAT";
+    }
+  }
+
+  // 4. QA Completion: QA is actively underway or Staging has completed
   if (ticket.qaDate) {
-    // Passed -> QA finished, ticket is now in UAT
-    // Future -> Currently being tested in QA
-    return ticket.qaDate <= todayStr ? "UAT" : "QA";
+    // If QA completion date is reached, it moves to UAT (handled above)
+    // If staging has already been deployed, we are actively in QA
+    if (ticket.stagingDate && ticket.stagingDate <= todayStr) {
+      return "QA Completion";
+    }
   }
 
-  // 4. Staging Deployment date
-  if (ticket.stagingDate) {
-    // Passed -> Staging deployed, ticket is now in QA
-    // Future -> Staging not deployed yet, ticket is still awaiting release delivery ('Release from KSL')
-    return ticket.stagingDate <= todayStr ? "QA" : "Release from KSL";
+  if (ticket.qaStartDate && ticket.qaStartDate <= todayStr) {
+    return "QA Completion";
   }
 
-  // 5. Release from KSL target date
+  // 5. Staging: Staging deployed (on/before today) -> moves to QA Completion
+  if (ticket.stagingDate && ticket.stagingDate <= todayStr) {
+    return "QA Completion";
+  }
+
+  // 6. Release from KSL: KSL release has been delivered (on/before today) -> moves to Staging
+  if (ticket.kslReleaseDate && ticket.kslReleaseDate <= todayStr) {
+    return "Staging";
+  }
+
+  // 7. Awaiting KSL release handover (either future target release date or approved commercial)
   if (ticket.kslReleaseDate) {
-    // Passed -> Release handed over, moves to Staging
-    // Future -> Development / release pending handover ('Release from KSL')
-    return ticket.kslReleaseDate <= todayStr ? "Staging" : "Release from KSL";
+    return "Release from KSL";
   }
 
-  // 6. Commercial Approval Log
   const log = ticket.commercialApprovalLog ?? [];
   const lastEntry = log[log.length - 1];
   if (lastEntry?.status === "Approved") {
     return "Release from KSL";
   }
-  if (log.length > 0) {
+
+  // 8. Commercial Approval
+  if (log.length > 0 || ticket.brdApprovalDate) {
     return "Commercial Approval";
   }
 
-  // 7. BRD dates
-  if (ticket.brdApprovalDate) {
-    return "Commercial Approval";
-  }
+  // 9. BRD Drafting / Approval
   if (ticket.brdCreationDate) {
     return "BRD Approval";
   }
@@ -122,7 +137,7 @@ export function milestonesComplete(ticket: Ticket): number {
   if (lastCommercial?.status === "Approved") count++;
   if (ticket.kslReleaseDate) count++;
   if (ticket.stagingDate) count++;
-  if (ticket.qaDate) count++;
+  if (ticket.qaStartDate || ticket.qaDate) count++;
   if (ticket.uatDate) count++;
   if (ticket.goLiveDate) count++;
   return count;

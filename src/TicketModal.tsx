@@ -30,6 +30,7 @@ const EMPTY: Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity"> = {
   commercialApprovalLog: [],
   kslReleaseDate: "",
   stagingDate: "",
+  qaStartDate: "",
   qaDate: "",
   uatDate: "",
   goLiveDate: "",
@@ -53,6 +54,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
           commercialApprovalLog: ticket.commercialApprovalLog,
           kslReleaseDate: ticket.kslReleaseDate || "",
           stagingDate: ticket.stagingDate,
+          qaStartDate: ticket.qaStartDate || "",
           qaDate: ticket.qaDate,
           uatDate: ticket.uatDate,
           goLiveDate: ticket.goLiveDate,
@@ -109,6 +111,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     form.commercialApprovalLog,
     form.kslReleaseDate,
     form.stagingDate,
+    form.qaStartDate,
     form.qaDate,
     form.uatDate,
     form.goLiveDate,
@@ -204,8 +207,11 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     if (currentForm.stagingDate) {
       milestones.push({ key: "stagingDate", label: "Staging", date: currentForm.stagingDate });
     }
+    if (currentForm.qaStartDate) {
+      milestones.push({ key: "qaStartDate", label: "QA Start", date: currentForm.qaStartDate });
+    }
     if (currentForm.qaDate) {
-      milestones.push({ key: "qaDate", label: "QA", date: currentForm.qaDate });
+      milestones.push({ key: "qaDate", label: "QA Completion", date: currentForm.qaDate });
     }
     if (currentForm.uatDate) {
       milestones.push({ key: "uatDate", label: "UAT", date: currentForm.uatDate });
@@ -282,7 +288,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
       }
     }
 
-    const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaDate || form.uatDate || form.goLiveDate;
+    const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaStartDate || form.qaDate || form.uatDate || form.goLiveDate;
     if (earliestLaterDate && newEntry.date > earliestLaterDate) {
       setCommercialEntryError(
         `Commercial date (${newEntry.date}) cannot be later than subsequent milestones (${earliestLaterDate})`
@@ -344,7 +350,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
         return;
       }
     } else {
-      const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaDate || form.uatDate || form.goLiveDate;
+      const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaStartDate || form.qaDate || form.uatDate || form.goLiveDate;
       if (earliestLaterDate && editEntryForm.date > earliestLaterDate) {
         setCommercialEntryError(`Cannot be later than subsequent milestones (${earliestLaterDate})`);
         return;
@@ -886,6 +892,26 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                  QA Start Date
+                </label>
+                <input
+                  type="date"
+                  disabled={readOnly}
+                  min="1900-01-01"
+                  max="2099-12-31"
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                    errors.qaStartDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                  }`}
+                  value={form.qaStartDate || ""}
+                  onChange={(e) => handleDateChange("qaStartDate", e.target.value)}
+                />
+                {errors.qaStartDate && (
+                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.qaStartDate}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   QA Completion
                 </label>
                 <input
@@ -924,7 +950,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                 )}
               </div>
 
-              <div className="col-span-2">
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Go-Live
                 </label>

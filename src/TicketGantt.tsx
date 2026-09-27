@@ -49,7 +49,8 @@ export default function TicketGantt({ ticket }: Props) {
     { label: "Commercial", date: lastComm?.date ?? "", color: "text-amber-600 dark:text-amber-400", barColor: "bg-amber-500" },
     { label: "KSL Release", date: ticket.kslReleaseDate ?? "", color: "text-fuchsia-600 dark:text-fuchsia-400", barColor: "bg-fuchsia-500" },
     { label: "Staging", date: ticket.stagingDate, color: "text-violet-600 dark:text-violet-400", barColor: "bg-violet-500" },
-    { label: "QA", date: ticket.qaDate, color: "text-sky-600 dark:text-sky-400", barColor: "bg-sky-500" },
+    { label: "QA Start", date: ticket.qaStartDate ?? "", color: "text-cyan-600 dark:text-cyan-400", barColor: "bg-cyan-500" },
+    { label: "QA Done", date: ticket.qaDate, color: "text-sky-600 dark:text-sky-400", barColor: "bg-sky-500" },
     { label: "UAT", date: ticket.uatDate, color: "text-teal-600 dark:text-teal-400", barColor: "bg-teal-500" },
     { label: "Go-Live", date: ticket.goLiveDate, color: "text-emerald-600 dark:text-emerald-400", barColor: "bg-emerald-500" },
   ].filter((m) => !!m.date);
@@ -64,11 +65,9 @@ export default function TicketGantt({ ticket }: Props) {
     );
   }
 
-  // Check if ticket is not yet live/completed
   const isCompleted = ticket.currentStage === "Live" && ticket.goLiveDate && ticket.goLiveDate <= todayStr;
   const milestones: Milestone[] = [...rawMilestones];
 
-  // If ongoing and the latest recorded milestone date is in the past, extend it to Today
   const lastRecorded = rawMilestones[rawMilestones.length - 1];
   const lastDate = parseLocalDate(lastRecorded.date);
 
@@ -205,7 +204,6 @@ export default function TicketGantt({ ticket }: Props) {
             let nextDate: Date | null = nextMilestone ? parseLocalDate(nextMilestone.date) : null;
             let isCurrentStageOngoing = false;
 
-            // If this is the last milestone and the ticket is incomplete, extend it to today
             if (isLast && shouldExtendToToday) {
               nextDate = todayDate;
               isCurrentStageOngoing = true;

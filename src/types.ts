@@ -5,7 +5,7 @@ export type Stage =
   | "Commercial Approval"
   | "Release from KSL"
   | "Staging"
-  | "QA"
+  | "QA Completion"
   | "UAT"
   | "Projected to Go Live"
   | "Live";
@@ -17,7 +17,7 @@ export const STAGES: Stage[] = [
   "Commercial Approval",
   "Release from KSL",
   "Staging",
-  "QA",
+  "QA Completion",
   "UAT",
   "Projected to Go Live",
   "Live",
@@ -52,6 +52,7 @@ export interface Ticket {
   commercialApprovalLog: CommercialEntry[];
   kslReleaseDate?: string;
   stagingDate: string;
+  qaStartDate?: string;
   qaDate: string;
   uatDate: string;
   goLiveDate: string;
@@ -113,7 +114,7 @@ export const STAGE_META: Record<
     cardAccent: "border-l-violet-500",
     headerText: "text-violet-700 dark:text-violet-400",
   },
-  QA: {
+  "QA Completion": {
     dotColor: "bg-sky-500",
     badgeBg: "bg-sky-100/80 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/40",
     badgeText: "text-sky-800 dark:text-sky-300 font-semibold",

@@ -24,7 +24,7 @@ function getMilestoneFill(t: Ticket): boolean[] {
     lastComm?.status === "Approved",
     !!t.kslReleaseDate,
     !!t.stagingDate,
-    !!t.qaDate,
+    !!(t.qaStartDate || t.qaDate),
     !!t.uatDate,
     !!t.goLiveDate,
   ];
@@ -34,6 +34,7 @@ function lastActivity(t: Ticket): string {
   if (t.goLiveDate) return `Went live ${formatDateShort(t.goLiveDate)}`;
   if (t.uatDate) return `UAT approved ${formatDateShort(t.uatDate)}`;
   if (t.qaDate) return `QA done ${formatDateShort(t.qaDate)}`;
+  if (t.qaStartDate) return `QA started ${formatDateShort(t.qaStartDate)}`;
   if (t.stagingDate) return `Staged ${formatDateShort(t.stagingDate)}`;
   if (t.kslReleaseDate) return `Released from KSL ${formatDateShort(t.kslReleaseDate)}`;
   const last = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
@@ -47,7 +48,7 @@ function lastActivity(t: Ticket): string {
 
 const STAGE_ORDER = [
   "Concept", "BRD Drafting", "BRD Approval",
-  "Commercial Approval", "Release from KSL", "Staging", "QA", "UAT", "Projected to Go Live", "Live",
+  "Commercial Approval", "Release from KSL", "Staging", "QA Completion", "UAT", "Projected to Go Live", "Live",
 ];
 
 function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void; onOpenGantt: (t: Ticket) => void }) {

@@ -86,6 +86,8 @@ function BoardCard({
               <span>UAT {formatDateShort(t.uatDate)}</span>
             ) : t.qaDate ? (
               <span>QA {formatDateShort(t.qaDate)}</span>
+            ) : t.qaStartDate ? (
+              <span>QA Start {formatDateShort(t.qaStartDate)}</span>
             ) : t.stagingDate ? (
               <span>Staging {formatDateShort(t.stagingDate)}</span>
             ) : t.kslReleaseDate ? (
@@ -173,7 +175,7 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
   }
 
   function getMilestoneChain(t: Ticket): { stage: Stage; label: string; date: string }[] {
-    return [
+    const chain: { stage: Stage; label: string; date: string }[] = [
       { stage: "Concept", label: "Concept Note", date: t.conceptNoteDate },
       { stage: "BRD Drafting", label: "BRD Creation", date: t.brdCreationDate },
       { stage: "BRD Approval", label: "BRD Approval", date: t.brdApprovalDate },
@@ -186,10 +188,19 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       },
       { stage: "Release from KSL", label: "Release from KSL", date: t.kslReleaseDate || "" },
       { stage: "Staging", label: "Staging", date: t.stagingDate },
-      { stage: "QA", label: "QA", date: t.qaDate },
-      { stage: "UAT", label: "UAT", date: t.uatDate },
-      { stage: "Projected to Go Live", label: "Go-Live", date: t.goLiveDate },
     ];
+
+    if (t.qaStartDate) {
+      chain.push({ stage: "QA Completion", label: "QA Start", date: t.qaStartDate });
+    }
+
+    chain.push(
+      { stage: "QA Completion", label: "QA Completion", date: t.qaDate },
+      { stage: "UAT", label: "UAT", date: t.uatDate },
+      { stage: "Projected to Go Live", label: "Go-Live", date: t.goLiveDate }
+    );
+
+    return chain;
   }
 
   function getLatestPrecedingDate(
@@ -273,7 +284,7 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
 
       if (targetOrder < STAGES.indexOf("Live") && ticket.currentStage === "Live") proceedingStages.push("Live");
       if (targetOrder < STAGES.indexOf("UAT") && ticket.uatDate) proceedingStages.push("UAT");
-      if (targetOrder < STAGES.indexOf("QA") && ticket.qaDate) proceedingStages.push("QA");
+      if (targetOrder < STAGES.indexOf("QA Completion") && (ticket.qaDate || ticket.qaStartDate)) proceedingStages.push("QA Completion");
       if (targetOrder < STAGES.indexOf("Staging") && ticket.stagingDate) proceedingStages.push("Staging");
       if (targetOrder < STAGES.indexOf("Release from KSL") && ticket.kslReleaseDate) proceedingStages.push("Release from KSL");
       if (targetOrder < STAGES.indexOf("Commercial Approval") && ticket.commercialApprovalLog.length > 0) proceedingStages.push("Commercial Approval");
@@ -344,8 +355,9 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       if (targetIdx < STAGES.indexOf("UAT")) {
         updated.uatDate = "";
       }
-      if (targetIdx < STAGES.indexOf("QA")) {
+      if (targetIdx < STAGES.indexOf("QA Completion")) {
         updated.qaDate = "";
+        updated.qaStartDate = "";
       }
       if (targetIdx < STAGES.indexOf("Staging")) {
         updated.stagingDate = "";
@@ -390,7 +402,7 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       case "Staging":
         updated.stagingDate = effectiveDate;
         break;
-      case "QA":
+      case "QA Completion":
         updated.qaDate = effectiveDate;
         break;
       case "UAT":

@@ -15,6 +15,7 @@ export interface TicketRow {
   commercial_approval_log: any;
   ksl_release_date: string;
   staging_date: string;
+  qa_start_date: string;
   qa_date: string;
   uat_date: string;
   go_live_date: string;
@@ -38,6 +39,7 @@ export function toRow(t: Ticket): TicketRow {
     commercial_approval_log: t.commercialApprovalLog || [],
     ksl_release_date: t.kslReleaseDate || "",
     staging_date: t.stagingDate || "",
+    qa_start_date: t.qaStartDate || "",
     qa_date: t.qaDate || "",
     uat_date: t.uatDate || "",
     go_live_date: t.goLiveDate || "",
@@ -64,6 +66,7 @@ export function fromRow(row: TicketRow): Ticket {
       : [],
     kslReleaseDate: row.ksl_release_date || "",
     stagingDate: row.staging_date || "",
+    qaStartDate: row.qa_start_date || "",
     qaDate: row.qa_date || "",
     uatDate: row.uat_date || "",
     goLiveDate: row.go_live_date || "",
