@@ -188,18 +188,11 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       },
       { stage: "Release from KSL", label: "Release from KSL", date: t.kslReleaseDate || "" },
       { stage: "Staging", label: "Staging", date: t.stagingDate },
-    ];
-
-    if (t.qaStartDate) {
-      chain.push({ stage: "QA Completion", label: "QA Start", date: t.qaStartDate });
-    }
-
-    chain.push(
+      { stage: "QA Start", label: "QA Start", date: t.qaStartDate || "" },
       { stage: "QA Completion", label: "QA Completion", date: t.qaDate },
       { stage: "UAT", label: "UAT", date: t.uatDate },
-      { stage: "Projected to Go Live", label: "Go-Live", date: t.goLiveDate }
-    );
-
+      { stage: "Projected to Go Live", label: "Go-Live", date: t.goLiveDate },
+    ];
     return chain;
   }
 
@@ -284,7 +277,8 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
 
       if (targetOrder < STAGES.indexOf("Live") && ticket.currentStage === "Live") proceedingStages.push("Live");
       if (targetOrder < STAGES.indexOf("UAT") && ticket.uatDate) proceedingStages.push("UAT");
-      if (targetOrder < STAGES.indexOf("QA Completion") && (ticket.qaDate || ticket.qaStartDate)) proceedingStages.push("QA Completion");
+      if (targetOrder < STAGES.indexOf("QA Completion") && ticket.qaDate) proceedingStages.push("QA Completion");
+      if (targetOrder < STAGES.indexOf("QA Start") && ticket.qaStartDate) proceedingStages.push("QA Start");
       if (targetOrder < STAGES.indexOf("Staging") && ticket.stagingDate) proceedingStages.push("Staging");
       if (targetOrder < STAGES.indexOf("Release from KSL") && ticket.kslReleaseDate) proceedingStages.push("Release from KSL");
       if (targetOrder < STAGES.indexOf("Commercial Approval") && ticket.commercialApprovalLog.length > 0) proceedingStages.push("Commercial Approval");
@@ -357,6 +351,8 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       }
       if (targetIdx < STAGES.indexOf("QA Completion")) {
         updated.qaDate = "";
+      }
+      if (targetIdx < STAGES.indexOf("QA Start")) {
         updated.qaStartDate = "";
       }
       if (targetIdx < STAGES.indexOf("Staging")) {
@@ -402,6 +398,9 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       case "Staging":
         updated.stagingDate = effectiveDate;
         break;
+      case "QA Start":
+        updated.qaStartDate = effectiveDate;
+        break;
       case "QA Completion":
         updated.qaDate = effectiveDate;
         break;
@@ -434,7 +433,7 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
               onDragOver={!readOnly ? (e) => handleDragOver(e, stage) : undefined}
               onDragLeave={!readOnly ? handleDragLeave : undefined}
               onDrop={!readOnly ? (e) => handleDrop(e, stage) : undefined}
-              className={`flex flex-col flex-1 min-w-[155px] rounded-xl border transition-colors overflow-hidden ${
+              className={`flex flex-col flex-1 min-w-[145px] rounded-xl border transition-colors overflow-hidden ${
                 isOver && !readOnly
                   ? "bg-violet-500/10 border-violet-500/50 dark:border-violet-500/40"
                   : "bg-slate-200/60 dark:bg-zinc-900/40 border-slate-200/80 dark:border-white/5"

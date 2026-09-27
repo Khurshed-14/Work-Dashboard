@@ -5,6 +5,7 @@ export type Stage =
   | "Commercial Approval"
   | "Release from KSL"
   | "Staging"
+  | "QA Start"
   | "QA Completion"
   | "UAT"
   | "Projected to Go Live"
@@ -17,6 +18,7 @@ export const STAGES: Stage[] = [
   "Commercial Approval",
   "Release from KSL",
   "Staging",
+  "QA Start",
   "QA Completion",
   "UAT",
   "Projected to Go Live",
@@ -113,6 +115,13 @@ export const STAGE_META: Record<
     badgeText: "text-violet-800 dark:text-violet-300 font-semibold",
     cardAccent: "border-l-violet-500",
     headerText: "text-violet-700 dark:text-violet-400",
+  },
+  "QA Start": {
+    dotColor: "bg-cyan-500",
+    badgeBg: "bg-cyan-100/80 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800/40",
+    badgeText: "text-cyan-800 dark:text-cyan-300 font-semibold",
+    cardAccent: "border-l-cyan-500",
+    headerText: "text-cyan-700 dark:text-cyan-400",
   },
   "QA Completion": {
     dotColor: "bg-sky-500",

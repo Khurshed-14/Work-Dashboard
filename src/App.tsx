@@ -97,7 +97,7 @@ function parseCommercialEntries(
 
 type Tab = "home" | "board" | "records" | "roadmap" | "calendar";
 
-type PromptStageType = "ksl" | "staging" | "qa" | "uat" | "golive";
+type PromptStageType = "ksl" | "staging" | "qastart" | "qa" | "uat" | "golive";
 
 interface DuePromptState {
   ticket: Ticket;
@@ -262,8 +262,16 @@ export default function App() {
         match: (t) => t.currentStage === "Staging" && Boolean(t.stagingDate && t.stagingDate < today),
         titleText: "Was Staging Deployment completed?",
         stageName: "Staging Deployment",
-        nextStageName: "QA Completion",
+        nextStageName: "QA Start",
         getDate: (t) => t.stagingDate || "",
+      },
+      {
+        type: "qastart",
+        match: (t) => t.currentStage === "QA Start" && Boolean(t.qaStartDate && t.qaStartDate < today),
+        titleText: "Did QA Testing start?",
+        stageName: "QA Start",
+        nextStageName: "QA Completion",
+        getDate: (t) => t.qaStartDate || "",
       },
       {
         type: "qa",
@@ -331,6 +339,9 @@ export default function App() {
         updated.stagingDate = today;
         break;
       case "staging":
+        updated.qaStartDate = today;
+        break;
+      case "qastart":
         updated.qaDate = today;
         break;
       case "qa":
@@ -364,6 +375,9 @@ export default function App() {
         break;
       case "staging":
         updated.stagingDate = rescheduleDate;
+        break;
+      case "qastart":
+        updated.qaStartDate = rescheduleDate;
         break;
       case "qa":
         updated.qaDate = rescheduleDate;
@@ -482,7 +496,7 @@ export default function App() {
         "Release from KSL": t.kslReleaseDate || "",
         "Staging Date": t.stagingDate || "",
         "QA Start Date": t.qaStartDate || "",
-        "QA Date": t.qaDate || "",
+        "QA Completion Date": t.qaDate || "",
         "UAT Date": t.uatDate || "",
         "Go-Live Date": t.goLiveDate || "",
         "Remarks": t.notes || "",
@@ -571,7 +585,7 @@ export default function App() {
             const kslReleaseDate = parseExcelDate(r["Release from KSL"] || r["KSL Release Date"]);
             const stagingDate = parseExcelDate(r["Staging Date"] || r["Deployment on Nagad Staging Server"]);
             const qaStartDate = parseExcelDate(r["QA Start Date"] || r["QA Start"]);
-            const qaDate = parseExcelDate(r["QA Date"] || r["QA Release Date (from KSL to Nagad)"]);
+            const qaDate = parseExcelDate(r["QA Completion Date"] || r["QA Date"] || r["QA Release Date (from KSL to Nagad)"]);
             const uatDate = parseExcelDate(r["UAT Date"] || r["UAT Completion Date"]);
             const goLiveDate = parseExcelDate(r["Go-Live Date"] || r["Deployment on Nagad Production Server"]);
             const notes = String(r["Remarks"] || r["Notes"] || "").trim();

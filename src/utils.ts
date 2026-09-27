@@ -66,42 +66,32 @@ export function deriveStage(
     return "Projected to Go Live";
   }
 
-  // 3. UAT: Has UAT started / QA finished, or target UAT date is ongoing in future?
+  // 3. UAT: QA completion date has arrived/passed, ticket is actively undergoing UAT
   if (ticket.qaDate && ticket.qaDate <= todayStr) {
     return "UAT";
   }
 
-  // If UAT date is scheduled in future and staging has already deployed
-  if (ticket.uatDate && ticket.stagingDate && ticket.stagingDate <= todayStr) {
-    if (ticket.qaDate && ticket.qaDate <= todayStr) {
-      return "UAT";
-    }
-  }
-
-  // 4. QA Completion: QA is actively underway or Staging has completed
+  // 4. QA Completion: QA has finished or is targeted for completion
   if (ticket.qaDate) {
-    // If QA completion date is reached, it moves to UAT (handled above)
-    // If staging has already been deployed, we are actively in QA
-    if (ticket.stagingDate && ticket.stagingDate <= todayStr) {
-      return "QA Completion";
-    }
+    return "QA Completion";
   }
 
+  // 5. QA Start: QA testing has officially started on or before today
   if (ticket.qaStartDate && ticket.qaStartDate <= todayStr) {
-    return "QA Completion";
+    return "QA Start";
   }
 
-  // 5. Staging: Staging deployed (on/before today) -> moves to QA Completion
+  // 6. Staging: Staging deployed (on/before today) -> moves to QA Start
   if (ticket.stagingDate && ticket.stagingDate <= todayStr) {
-    return "QA Completion";
+    return "QA Start";
   }
 
-  // 6. Release from KSL: KSL release has been delivered (on/before today) -> moves to Staging
+  // 7. Release from KSL: KSL release has been delivered (on/before today) -> moves to Staging
   if (ticket.kslReleaseDate && ticket.kslReleaseDate <= todayStr) {
     return "Staging";
   }
 
-  // 7. Awaiting KSL release handover (either future target release date or approved commercial)
+  // 8. Awaiting KSL release handover
   if (ticket.kslReleaseDate) {
     return "Release from KSL";
   }
@@ -112,12 +102,12 @@ export function deriveStage(
     return "Release from KSL";
   }
 
-  // 8. Commercial Approval
+  // 9. Commercial Approval
   if (log.length > 0 || ticket.brdApprovalDate) {
     return "Commercial Approval";
   }
 
-  // 9. BRD Drafting / Approval
+  // 10. BRD Drafting / Approval
   if (ticket.brdCreationDate) {
     return "BRD Approval";
   }
@@ -137,10 +127,11 @@ export function milestonesComplete(ticket: Ticket): number {
   if (lastCommercial?.status === "Approved") count++;
   if (ticket.kslReleaseDate) count++;
   if (ticket.stagingDate) count++;
-  if (ticket.qaStartDate || ticket.qaDate) count++;
+  if (ticket.qaStartDate) count++;
+  if (ticket.qaDate) count++;
   if (ticket.uatDate) count++;
   if (ticket.goLiveDate) count++;
   return count;
 }
 
-export const TOTAL_MILESTONES = 9;
+export const TOTAL_MILESTONES = 10;
