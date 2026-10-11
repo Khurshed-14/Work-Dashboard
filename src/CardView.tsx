@@ -4,8 +4,10 @@ import { formatDateShort, milestonesComplete, TOTAL_MILESTONES, daysSince } from
 
 interface Props {
   tickets: Ticket[];
+  readOnly?: boolean;
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
+  onDeleteAll?: () => void;
 }
 
 type SortMode = "newest" | "oldest" | "stage" | "alpha";
@@ -185,7 +187,7 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
   );
 }
 
-export default function CardView({ tickets, onOpen, onOpenGantt }: Props) {
+export default function CardView({ tickets, readOnly = false, onOpen, onOpenGantt, onDeleteAll }: Props) {
   const [sortMode, setSortMode] = useState<SortMode>("newest");
 
   const sorted = [...tickets].sort((a, b) => {
@@ -226,7 +228,7 @@ export default function CardView({ tickets, onOpen, onOpenGantt }: Props) {
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5">
-      <div className="flex items-center gap-1 mb-5">
+      <div className="flex items-center gap-1 mb-5 flex-wrap">
         <span className="text-xs text-slate-500 dark:text-zinc-500 mr-1 font-medium">Sort:</span>
         {SORT_OPTS.map((o) => (
           <button
@@ -241,9 +243,28 @@ export default function CardView({ tickets, onOpen, onOpenGantt }: Props) {
             {o.label}
           </button>
         ))}
-        <span className="ml-auto text-xs text-slate-500 dark:text-zinc-500 tabular-nums font-medium">
-          {tickets.length} ticket{tickets.length !== 1 ? "s" : ""}
-        </span>
+
+        <div className="ml-auto flex items-center gap-3">
+          <span className="text-xs text-slate-500 dark:text-zinc-500 tabular-nums font-medium">
+            {tickets.length} ticket{tickets.length !== 1 ? "s" : ""}
+          </span>
+          {!readOnly && onDeleteAll && tickets.length > 0 && (
+            <button
+              onClick={onDeleteAll}
+              title="Delete all records"
+              className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 6h18" />
+                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+              <span>Delete All</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {byStage ? (

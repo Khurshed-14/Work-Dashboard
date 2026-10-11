@@ -8,6 +8,7 @@ interface Props {
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
   onUpdateTicket: (ticket: Ticket) => void;
+  onDeleteAll?: () => void;
 }
 
 type SortKey =
@@ -89,7 +90,7 @@ function DateCell({
   );
 }
 
-export default function ListView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket }: Props) {
+export default function ListView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket, onDeleteAll }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
@@ -435,15 +436,32 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       </div>
 
-      {/* Record Count Header */}
-      <div className="flex-shrink-0 px-6 pt-3 pb-1">
+      {/* Record Count Header & In-Page Action */}
+      <div className="flex-shrink-0 px-6 pt-3 pb-1 flex items-center justify-between">
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
           {filtered.length} record{filtered.length !== 1 ? "s" : ""}
           {stageFilter !== "All" || isFilteringActive ? " — filtered" : ""}
         </span>
+
+        {!readOnly && onDeleteAll && tickets.length > 0 && (
+          <button
+            onClick={onDeleteAll}
+            title="Permanently delete all records"
+            className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+              <line x1="10" y1="11" x2="10" y2="17" />
+              <line x1="14" y1="11" x2="14" y2="17" />
+            </svg>
+            <span>Delete All Records</span>
+          </button>
+        )}
       </div>
 
-      {/* Main Table with Strict Width Constraints & Alignment */}
+      {/* Main Table */}
       {filtered.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-sm">
           No records match the current filters.

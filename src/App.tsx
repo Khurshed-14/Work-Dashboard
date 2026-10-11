@@ -34,30 +34,59 @@ function getTodayString(): string {
 
 function parseExcelDate(val: any): string {
   if (!val) return "";
-  if (val instanceof Date && !isNaN(val.getTime())) {
-    const y = val.getFullYear();
-    const m = String(val.getMonth() + 1).padStart(2, "0");
-    const d = String(val.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
+
   const s = String(val).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  if (typeof val === "number") {
-    const jsDate = new Date(Math.round((val - 25569) * 86400 * 1000));
+
+  // If SheetJS created a Date object
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    // Add a 12-hour noon buffer so local UTC offsets don't pull it into previous day
+    const buffered = new Date(val.getTime() + 12 * 60 * 60 * 1000);
+    const y = buffered.getUTCFullYear();
+    const m = String(buffered.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(buffered.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  // If it is a raw Excel numeric date serial
+  if (typeof val === "number" || (!isNaN(Number(s)) && !s.includes("-") && !s.includes("/"))) {
+    const num = Number(val);
+    // +0.5 brings the timestamp to 12:00:00 PM (noon) to be 100% immune to all timezone offsets
+    const jsDate = new Date(Math.round((num - 25569 + 0.5) * 86400 * 1000));
     if (!isNaN(jsDate.getTime())) {
-      const y = jsDate.getFullYear();
-      const m = String(jsDate.getMonth() + 1).padStart(2, "0");
-      const d = String(jsDate.getDate()).padStart(2, "0");
+      const y = jsDate.getUTCFullYear();
+      const m = String(jsDate.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(jsDate.getUTCDate()).padStart(2, "0");
       return `${y}-${m}-${d}`;
     }
   }
+
+  // Handle DD-MMM-YY / DD-MMM-YYYY formats
+  const dmyMatch = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3,})[-/ ](\d{2,4})$/);
+  if (dmyMatch) {
+    const months: Record<string, string> = {
+      jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
+      jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
+    };
+    const day = String(dmyMatch[1]).padStart(2, "0");
+    const monKey = dmyMatch[2].slice(0, 3).toLowerCase();
+    const month = months[monKey] || "01";
+    let yr = dmyMatch[3];
+    if (yr.length === 2) {
+      yr = Number(yr) < 50 ? `20${yr}` : `19${yr}`;
+    }
+    return `${yr}-${month}-${day}`;
+  }
+
   const parsed = new Date(s);
   if (!isNaN(parsed.getTime())) {
-    const y = parsed.getFullYear();
-    const m = String(parsed.getMonth() + 1).padStart(2, "0");
-    const d = String(parsed.getDate()).padStart(2, "0");
+    const buffered = new Date(parsed.getTime() + 12 * 60 * 60 * 1000);
+    const y = buffered.getUTCFullYear();
+    const m = String(buffered.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(buffered.getUTCDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
+
   return s;
 }
 
@@ -109,12 +138,21 @@ interface DuePromptState {
   dueDate: string;
 }
 
+const NAV_ITEMS: { key: Tab; label: string; icon: string; description: string }[] = [
+  { key: "home", label: "Home", icon: "⊞", description: "Overview and sorted ticket cards" },
+  { key: "board", label: "Board", icon: "⋮⋮", description: "Kanban workflow stages and transitions" },
+  { key: "records", label: "Records", icon: "≡", description: "Spreadsheet grid and advanced filtering" },
+  { key: "roadmap", label: "Roadmap", icon: "⚑", description: "Selected roadmap activities and milestones" },
+  { key: "releases", label: "Release Dates", icon: "◷", description: "Upcoming delivery pipeline from KonaSL" },
+  { key: "calendar", label: "Calendar", icon: "▦", description: "Monthly schedule and go-live timelines" },
+];
+
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isViewer, setIsViewer] = useState(false);
   const [userEmail, setUserEmail] = useState<string>("");
-  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showNavDrawer, setShowNavDrawer] = useState(false);
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -137,7 +175,6 @@ export default function App() {
   });
 
   const importRef = useRef<HTMLInputElement>(null);
-  const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -206,26 +243,16 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setShowUserMenu(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        if (showClearConfirm) {
+        if (showNavDrawer) {
+          setShowNavDrawer(false);
+        } else if (showClearConfirm) {
           setShowClearConfirm(false);
         } else if (showExportModal) {
           setShowExportModal(false);
         } else if (showChangePassword) {
           setShowChangePassword(false);
-        } else if (showUserMenu) {
-          setShowUserMenu(false);
         } else if (ganttTicket) {
           setGanttTicket(null);
         } else if (duePrompt) {
@@ -235,7 +262,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showClearConfirm, showExportModal, showChangePassword, showUserMenu, ganttTicket, duePrompt]);
+  }, [showNavDrawer, showClearConfirm, showExportModal, showChangePassword, ganttTicket, duePrompt]);
 
   // Check for past-due stages and prompt user
   useEffect(() => {
@@ -319,8 +346,8 @@ export default function App() {
   }, [tickets, loggedIn, isLoading, isViewer, promptDismissedKeys, duePrompt]);
 
   async function handleLogout() {
+    setShowNavDrawer(false);
     await supabase.auth.signOut();
-    setShowUserMenu(false);
     setLoggedIn(false);
     setUserEmail("");
     setIsViewer(false);
@@ -559,7 +586,8 @@ export default function App() {
       reader.onload = async (ev) => {
         try {
           const data = new Uint8Array(ev.target?.result as ArrayBuffer);
-          const workbook = XLSX.read(data, { type: "array", cellDates: true });
+          // cellDates: false ensures SheetJS outputs raw values without timezone truncation
+          const workbook = XLSX.read(data, { type: "array", cellDates: false });
           const sheetName = workbook.SheetNames[0];
           const sheet = workbook.Sheets[sheetName];
           const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet);
@@ -667,6 +695,10 @@ export default function App() {
     return list;
   }, [tickets, roadmapOnlyFilter, tab, search]);
 
+  const currentTabMeta = useMemo(() => {
+    return NAV_ITEMS.find((item) => item.key === tab) || NAV_ITEMS[0];
+  }, [tab]);
+
   if (checkingAuth) {
     return (
       <div className="flex items-center justify-center h-full bg-slate-50 dark:bg-zinc-950 text-slate-500 dark:text-zinc-400">
@@ -692,106 +724,111 @@ export default function App() {
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
       {/* Top bar */}
-      <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-2 sm:gap-2.5 px-4 h-13 min-w-max">
-          {/* Brand Identity */}
-          <div className="flex items-center gap-2 mr-1 flex-shrink-0">
-            <div className="w-6 h-6 rounded-md bg-orange-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-orange-600/30">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                <rect x="1" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.95" />
-                <rect x="7" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.65" />
-                <rect x="1" y="7" width="4" height="4" rx="0.8" fill="white" opacity="0.65" />
-                <rect x="7" y="7" width="4" height="4" rx="0.8" fill="white" opacity="0.35" />
+      <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 z-20">
+        <div className="flex items-center justify-between gap-3 px-4 h-13">
+          {/* Left section: Hamburger Menu, Branding & Active View */}
+          <div className="flex items-center gap-3 min-w-0">
+            {/* Hamburger Button (Three bars) */}
+            <button
+              onClick={() => setShowNavDrawer(true)}
+              aria-label="Open navigation menu"
+              title="Menu"
+              className="p-2 -ml-1 rounded-xl text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200/80 dark:border-white/8 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer"
+            >
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <line x1="3" y1="5" x2="17" y2="5" />
+                <line x1="3" y1="10" x2="17" y2="10" />
+                <line x1="3" y1="15" x2="17" y2="15" />
               </svg>
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white">NGN Board</span>
-                {isViewer && (
-                  <span className="text-[9px] font-semibold tracking-wider uppercase px-1 py-0.2 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded">
-                    Viewer
-                  </span>
-                )}
+            </button>
+
+            {/* Brand Identity */}
+            <div className="flex items-center gap-2.5 flex-shrink-0">
+              <div className="w-6 h-6 rounded-md bg-orange-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-orange-600/30">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <rect x="1" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.95" />
+                  <rect x="7" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.65" />
+                  <rect x="1" y="7" width="4" height="4" rx="0.8" fill="white" opacity="0.65" />
+                  <rect x="7" y="7" width="4" height="4" rx="0.8" fill="white" opacity="0.35" />
+                </svg>
               </div>
-              <span className="text-[10px] text-slate-500 dark:text-zinc-500 block leading-tight">SPD Tracker</span>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white">NGN Board</span>
+                  {isViewer && (
+                    <span className="text-[9px] font-semibold tracking-wider uppercase px-1 py-0.2 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded">
+                      Viewer
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-500 block leading-tight">SPD Tracker</span>
+              </div>
             </div>
+
+            <div className="h-4 w-px bg-slate-200 dark:bg-zinc-800 hidden sm:block" />
+
+            {/* Active view indicator & quick switcher trigger */}
+            <button
+              onClick={() => setShowNavDrawer(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/80 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors group cursor-pointer text-left"
+              title="Click to switch view"
+            >
+              <span className="text-xs opacity-70">{currentTabMeta.icon}</span>
+              <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
+                {currentTabMeta.label}
+              </span>
+              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="text-slate-400 group-hover:text-slate-600 dark:group-hover:text-zinc-300 transition-colors ml-0.5">
+                <path d="M3 4.5L6 7.5L9 4.5" />
+              </svg>
+            </button>
           </div>
 
-          {/* Navigation Pills */}
-          <nav className="flex bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg p-0.5 gap-0.5 flex-shrink-0">
-            {(
-              [
-                { key: "home", label: "Home", icon: "⊞" },
-                { key: "board", label: "Board", icon: "⋮⋮" },
-                { key: "records", label: "Records", icon: "≡" },
-                { key: "roadmap", label: "Roadmap", icon: "⚑" },
-                { key: "releases", label: "Release Dates", icon: "◷" },
-                { key: "calendar", label: "Calendar", icon: "▦" },
-              ] as { key: Tab; label: string; icon: string }[]
-            ).map(({ key, label, icon }) => (
+          {/* Right section: Search, Roadmap toggle, Theme, Export, Import & New Ticket */}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {/* Search */}
+            {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && (
+              <div className="relative w-36 lg:w-48 xl:w-56 hidden md:block">
+                <svg
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
+                  width="12" height="12" viewBox="0 0 13 13" fill="none">
+                  <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+                <input
+                  className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2.5 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
+                  placeholder="Search…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+            )}
+
+            {/* Roadmap Only Toggle */}
+            {tab !== "roadmap" && tab !== "releases" && (
               <button
-                key={key}
-                onClick={() => setTab(key)}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                  tab === key
-                    ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
-                    : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
-                }`}
-              >
-                <span className="text-[10px] opacity-75">{icon}</span>
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
-
-          {/* Search */}
-          {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && (
-            <div className="relative w-36 lg:w-44 xl:w-56 flex-shrink">
-              <svg
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
-                width="12" height="12" viewBox="0 0 13 13" fill="none">
-                <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
-                <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
-              <input
-                className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2.5 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
-                placeholder="Search…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-          )}
-
-          {/* Roadmap Only Toggle Button */}
-          {tab !== "roadmap" && tab !== "releases" && (
-            <button
-              onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
-              title="Show only Roadmap-active tickets"
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border flex-shrink-0 transition-all ${
-                roadmapOnlyFilter
-                  ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
-                  : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
-              }`}
-            >
-              <span className="text-[11px]">⚑</span>
-              <span className="hidden lg:inline">Roadmap Only</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
+                title="Show only Roadmap-active tickets"
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
                   roadmapOnlyFilter
-                    ? "bg-white/20 text-white font-bold"
-                    : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
+                    ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
+                    : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
                 }`}
               >
-                {roadmapCount}
-              </span>
-            </button>
-          )}
+                <span className="text-[11px]">⚑</span>
+                <span className="hidden xl:inline">Roadmap Only</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                    roadmapOnlyFilter
+                      ? "bg-white/20 text-white font-bold"
+                      : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
+                  }`}
+                >
+                  {roadmapCount}
+                </span>
+              </button>
+            )}
 
-          {/* Spacer */}
-          <div className="flex-1 min-w-2" />
-
-          {/* Theme & User Profile */}
-          <div className="flex items-center gap-1 flex-shrink-0">
+            {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
               aria-label="Toggle theme"
@@ -809,70 +846,7 @@ export default function App() {
               )}
             </button>
 
-            <div className="relative" ref={userMenuRef}>
-              <button
-                onClick={() => setShowUserMenu((prev) => !prev)}
-                aria-label="User menu"
-                title={userEmail || "Account"}
-                className={`p-1.5 rounded-lg border transition-all flex items-center justify-center ${
-                  showUserMenu
-                    ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border-orange-500/50"
-                    : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/8"
-                }`}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-              </button>
-
-              {showUserMenu && (
-                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in duration-100">
-                  {userEmail && (
-                    <div className="px-3.5 py-2 border-b border-slate-100 dark:border-white/8">
-                      <p className="text-[10.5px] uppercase font-bold text-slate-400 dark:text-zinc-500 tracking-wider">
-                        Signed in as
-                      </p>
-                      <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate mt-0.5">
-                        {userEmail}
-                      </p>
-                    </div>
-                  )}
-
-                  {!isViewer && (
-                    <button
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        setShowChangePassword(true);
-                      }}
-                      className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors flex items-center gap-2.5"
-                    >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400 dark:text-zinc-500">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                      </svg>
-                      Change Password
-                    </button>
-                  )}
-
-                  <button
-                    onClick={handleLogout}
-                    className="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center gap-2.5"
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                      <polyline points="16 17 21 12 16 7" />
-                      <line x1="21" y1="12" x2="9" y2="12" />
-                    </svg>
-                    Sign Out
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center gap-1.5 flex-shrink-0">
+            {/* Export & Import */}
             <button
               onClick={() => {
                 if (tickets.length === 0) {
@@ -901,23 +875,6 @@ export default function App() {
                   className="hidden"
                   onChange={handleImportFile}
                 />
-
-                {tab !== "calendar" && tickets.length > 0 && (
-                  <button
-                    onClick={() => setShowClearConfirm(true)}
-                    title="Delete all records"
-                    className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                      <line x1="10" y1="11" x2="10" y2="17" />
-                      <line x1="14" y1="11" x2="14" y2="17" />
-                    </svg>
-                    <span className="hidden xl:inline">Delete All</span>
-                  </button>
-                )}
               </>
             )}
 
@@ -933,6 +890,136 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {/* Slide-over Navigation Drawer */}
+      {showNavDrawer && (
+        <div
+          onClick={() => setShowNavDrawer(false)}
+          className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-72 sm:w-80 h-full bg-white dark:bg-zinc-900 border-r border-slate-200 dark:border-white/10 shadow-2xl flex flex-col p-5 overflow-y-auto cursor-default animate-in slide-in-from-left duration-200"
+          >
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/8 mb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-orange-600 flex items-center justify-center shadow-sm shadow-orange-600/30 text-white font-bold text-xs">
+                  NGN
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white leading-none">Navigation</h2>
+                  <span className="text-[10px] text-slate-500 dark:text-zinc-500">SPD Tracker Views</span>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowNavDrawer(false)}
+                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors text-base"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Views List */}
+            <div className="space-y-1.5 flex-1 py-1">
+              {NAV_ITEMS.map(({ key, label, icon, description }) => {
+                const isActive = tab === key;
+                return (
+                  <button
+                    key={key}
+                    onClick={() => {
+                      setTab(key);
+                      setShowNavDrawer(false);
+                    }}
+                    className={`w-full text-left p-3 rounded-xl border transition-all flex items-start gap-3 group cursor-pointer ${
+                      isActive
+                        ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500/40 text-orange-950 dark:text-orange-200 shadow-xs"
+                        : "bg-white dark:bg-zinc-900/50 hover:bg-slate-50 dark:hover:bg-zinc-800/80 border-transparent hover:border-slate-200 dark:hover:border-white/8 text-slate-700 dark:text-zinc-300"
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0 transition-colors ${
+                        isActive
+                          ? "bg-orange-600 text-white shadow-xs shadow-orange-600/30"
+                          : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 group-hover:bg-slate-200 dark:group-hover:bg-zinc-700"
+                      }`}
+                    >
+                      {icon}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between">
+                        <span className={`text-xs font-bold leading-snug ${isActive ? "text-orange-600 dark:text-orange-400" : "text-slate-900 dark:text-white"}`}>
+                          {label}
+                        </span>
+                        {isActive && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-orange-600 dark:bg-orange-400" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
+                        {description}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Drawer User Account Section */}
+            <div className="pt-4 border-t border-slate-100 dark:border-white/8 mt-2 space-y-2.5">
+              <div className="bg-slate-50 dark:bg-zinc-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center flex-shrink-0 font-bold text-xs">
+                    {userEmail ? userEmail.slice(0, 2).toUpperCase() : "U"}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500 tracking-wider">
+                        Signed in
+                      </span>
+                      {isViewer && (
+                        <span className="text-[9px] font-semibold uppercase px-1.5 py-0.2 bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 rounded">
+                          Viewer
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate mt-0.5">
+                      {userEmail || "User Account"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {!isViewer && (
+                <button
+                  onClick={() => {
+                    setShowNavDrawer(false);
+                    setShowChangePassword(true);
+                  }}
+                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400 dark:text-zinc-500">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <span>Change Password</span>
+                </button>
+              )}
+
+              <button
+                onClick={handleLogout}
+                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main content */}
       {isLoading ? (
@@ -971,8 +1058,10 @@ export default function App() {
       ) : tab === "home" ? (
         <CardView 
           tickets={displayedTickets} 
+          readOnly={isViewer}
           onOpen={(t) => setEditingTicket(t)} 
           onOpenGantt={(t) => setGanttTicket(t)} 
+          onDeleteAll={() => setShowClearConfirm(true)}
         />
       ) : tab === "board" ? (
         <BoardView 
@@ -989,6 +1078,7 @@ export default function App() {
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
+          onDeleteAll={() => setShowClearConfirm(true)}
         />
       ) : tab === "roadmap" ? (
         <RoadmapView
@@ -1144,7 +1234,7 @@ export default function App() {
             </div>
 
             <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
-              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>? We strongly recommend exporting your current dataset via the <b>Export</b> button before proceeding[cite: 1].
+              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>? We strongly recommend exporting your current dataset via the <b>Export</b> button before proceeding.
             </p>
 
             <div className="flex items-center justify-end gap-2.5">
