@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Ticket,
   Stage,
@@ -87,6 +87,8 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [commercialEntryError, setCommercialEntryError] = useState<string>("");
+
+  const bodyContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -196,8 +198,10 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     if (currentForm.commercialApprovalLog.length > 0) {
       const firstComm = currentForm.commercialApprovalLog[0];
       const lastComm = currentForm.commercialApprovalLog[currentForm.commercialApprovalLog.length - 1];
-      milestones.push({ key: "commercialLogFirst", label: "Initial Commercial", date: firstComm.date });
-      if (currentForm.commercialApprovalLog.length > 1) {
+      if (firstComm?.date) {
+        milestones.push({ key: "commercialLogFirst", label: "Initial Commercial", date: firstComm.date });
+      }
+      if (currentForm.commercialApprovalLog.length > 1 && lastComm?.date) {
         milestones.push({ key: "commercialLogLast", label: "Latest Commercial", date: lastComm.date });
       }
     }
@@ -224,7 +228,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
       const prev = milestones[i - 1];
       const curr = milestones[i];
 
-      if (curr.date < prev.date) {
+      if (curr.date && prev.date && curr.date < prev.date) {
         const errorKey = curr.key.startsWith("commercialLog") ? "commercialApprovalLog" : curr.key;
         errs[errorKey] = `${curr.label} (${curr.date}) cannot be earlier than ${prev.label} (${prev.date})`;
       }
@@ -249,11 +253,51 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     return { ...e, ...chronoErrors };
   }
 
+  function scrollToFirstError(validationErrors: Record<string, string>) {
+    // Ordered sequentially by position in the form
+    const fieldOrder = [
+      "ticketId",
+      "title",
+      "createdAt",
+      "conceptNoteDate",
+      "brdCreationDate",
+      "brdApprovalDate",
+      "commercialApprovalLog",
+      "kslReleaseDate",
+      "stagingDate",
+      "qaStartDate",
+      "qaDate",
+      "uatDate",
+      "goLiveDate",
+    ];
+
+    const firstErrorKey = fieldOrder.find((key) => Boolean(validationErrors[key]));
+    if (!firstErrorKey || !bodyContainerRef.current) return;
+
+    // Wait for state change re-render to ensure elements are updated
+    requestAnimationFrame(() => {
+      const container = bodyContainerRef.current;
+      if (!container) return;
+
+      const targetEl = container.querySelector<HTMLElement>(`[data-field="${firstErrorKey}"]`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+
+        // Focus text/date input if available
+        const input = targetEl.querySelector<HTMLInputElement | HTMLSelectElement>("input, select, textarea");
+        if (input) {
+          input.focus({ preventScroll: true });
+        }
+      }
+    });
+  }
+
   function handleSave() {
     if (readOnly) return;
     const e = validate();
     if (Object.keys(e).length) {
       setErrors(e);
+      scrollToFirstError(e);
       return;
     }
     const saved: Ticket = {
@@ -269,8 +313,13 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     if (readOnly || !newEntry.date) return;
     setCommercialEntryError("");
 
-    const latestPriorDate =
-      form.brdApprovalDate || form.brdCreationDate || form.conceptNoteDate;
+    const priorDates = [
+      form.brdApprovalDate,
+      form.brdCreationDate,
+      form.conceptNoteDate,
+    ].filter(Boolean);
+    const latestPriorDate = priorDates.length > 0 ? [...priorDates].sort().reverse()[0] : "";
+
     if (latestPriorDate && newEntry.date < latestPriorDate) {
       setCommercialEntryError(
         `Commercial date (${newEntry.date}) cannot be earlier than preceding milestones (${latestPriorDate})`
@@ -280,7 +329,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
 
     if (form.commercialApprovalLog.length > 0) {
       const lastEntry = form.commercialApprovalLog[form.commercialApprovalLog.length - 1];
-      if (newEntry.date < lastEntry.date) {
+      if (lastEntry?.date && newEntry.date < lastEntry.date) {
         setCommercialEntryError(
           `Cannot be earlier than the previous commercial round (${lastEntry.date})`
         );
@@ -288,7 +337,16 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
       }
     }
 
-    const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaStartDate || form.qaDate || form.uatDate || form.goLiveDate;
+    const laterDates = [
+      form.kslReleaseDate,
+      form.stagingDate,
+      form.qaStartDate,
+      form.qaDate,
+      form.uatDate,
+      form.goLiveDate,
+    ].filter(Boolean);
+    const earliestLaterDate = laterDates.length > 0 ? [...laterDates].sort()[0] : "";
+
     if (earliestLaterDate && newEntry.date > earliestLaterDate) {
       setCommercialEntryError(
         `Commercial date (${newEntry.date}) cannot be later than subsequent milestones (${earliestLaterDate})`
@@ -336,7 +394,13 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
         return;
       }
     } else {
-      const latestPriorDate = form.brdApprovalDate || form.brdCreationDate || form.conceptNoteDate;
+      const priorDates = [
+        form.brdApprovalDate,
+        form.brdCreationDate,
+        form.conceptNoteDate,
+      ].filter(Boolean);
+      const latestPriorDate = priorDates.length > 0 ? [...priorDates].sort().reverse()[0] : "";
+
       if (latestPriorDate && editEntryForm.date < latestPriorDate) {
         setCommercialEntryError(`Cannot be earlier than preceding milestones (${latestPriorDate})`);
         return;
@@ -350,7 +414,16 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
         return;
       }
     } else {
-      const earliestLaterDate = form.kslReleaseDate || form.stagingDate || form.qaStartDate || form.qaDate || form.uatDate || form.goLiveDate;
+      const laterDates = [
+        form.kslReleaseDate,
+        form.stagingDate,
+        form.qaStartDate,
+        form.qaDate,
+        form.uatDate,
+        form.goLiveDate,
+      ].filter(Boolean);
+      const earliestLaterDate = laterDates.length > 0 ? [...laterDates].sort()[0] : "";
+
       if (earliestLaterDate && editEntryForm.date > earliestLaterDate) {
         setCommercialEntryError(`Cannot be later than subsequent milestones (${earliestLaterDate})`);
         return;
@@ -421,7 +494,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
         </div>
 
         {/* Scrollable body */}
-        <div className="overflow-y-auto flex-1 px-6 py-5 space-y-6">
+        <div ref={bodyContainerRef} className="overflow-y-auto flex-1 px-6 py-5 space-y-6">
           {/* Identity */}
           <section>
             <div className="flex items-center justify-between mb-3">
@@ -462,7 +535,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div data-field="ticketId">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   {idType === "ngn" ? "Ticket ID" : "Project Identifier"}{" "}
                   {!readOnly && <span className="text-red-500">*</span>}
@@ -481,7 +554,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                   <p className="text-red-500 text-xs mt-1 font-medium">{errors.ticketId}</p>
                 )}
               </div>
-              <div>
+              <div data-field="title">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Title / Summary {!readOnly && <span className="text-red-500">*</span>}
                 </label>
@@ -507,7 +580,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
               Concept & BRD
             </h3>
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div data-field="createdAt">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Created At
                 </label>
@@ -521,7 +594,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                   onChange={(e) => handleDateChange("createdAt", e.target.value)}
                 />
               </div>
-              <div>
+              <div data-field="conceptNoteDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Concept Note Date
                 </label>
@@ -553,7 +626,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                   </label>
                 )}
               </div>
-              <div>
+              <div data-field="brdCreationDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   BRD Creation Date (KSL)
                 </label>
@@ -572,7 +645,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                   <p className="text-red-500 text-xs mt-1 font-medium">{errors.brdCreationDate}</p>
                 )}
               </div>
-              <div>
+              <div data-field="brdApprovalDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   BRD Approval Date (Nagad)
                 </label>
@@ -595,7 +668,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
           </section>
 
           {/* Commercial Approval Log */}
-          <section>
+          <section data-field="commercialApprovalLog">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                 Commercial Approval Log
@@ -850,7 +923,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
               Deployment Stages
             </h3>
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div data-field="kslReleaseDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Release from KSL
                 </label>
@@ -870,7 +943,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                 )}
               </div>
 
-              <div>
+              <div data-field="stagingDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Staging Deployment
                 </label>
@@ -890,7 +963,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                 )}
               </div>
 
-              <div>
+              <div data-field="qaStartDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   QA Start Date
                 </label>
@@ -910,7 +983,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                 )}
               </div>
 
-              <div>
+              <div data-field="qaDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   QA Completion
                 </label>
@@ -930,7 +1003,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                 )}
               </div>
 
-              <div>
+              <div data-field="uatDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   UAT Approval
                 </label>
@@ -950,7 +1023,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
                 )}
               </div>
 
-              <div>
+              <div data-field="goLiveDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Go-Live
                 </label>

@@ -15,6 +15,14 @@ const MILESTONE_LABELS = [
   "Release KSL", "Staging", "QA", "UAT", "Go-Live",
 ];
 
+function getTodayString(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function getMilestoneFill(t: Ticket): boolean[] {
   const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
   return [
@@ -31,18 +39,60 @@ function getMilestoneFill(t: Ticket): boolean[] {
 }
 
 function lastActivity(t: Ticket): string {
-  if (t.goLiveDate) return `Went live ${formatDateShort(t.goLiveDate)}`;
-  if (t.uatDate) return `UAT approved ${formatDateShort(t.uatDate)}`;
-  if (t.qaDate) return `QA done ${formatDateShort(t.qaDate)}`;
-  if (t.qaStartDate) return `QA started ${formatDateShort(t.qaStartDate)}`;
-  if (t.stagingDate) return `Staged ${formatDateShort(t.stagingDate)}`;
-  if (t.kslReleaseDate) return `Released from KSL ${formatDateShort(t.kslReleaseDate)}`;
+  const today = getTodayString();
+
+  if (t.goLiveDate) {
+    return t.goLiveDate > today
+      ? `Target Go-Live ${formatDateShort(t.goLiveDate)}`
+      : `Went live ${formatDateShort(t.goLiveDate)}`;
+  }
+  if (t.uatDate) {
+    return t.uatDate > today
+      ? `UAT target ${formatDateShort(t.uatDate)}`
+      : `UAT approved ${formatDateShort(t.uatDate)}`;
+  }
+  if (t.qaDate) {
+    return t.qaDate > today
+      ? `QA target ${formatDateShort(t.qaDate)}`
+      : `QA done ${formatDateShort(t.qaDate)}`;
+  }
+  if (t.qaStartDate) {
+    return t.qaStartDate > today
+      ? `QA starts ${formatDateShort(t.qaStartDate)}`
+      : `QA started ${formatDateShort(t.qaStartDate)}`;
+  }
+  if (t.stagingDate) {
+    return t.stagingDate > today
+      ? `Staging target ${formatDateShort(t.stagingDate)}`
+      : `Staged ${formatDateShort(t.stagingDate)}`;
+  }
+  if (t.kslReleaseDate) {
+    return t.kslReleaseDate > today
+      ? `KSL release target ${formatDateShort(t.kslReleaseDate)}`
+      : `Released from KSL ${formatDateShort(t.kslReleaseDate)}`;
+  }
+
   const last = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
-  if (last) return `Commercial: ${last.status} ${formatDateShort(last.date)}`;
-  if (t.brdApprovalDate) return `BRD approved ${formatDateShort(t.brdApprovalDate)}`;
-  if (t.brdCreationDate) return `BRD created ${formatDateShort(t.brdCreationDate)}`;
-  if (t.conceptNoteDate) return `Concept ${formatDateShort(t.conceptNoteDate)}`;
-  if (t.createdAt) return `Created ${formatDateShort(t.createdAt)}`;
+  if (last) {
+    return `Commercial: ${last.status} ${formatDateShort(last.date)}`;
+  }
+  if (t.brdApprovalDate) {
+    return t.brdApprovalDate > today
+      ? `BRD approval target ${formatDateShort(t.brdApprovalDate)}`
+      : `BRD approved ${formatDateShort(t.brdApprovalDate)}`;
+  }
+  if (t.brdCreationDate) {
+    return t.brdCreationDate > today
+      ? `BRD target ${formatDateShort(t.brdCreationDate)}`
+      : `BRD created ${formatDateShort(t.brdCreationDate)}`;
+  }
+  if (t.conceptNoteDate) {
+    return `Concept ${formatDateShort(t.conceptNoteDate)}`;
+  }
+  if (t.createdAt) {
+    return `Created ${formatDateShort(t.createdAt)}`;
+  }
+
   return "No activity yet";
 }
 

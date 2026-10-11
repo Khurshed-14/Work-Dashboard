@@ -7,6 +7,7 @@ import CardView from "./CardView";
 import CalendarView from "./CalendarView";
 import ListView from "./ListView";
 import RoadmapView from "./RoadmapView";
+import ReleaseDatesView from "./ReleaseDatesView";
 import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
@@ -95,7 +96,7 @@ function parseCommercialEntries(
   return entries;
 }
 
-type Tab = "home" | "board" | "records" | "roadmap" | "calendar";
+type Tab = "home" | "board" | "records" | "roadmap" | "releases" | "calendar";
 
 type PromptStageType = "ksl" | "staging" | "qastart" | "qa" | "uat" | "golive";
 
@@ -724,6 +725,7 @@ export default function App() {
                 { key: "board", label: "Board", icon: "⋮⋮" },
                 { key: "records", label: "Records", icon: "≡" },
                 { key: "roadmap", label: "Roadmap", icon: "⚑" },
+                { key: "releases", label: "Release Dates", icon: "◷" },
                 { key: "calendar", label: "Calendar", icon: "▦" },
               ] as { key: Tab; label: string; icon: string }[]
             ).map(({ key, label, icon }) => (
@@ -743,7 +745,7 @@ export default function App() {
           </nav>
 
           {/* Search */}
-          {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && (
+          {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && (
             <div className="relative w-36 lg:w-44 xl:w-56 flex-shrink">
               <svg
                 className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
@@ -761,7 +763,7 @@ export default function App() {
           )}
 
           {/* Roadmap Only Toggle Button */}
-          {tab !== "roadmap" && (
+          {tab !== "roadmap" && tab !== "releases" && (
             <button
               onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
               title="Show only Roadmap-active tickets"
@@ -941,7 +943,7 @@ export default function App() {
           </svg>
           <span className="text-xs font-medium tracking-wide">Syncing with Supabase…</span>
         </div>
-      ) : displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" ? (
+      ) : displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 shadow-xs flex items-center justify-center mb-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -994,6 +996,12 @@ export default function App() {
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
+        />
+      ) : tab === "releases" ? (
+        <ReleaseDatesView
+          tickets={tickets}
+          onOpen={(t) => setEditingTicket(t)}
+          onOpenGantt={(t) => setGanttTicket(t)}
         />
       ) : (
         <CalendarView tickets={displayedTickets} onOpen={(t) => setEditingTicket(t)} />
@@ -1148,7 +1156,7 @@ export default function App() {
               </button>
               <button
                 onClick={handleClearAll}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-95"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-[0.98]"
               >
                 Yes, Delete All Records
               </button>

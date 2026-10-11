@@ -61,7 +61,7 @@ export function deriveStage(
     return "Live";
   }
 
-  // 2. Projected to Go Live: UAT is confirmed complete (passed today), awaiting Go-Live
+  // 2. Projected to Go Live: UAT is confirmed complete, awaiting Go-Live
   if (ticket.uatDate && ticket.uatDate <= todayStr) {
     return "Projected to Go Live";
   }
@@ -86,7 +86,7 @@ export function deriveStage(
     return "QA Start";
   }
 
-  // 7. Release from KSL: KSL release has been delivered (on/before today) -> moves to Staging
+  // 7. Release from KSL: KSL release delivered (on/before today) -> moves to Staging
   if (ticket.kslReleaseDate && ticket.kslReleaseDate <= todayStr) {
     return "Staging";
   }
@@ -102,12 +102,15 @@ export function deriveStage(
     return "Release from KSL";
   }
 
-  // 9. Commercial Approval
-  if (log.length > 0 || ticket.brdApprovalDate) {
+  // 9. Commercial Approval stage
+  if (log.length > 0) {
     return "Commercial Approval";
   }
 
-  // 10. BRD Drafting / Approval
+  // 10. BRD / Concept fallbacks: handle skipped earlier dates
+  if (ticket.brdApprovalDate) {
+    return "Commercial Approval";
+  }
   if (ticket.brdCreationDate) {
     return "BRD Approval";
   }
