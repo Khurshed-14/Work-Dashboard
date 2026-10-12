@@ -184,53 +184,48 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
 
   function validateChronology(currentForm: typeof form): Record<string, string> {
     const errs: Record<string, string> = {};
-    const milestones: { key: string; label: string; date: string }[] = [];
 
-    if (currentForm.conceptNoteDate) {
-      milestones.push({ key: "conceptNoteDate", label: "Concept Note", date: currentForm.conceptNoteDate });
-    }
-    if (currentForm.brdCreationDate) {
-      milestones.push({ key: "brdCreationDate", label: "BRD Creation", date: currentForm.brdCreationDate });
-    }
-    if (currentForm.brdApprovalDate) {
-      milestones.push({ key: "brdApprovalDate", label: "BRD Approval", date: currentForm.brdApprovalDate });
-    }
-    if (currentForm.commercialApprovalLog.length > 0) {
-      const firstComm = currentForm.commercialApprovalLog[0];
-      const lastComm = currentForm.commercialApprovalLog[currentForm.commercialApprovalLog.length - 1];
-      if (firstComm?.date) {
-        milestones.push({ key: "commercialLogFirst", label: "Initial Commercial", date: firstComm.date });
+    // Sequential list of milestones with their labels and dates
+    const definedChain: { key: string; label: string; date?: string }[] = [
+      { key: "conceptNoteDate", label: "Concept Note", date: currentForm.conceptNoteDate },
+      { key: "brdCreationDate", label: "BRD Creation", date: currentForm.brdCreationDate },
+      { key: "brdApprovalDate", label: "BRD Approval", date: currentForm.brdApprovalDate },
+      {
+        key: "commercialApprovalLog",
+        label: "Commercial Approval",
+        date: currentForm.commercialApprovalLog.length
+          ? currentForm.commercialApprovalLog[0].date
+          : undefined,
+      },
+      { key: "kslReleaseDate", label: "Release from KSL", date: currentForm.kslReleaseDate },
+      { key: "stagingDate", label: "Staging", date: currentForm.stagingDate },
+      { key: "qaStartDate", label: "QA Start", date: currentForm.qaStartDate },
+      { key: "qaDate", label: "QA Completion", date: currentForm.qaDate },
+      { key: "uatDate", label: "UAT", date: currentForm.uatDate },
+      { key: "goLiveDate", label: "Go-Live", date: currentForm.goLiveDate },
+    ];
+
+    // Filter to only compare entries where a date actually exists
+    const populated = definedChain.filter((item) => Boolean(item.date && item.date.trim()));
+
+    for (let i = 1; i < populated.length; i++) {
+      const prev = populated[i - 1];
+      const curr = populated[i];
+
+      if (curr.date! < prev.date!) {
+        errs[curr.key] = `${curr.label} (${curr.date}) cannot be earlier than ${prev.label} (${prev.date})`;
       }
-      if (currentForm.commercialApprovalLog.length > 1 && lastComm?.date) {
-        milestones.push({ key: "commercialLogLast", label: "Latest Commercial", date: lastComm.date });
-      }
-    }
-    if (currentForm.kslReleaseDate) {
-      milestones.push({ key: "kslReleaseDate", label: "Release from KSL", date: currentForm.kslReleaseDate });
-    }
-    if (currentForm.stagingDate) {
-      milestones.push({ key: "stagingDate", label: "Staging", date: currentForm.stagingDate });
-    }
-    if (currentForm.qaStartDate) {
-      milestones.push({ key: "qaStartDate", label: "QA Start", date: currentForm.qaStartDate });
-    }
-    if (currentForm.qaDate) {
-      milestones.push({ key: "qaDate", label: "QA Completion", date: currentForm.qaDate });
-    }
-    if (currentForm.uatDate) {
-      milestones.push({ key: "uatDate", label: "UAT", date: currentForm.uatDate });
-    }
-    if (currentForm.goLiveDate) {
-      milestones.push({ key: "goLiveDate", label: "Go-Live", date: currentForm.goLiveDate });
     }
 
-    for (let i = 1; i < milestones.length; i++) {
-      const prev = milestones[i - 1];
-      const curr = milestones[i];
-
-      if (curr.date && prev.date && curr.date < prev.date) {
-        const errorKey = curr.key.startsWith("commercialLog") ? "commercialApprovalLog" : curr.key;
-        errs[errorKey] = `${curr.label} (${curr.date}) cannot be earlier than ${prev.label} (${prev.date})`;
+    // Validate internal chronological order across commercial entries
+    if (currentForm.commercialApprovalLog.length > 1) {
+      for (let i = 1; i < currentForm.commercialApprovalLog.length; i++) {
+        const prevEntry = currentForm.commercialApprovalLog[i - 1];
+        const currEntry = currentForm.commercialApprovalLog[i];
+        if (currEntry.date && prevEntry.date && currEntry.date < prevEntry.date) {
+          errs["commercialApprovalLog"] = `Commercial entry #${i + 1} (${currEntry.date}) cannot be earlier than entry #${i} (${prevEntry.date})`;
+          break;
+        }
       }
     }
 
@@ -254,7 +249,6 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
   }
 
   function scrollToFirstError(validationErrors: Record<string, string>) {
-    // Ordered sequentially by position in the form
     const fieldOrder = [
       "ticketId",
       "title",
@@ -274,7 +268,6 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     const firstErrorKey = fieldOrder.find((key) => Boolean(validationErrors[key]));
     if (!firstErrorKey || !bodyContainerRef.current) return;
 
-    // Wait for state change re-render to ensure elements are updated
     requestAnimationFrame(() => {
       const container = bodyContainerRef.current;
       if (!container) return;
@@ -283,7 +276,6 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
       if (targetEl) {
         targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
 
-        // Focus text/date input if available
         const input = targetEl.querySelector<HTMLInputElement | HTMLSelectElement>("input, select, textarea");
         if (input) {
           input.focus({ preventScroll: true });
@@ -1125,7 +1117,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
         </div>
 
         {/* Footer */}
-        <div className="flex-shrink-0 border-t border-slate-100 dark:border-white/8 px-6 py-4 bg-slate-50/50 dark:bg-transparent">
+        <div className="flex-shrink-0 border-t border-slate-100 dark:border-white/8 px-6 py-4 bg-slate-50/50 dark:transparent">
           {confirmDelete ? (
             <div className="flex items-center justify-between bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 rounded-xl px-4 py-3">
               <span className="text-sm font-medium text-red-700 dark:text-red-300">
