@@ -8,6 +8,7 @@ import CalendarView from "./CalendarView";
 import ListView from "./ListView";
 import RoadmapView from "./RoadmapView";
 import ReleaseDatesView from "./ReleaseDatesView";
+import ChatbotView from "./ChatbotView";
 import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
@@ -125,7 +126,7 @@ function parseCommercialEntries(
   return entries;
 }
 
-type Tab = "home" | "board" | "records" | "roadmap" | "releases" | "calendar";
+type Tab = "home" | "board" | "records" | "roadmap" | "releases" | "calendar" | "chat";
 
 type PromptStageType = "ksl" | "staging" | "qastart" | "qa" | "uat" | "golive";
 
@@ -145,6 +146,7 @@ const NAV_ITEMS: { key: Tab; label: string; icon: string; description: string }[
   { key: "roadmap", label: "Roadmap", icon: "⚑", description: "Selected roadmap activities and milestones" },
   { key: "releases", label: "Release Dates", icon: "◷", description: "Upcoming delivery pipeline from KonaSL" },
   { key: "calendar", label: "Calendar", icon: "▦", description: "Monthly schedule and go-live timelines" },
+  { key: "chat", label: "AI Assistant", icon: "✦", description: "Query tickets with Gemini natural language" },
 ];
 
 export default function App() {
@@ -586,7 +588,6 @@ export default function App() {
       reader.onload = async (ev) => {
         try {
           const data = new Uint8Array(ev.target?.result as ArrayBuffer);
-          // cellDates: false ensures SheetJS outputs raw values without timezone truncation
           const workbook = XLSX.read(data, { type: "array", cellDates: false });
           const sheetName = workbook.SheetNames[0];
           const sheet = workbook.Sheets[sheetName];
@@ -728,7 +729,6 @@ export default function App() {
         <div className="flex items-center justify-between gap-3 px-4 h-13">
           {/* Left section: Hamburger Menu, Branding & Active View */}
           <div className="flex items-center gap-3 min-w-0">
-            {/* Hamburger Button (Three bars) */}
             <button
               onClick={() => setShowNavDrawer(true)}
               aria-label="Open navigation menu"
@@ -785,8 +785,7 @@ export default function App() {
 
           {/* Right section: Search, Roadmap toggle, Theme, Export, Import & New Ticket */}
           <div className="flex items-center gap-2 flex-shrink-0">
-            {/* Search */}
-            {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && (
+            {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && tab !== "chat" && (
               <div className="relative w-36 lg:w-48 xl:w-56 hidden md:block">
                 <svg
                   className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
@@ -804,7 +803,7 @@ export default function App() {
             )}
 
             {/* Roadmap Only Toggle */}
-            {tab !== "roadmap" && tab !== "releases" && (
+            {tab !== "roadmap" && tab !== "releases" && tab !== "chat" && (
               <button
                 onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
                 title="Show only Roadmap-active tickets"
@@ -1030,7 +1029,7 @@ export default function App() {
           </svg>
           <span className="text-xs font-medium tracking-wide">Syncing with Supabase…</span>
         </div>
-      ) : displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" ? (
+      ) : displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && tab !== "chat" ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 shadow-xs flex items-center justify-center mb-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -1055,6 +1054,14 @@ export default function App() {
             </button>
           )}
         </div>
+      ) : tab === "chat" ? (
+        <ChatbotView
+          tickets={tickets}
+          readOnly={isViewer}
+          onOpen={(t) => setEditingTicket(t)}
+          onOpenGantt={(t) => setGanttTicket(t)}
+          onUpdateTicket={handleUpdateTicket}
+        />
       ) : tab === "home" ? (
         <CardView 
           tickets={displayedTickets} 
@@ -1323,14 +1330,14 @@ export default function App() {
                   onClick={() => handleConfirmPromptSuccess(duePrompt)}
                   className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/25 active:scale-[0.98]"
                 >
-                  ✓ Yes, advance to {duePrompt.nextStageName}
+                  ✓ advance to {duePrompt.nextStageName}
                 </button>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setIsRescheduling(true)}
                     className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-semibold transition-colors"
                   >
-                    No, update target date
+                    update target date
                   </button>
                   <button
                     onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}

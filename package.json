@@ -10,6 +10,7 @@
     "format": "oxfmt"
   },
   "dependencies": {
+    "@google/genai": "^2.28.0",
     "@rolldown/binding-win32-x64-msvc": "^1.2.6",
     "@supabase/supabase-js": "^2.117.2",
     "react": "^19.0.0",
