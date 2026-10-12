@@ -1,0 +1,220 @@
+import { GoogleGenAI } from "@google/genai";
+import { supabase } from "./supabaseClient";
+import { fromRow, TicketRow } from "./ticketService";
+import { Ticket } from "./types";
+
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY || "";
+const ai = new GoogleGenAI({ apiKey });
+
+export interface AgentQueryResult {
+  summary: string;
+  tickets: Ticket[];
+  generatedQueryExplanation: string;
+}
+
+interface FilterCondition {
+  column: string;
+  operator:
+    | "eq"
+    | "neq"
+    | "gt"
+    | "gte"
+    | "lt"
+    | "lte"
+    | "like"
+    | "ilike"
+    | "is"
+    | "not_is";
+  value: any;
+}
+
+interface GeneratedQueryPlan {
+  explanation: string;
+  filters: FilterCondition[];
+  orFilter?: string; // e.g. "title.ilike.%BRD%,notes.ilike.%BRD%"
+  order?: { column: string; ascending: boolean };
+  limit?: number;
+}
+
+const MODELS = ["gemini-3.5-flash-lite"];
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function runAgenticTicketQuery(userQuery: string): Promise<AgentQueryResult> {
+  if (!apiKey) {
+    throw new Error("VITE_GEMINI_API_KEY is missing from environment variables.");
+  }
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const currentYear = new Date().getFullYear();
+  const currentMonth = String(new Date().getMonth() + 1).padStart(2, "0");
+
+  const systemInstruction = `
+You are an expert Supabase PostgREST Query Generator Agent for the 'tickets' table.
+Today's date is ${todayStr}. Current year: ${currentYear}. Current month: ${currentMonth}.
+
+DATABASE SCHEMA (table 'tickets'):
+- id: string (UUID/text primary key)
+- ticket_id: string (e.g. 'NGN-1687')
+- title: string
+- created_at: string (YYYY-MM-DD or empty)
+- concept_note_date: string (YYYY-MM-DD or empty)
+- brd_creation_date: string (YYYY-MM-DD or empty)
+- brd_approval_date: string (YYYY-MM-DD or empty)
+- ksl_release_date: string (YYYY-MM-DD or empty)
+- staging_date: string (YYYY-MM-DD or empty)
+- qa_start_date: string (YYYY-MM-DD or empty)
+- qa_date: string (YYYY-MM-DD or empty)
+- uat_date: string (YYYY-MM-DD or empty)
+- go_live_date: string (YYYY-MM-DD or empty)
+- current_stage: string ('Concept', 'BRD Drafting', 'BRD Approval', 'Commercial Approval', 'Release from KSL', 'Staging', 'QA Start', 'QA Completion', 'UAT', 'Projected to Go Live', 'Live')
+- stage_override: boolean
+- is_roadmap_activity: boolean
+- notes: string
+
+CRITICAL BUSINESS & QUERY RULES:
+1. BRD APPROVAL:
+   - "BRD approved" means brd_approval_date is not null, not empty, and has a date string.
+     Query: filter { column: "brd_approval_date", operator: "gt", value: "" } or date range.
+   - "BRD pending" means brd_approval_date is empty/null, OR current_stage is 'BRD Drafting' or 'BRD Approval'.
+     Query: filter { column: "brd_approval_date", operator: "eq", value: "" } (or current_stage is in earlier stages).
+
+2. RELEASE VS GO-LIVE:
+   - "Release" or "Release from KonaSL/KSL" refers STRICTLY to 'ksl_release_date'.
+   - "Live" or "Go-Live" refers STRICTLY to 'go_live_date'. Never mix these up!
+
+3. DATE FILTERING (Date format is YYYY-MM-DD):
+   - For a specific month (e.g., September 2026):
+     gte: "2026-09-01", lte: "2026-09-30".
+   - For "this month":
+     gte: "${currentYear}-${currentMonth}-01", lte: "${currentYear}-${currentMonth}-31".
+   - For "this year":
+     gte: "${currentYear}-01-01", lte: "${currentYear}-12-31".
+
+4. TEXT MATCHING:
+   - Use 'ilike' with wildcard '%value%' for partial text search on title or ticket_id.
+
+OUTPUT JSON FORMAT (STRICT):
+{
+  "explanation": "Brief explanation of how the query filters the database",
+  "filters": [
+    { "column": "column_name", "operator": "gte", "value": "YYYY-MM-DD" },
+    { "column": "column_name", "operator": "lte", "value": "YYYY-MM-DD" }
+  ],
+  "orFilter": "optional postgrest or string",
+  "order": { "column": "created_timestamp", "ascending": false },
+  "limit": 50
+}
+`;
+
+  // Step 1: Agent generates the Supabase query plan
+  let queryPlan: GeneratedQueryPlan | null = null;
+  let lastError: any = null;
+
+  for (const model of MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [{ role: "user", parts: [{ text: userQuery }] }],
+        config: {
+          systemInstruction,
+          responseMimeType: "application/json",
+        },
+      });
+
+      const raw = response.text || "{}";
+      queryPlan = JSON.parse(raw) as GeneratedQueryPlan;
+      if (queryPlan && queryPlan.filters) break;
+    } catch (err: any) {
+      lastError = err;
+      const msg = String(err?.message || "");
+      if (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("429")) {
+        await delay(1000);
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (!queryPlan) {
+    throw new Error(lastError?.message || "Agent failed to construct a query plan.");
+  }
+
+  // Step 2: Execute the generated query against Supabase
+  let dbQuery = supabase.from("tickets").select("*");
+
+  if (Array.isArray(queryPlan.filters)) {
+    for (const f of queryPlan.filters) {
+      if (!f.column || !f.operator) continue;
+
+      switch (f.operator) {
+        case "eq":
+          dbQuery = dbQuery.eq(f.column, f.value);
+          break;
+        case "neq":
+          dbQuery = dbQuery.neq(f.column, f.value);
+          break;
+        case "gt":
+          dbQuery = dbQuery.gt(f.column, f.value);
+          break;
+        case "gte":
+          dbQuery = dbQuery.gte(f.column, f.value);
+          break;
+        case "lt":
+          dbQuery = dbQuery.lt(f.column, f.value);
+          break;
+        case "lte":
+          dbQuery = dbQuery.lte(f.column, f.value);
+          break;
+        case "like":
+          dbQuery = dbQuery.like(f.column, f.value);
+          break;
+        case "ilike":
+          dbQuery = dbQuery.ilike(f.column, f.value);
+          break;
+        case "is":
+          dbQuery = dbQuery.is(f.column, f.value);
+          break;
+        case "not_is":
+          dbQuery = dbQuery.not(f.column, "is", f.value);
+          break;
+      }
+    }
+  }
+
+  if (queryPlan.orFilter) {
+    dbQuery = dbQuery.or(queryPlan.orFilter);
+  }
+
+  if (queryPlan.order?.column) {
+    dbQuery = dbQuery.order(queryPlan.order.column, {
+      ascending: queryPlan.order.ascending ?? false,
+    });
+  } else {
+    dbQuery = dbQuery.order("created_timestamp", { ascending: false });
+  }
+
+  dbQuery = dbQuery.limit(queryPlan.limit || 50);
+
+  const { data: rows, error: supabaseError } = await dbQuery;
+
+  if (supabaseError) {
+    throw new Error(`Supabase query failed: ${supabaseError.message}`);
+  }
+
+  const tickets = (rows as TicketRow[]).map(fromRow);
+
+  // Step 3: Produce a natural summary of the results
+  const summary =
+    tickets.length === 0
+      ? `No tickets found matching: ${queryPlan.explanation}`
+      : `Found ${tickets.length} ticket${tickets.length > 1 ? "s" : ""} (${queryPlan.explanation})`;
+
+  return {
+    summary,
+    tickets,
+    generatedQueryExplanation: queryPlan.explanation,
+  };
+}

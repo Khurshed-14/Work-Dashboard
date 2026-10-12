@@ -1,7 +1,7 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Ticket, STAGE_META } from "./types";
 import { formatDateShort, milestonesComplete, TOTAL_MILESTONES } from "./utils";
-import { askGeminiAboutTickets } from "./geminiChatService";
+import { runAgenticTicketQuery } from "./geminiAgentService";
 
 interface Props {
   tickets: Ticket[];
@@ -19,24 +19,16 @@ const PRESET_QUERIES = [
 ];
 
 export default function ChatbotView({
-  tickets,
   readOnly = false,
   onOpen,
   onOpenGantt,
 }: Props) {
   const [queryInput, setQueryInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [activeMatchedIds, setActiveMatchedIds] = useState<string[] | null>(null);
+  const [queriedTickets, setQueriedTickets] = useState<Ticket[] | null>(null);
   const [currentSummary, setCurrentSummary] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [viewMode, setViewMode] = useState<"card" | "list">("card");
-
-  const displayedTickets = useMemo(() => {
-    if (activeMatchedIds === null) return [];
-    return tickets.filter(
-      (t) => activeMatchedIds.includes(t.id) || activeMatchedIds.includes(t.ticketId)
-    );
-  }, [tickets, activeMatchedIds]);
 
   async function handleSearch(textToQuery?: string) {
     const q = (textToQuery ?? queryInput).trim();
@@ -46,11 +38,11 @@ export default function ChatbotView({
     setErrorMessage("");
 
     try {
-      const res = await askGeminiAboutTickets(q, tickets);
+      const res = await runAgenticTicketQuery(q);
       setCurrentSummary(res.summary);
-      setActiveMatchedIds(res.matchedTicketIds);
+      setQueriedTickets(res.tickets);
     } catch (err: any) {
-      setErrorMessage(err?.message || "Failed to process query.");
+      setErrorMessage(err?.message || "Failed to query Supabase.");
     } finally {
       setLoading(false);
     }
@@ -58,10 +50,12 @@ export default function ChatbotView({
 
   function handleClear() {
     setQueryInput("");
-    setActiveMatchedIds(null);
+    setQueriedTickets(null);
     setCurrentSummary("");
     setErrorMessage("");
   }
+
+  const displayedTickets = queriedTickets || [];
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
@@ -110,7 +104,7 @@ export default function ChatbotView({
                     <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
                     <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
                   </svg>
-                  <span>Searching…</span>
+                  <span>Querying DB…</span>
                 </>
               ) : (
                 <span>Ask AI</span>
@@ -161,12 +155,12 @@ export default function ChatbotView({
         {/* Subheader: Result Count & Toggle */}
         <div className="px-6 py-3 border-b border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-zinc-950 flex items-center justify-between flex-shrink-0">
           <span className="text-xs font-semibold text-slate-600 dark:text-zinc-400">
-            {activeMatchedIds === null
-              ? "Type a query above to see matching tickets"
-              : `${displayedTickets.length} ticket${displayedTickets.length !== 1 ? "s" : ""} found`}
+            {queriedTickets === null
+              ? "Type a query above to retrieve records from Supabase"
+              : `${displayedTickets.length} ticket${displayedTickets.length !== 1 ? "s" : ""} retrieved`}
           </span>
 
-          {activeMatchedIds !== null && displayedTickets.length > 0 && (
+          {queriedTickets !== null && displayedTickets.length > 0 && (
             <div className="flex items-center gap-1 bg-white dark:bg-zinc-900 p-0.5 rounded-lg border border-slate-200 dark:border-white/8 shadow-2xs">
               <button
                 onClick={() => setViewMode("card")}
@@ -196,16 +190,16 @@ export default function ChatbotView({
 
         {/* Card or List Content */}
         <div className="flex-1 overflow-y-auto p-6">
-          {activeMatchedIds === null ? (
+          {queriedTickets === null ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-8 text-slate-400 dark:text-zinc-600">
               <div className="w-12 h-12 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 flex items-center justify-center text-xl mb-3 shadow-xs">
                 ✦
               </div>
               <h4 className="text-sm font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                Ask a natural-language question
+                Database-Integrated AI Query
               </h4>
               <p className="text-xs max-w-sm">
-                Search for BRD status, releases from KonaSL, or milestone timelines. Results will display directly here.
+                Ask a question in plain English. The agent converts it into targeted Supabase queries and displays the returned tickets below.
               </p>
             </div>
           ) : displayedTickets.length === 0 ? (
@@ -214,10 +208,10 @@ export default function ChatbotView({
                 🔍
               </div>
               <h4 className="text-sm font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                No tickets matched your query
+                No matching records found in database
               </h4>
               <p className="text-xs max-w-sm">
-                Try asking with different stage names or dates.
+                No records met the query criteria. Try adjusting the query wording or date parameters.
               </p>
             </div>
           ) : viewMode === "card" ? (
