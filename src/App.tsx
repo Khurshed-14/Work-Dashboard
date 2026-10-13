@@ -1,3 +1,4 @@
+// src/App.tsx
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
 import { Ticket, Stage, CommercialEntry, CommercialStatus } from "./types";
@@ -22,6 +23,7 @@ import {
   clearAllTickets,
   subscribeToTickets,
 } from "./ticketService";
+import { fetchRecentJiraTickets, normalizeJiraKey } from "./jiraService";
 
 const THEME_KEY = "ngn-theme";
 
@@ -39,9 +41,7 @@ function parseExcelDate(val: any): string {
   const s = String(val).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
 
-  // If SheetJS created a Date object
   if (val instanceof Date && !isNaN(val.getTime())) {
-    // Add a 12-hour noon buffer so local UTC offsets don't pull it into previous day
     const buffered = new Date(val.getTime() + 12 * 60 * 60 * 1000);
     const y = buffered.getUTCFullYear();
     const m = String(buffered.getUTCMonth() + 1).padStart(2, "0");
@@ -49,10 +49,8 @@ function parseExcelDate(val: any): string {
     return `${y}-${m}-${d}`;
   }
 
-  // If it is a raw Excel numeric date serial
   if (typeof val === "number" || (!isNaN(Number(s)) && !s.includes("-") && !s.includes("/"))) {
     const num = Number(val);
-    // +0.5 brings the timestamp to 12:00:00 PM (noon) to be 100% immune to all timezone offsets
     const jsDate = new Date(Math.round((num - 25569 + 0.5) * 86400 * 1000));
     if (!isNaN(jsDate.getTime())) {
       const y = jsDate.getUTCFullYear();
@@ -62,7 +60,6 @@ function parseExcelDate(val: any): string {
     }
   }
 
-  // Handle DD-MMM-YY / DD-MMM-YYYY formats
   const dmyMatch = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3,})[-/ ](\d{2,4})$/);
   if (dmyMatch) {
     const months: Record<string, string> = {
@@ -127,7 +124,6 @@ function parseCommercialEntries(
 }
 
 type Tab = "home" | "board" | "records" | "roadmap" | "releases" | "calendar" | "chat";
-
 type PromptStageType = "ksl" | "staging" | "qastart" | "qa" | "uat" | "golive";
 
 interface DuePromptState {
@@ -158,6 +154,7 @@ export default function App() {
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSyncingJira, setIsSyncingJira] = useState(false);
   const [tab, setTab] = useState<Tab>("home");
   const [search, setSearch] = useState("");
   const [roadmapOnlyFilter, setRoadmapOnlyFilter] = useState(false);
@@ -178,6 +175,7 @@ export default function App() {
 
   const importRef = useRef<HTMLInputElement>(null);
 
+  // Authentication session check
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setLoggedIn(!!session);
@@ -199,19 +197,20 @@ export default function App() {
     };
   }, []);
 
+  // Fetch tickets and subscribe to real-time changes
   useEffect(() => {
     if (!loggedIn) return;
 
     setIsLoading(true);
     fetchTickets()
       .then((data) => setTickets(data))
-      .catch((err) => alert(`Error loading tickets from Supabase: ${err.message}`));
-    setIsLoading(false);
+      .catch((err) => alert(`Error loading tickets from Supabase: ${err.message}`))
+      .finally(() => setIsLoading(false));
 
     const channel = subscribeToTickets(
       (newTicket) => {
         setTickets((prev) => {
-          if (prev.some((t) => t.id === newTicket.id)) return prev;
+          if (prev.some((t) => t.id === newTicket.id || normalizeJiraKey(t.ticketId) === normalizeJiraKey(newTicket.ticketId))) return prev;
           return [newTicket, ...prev];
         });
       },
@@ -229,6 +228,72 @@ export default function App() {
       supabase.removeChannel(channel);
     };
   }, [loggedIn]);
+
+  // Periodic 10-minute read-only polling: fetch recent 20 tickets & check normalized keys
+  useEffect(() => {
+    if (!loggedIn || isViewer) return;
+
+    async function syncNewTicketsFromJira() {
+      try {
+        const recentJira = await fetchRecentJiraTickets(20);
+        if (!recentJira || recentJira.length === 0) return;
+
+        setTickets((currentTickets) => {
+          // Normalize existing keys (e.g. "NGN - 1704" -> "NGN-1704")
+          const existingKeySet = new Set(
+            currentTickets.map((t) => normalizeJiraKey(t.ticketId))
+          );
+
+          // Find tickets created in Jira that do not exist in the dashboard yet
+          const brandNew = recentJira.filter(
+            (jt) => !existingKeySet.has(normalizeJiraKey(jt.ticketId))
+          );
+
+          if (brandNew.length === 0) return currentTickets;
+
+          const newEntries: Ticket[] = brandNew.map((item, idx) => ({
+            id: `t_${Date.now()}_${idx}`,
+            ticketId: item.ticketId,
+            title: item.title,
+            createdAt: item.createdAt,
+            createdTimestamp: item.createdTimestamp,
+            conceptNoteDate: "",
+            conceptNoteSameAsCreated: false,
+            brdCreationDate: "",
+            brdApprovalDate: "",
+            commercialApprovalLog: [],
+            kslReleaseDate: "",
+            stagingDate: "",
+            qaStartDate: "",
+            qaDate: "",
+            uatDate: "",
+            goLiveDate: "",
+            currentStage: "Concept",
+            stageOverride: false,
+            notes: "",
+            isRoadmapActivity: false,
+          }));
+
+          // Insert into Supabase
+          upsertTicketsBatch(newEntries).catch((err) =>
+            console.error("Auto-sync save to Supabase error:", err)
+          );
+
+          return [...newEntries, ...currentTickets];
+        });
+      } catch (err: any) {
+        console.warn("Jira 10-minute background polling notice:", err.message);
+      }
+    }
+
+    // Initial check on load
+    syncNewTicketsFromJira();
+
+    // 10 minutes interval (10 * 60 * 1000 ms)
+    const intervalId = setInterval(syncNewTicketsFromJira, 10 * 60 * 1000);
+
+    return () => clearInterval(intervalId);
+  }, [loggedIn, isViewer]);
 
   useEffect(() => {
     setSearch("");
@@ -491,6 +556,52 @@ export default function App() {
     }
   }
 
+  async function handleManualJiraSync() {
+    if (isViewer || isSyncingJira) return;
+    setIsSyncingJira(true);
+    try {
+      const recentJira = await fetchRecentJiraTickets(20);
+      const existingKeys = new Set(tickets.map((t) => normalizeJiraKey(t.ticketId)));
+      const brandNew = recentJira.filter((j) => !existingKeys.has(normalizeJiraKey(j.ticketId)));
+
+      if (brandNew.length === 0) {
+        alert("All recent NGN tickets from Jira already exist in your dashboard.");
+        return;
+      }
+
+      const newEntries: Ticket[] = brandNew.map((item, idx) => ({
+        id: `t_${Date.now()}_${idx}`,
+        ticketId: item.ticketId,
+        title: item.title,
+        createdAt: item.createdAt,
+        createdTimestamp: item.createdTimestamp,
+        conceptNoteDate: "",
+        conceptNoteSameAsCreated: false,
+        brdCreationDate: "",
+        brdApprovalDate: "",
+        commercialApprovalLog: [],
+        kslReleaseDate: "",
+        stagingDate: "",
+        qaStartDate: "",
+        qaDate: "",
+        uatDate: "",
+        goLiveDate: "",
+        currentStage: "Concept",
+        stageOverride: false,
+        notes: "",
+        isRoadmapActivity: false,
+      }));
+
+      await upsertTicketsBatch(newEntries);
+      setTickets((prev) => [...newEntries, ...prev]);
+      alert(`Successfully imported ${newEntries.length} new ticket(s) from Jira!`);
+    } catch (err: any) {
+      alert(`Jira sync failed: ${err.message}`);
+    } finally {
+      setIsSyncingJira(false);
+    }
+  }
+
   function triggerExport(exportRoadmapOnly: boolean) {
     const sourceTickets = exportRoadmapOnly
       ? tickets.filter((t) => Boolean(t.isRoadmapActivity))
@@ -724,7 +835,7 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
-      {/* Top bar */}
+      {/* Top Header Bar */}
       <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 z-20">
         <div className="flex items-center justify-between gap-3 px-4 h-13">
           {/* Left section: Hamburger Menu, Branding & Active View */}
@@ -767,7 +878,7 @@ export default function App() {
 
             <div className="h-4 w-px bg-slate-200 dark:bg-zinc-800 hidden sm:block" />
 
-            {/* Active view indicator & quick switcher trigger */}
+            {/* Active view indicator */}
             <button
               onClick={() => setShowNavDrawer(true)}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/80 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors group cursor-pointer text-left"
@@ -783,7 +894,7 @@ export default function App() {
             </button>
           </div>
 
-          {/* Right section: Search, Roadmap toggle, Theme, Export, Import & New Ticket */}
+          {/* Right section: Search, Sync Jira, Roadmap toggle, Theme, Export, Import & New Ticket */}
           <div className="flex items-center gap-2 flex-shrink-0">
             {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && tab !== "chat" && (
               <div className="relative w-36 lg:w-48 xl:w-56 hidden md:block">
@@ -802,6 +913,19 @@ export default function App() {
               </div>
             )}
 
+            {/* Sync Jira Button */}
+            {!isViewer && (
+              <button
+                onClick={handleManualJiraSync}
+                disabled={isSyncingJira}
+                title="Check Jira for new NGN tickets"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-900/50 transition-colors disabled:opacity-50"
+              >
+                <span className={`text-[11px] ${isSyncingJira ? "animate-spin" : ""}`}>↻</span>
+                <span className="hidden lg:inline">{isSyncingJira ? "Syncing…" : "Sync Jira"}</span>
+              </button>
+            )}
+
             {/* Roadmap Only Toggle */}
             {tab !== "roadmap" && tab !== "releases" && tab !== "chat" && (
               <button
@@ -810,7 +934,7 @@ export default function App() {
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
                   roadmapOnlyFilter
                     ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
-                    : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
+                    : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500"
                 }`}
               >
                 <span className="text-[11px]">⚑</span>
@@ -900,7 +1024,6 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-72 sm:w-80 h-full bg-white dark:bg-zinc-900 border-r border-slate-200 dark:border-white/10 shadow-2xl flex flex-col p-5 overflow-y-auto cursor-default animate-in slide-in-from-left duration-200"
           >
-            {/* Drawer Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/8 mb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-orange-600 flex items-center justify-center shadow-sm shadow-orange-600/30 text-white font-bold text-xs">
@@ -919,7 +1042,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Views List */}
             <div className="space-y-1.5 flex-1 py-1">
               {NAV_ITEMS.map(({ key, label, icon, description }) => {
                 const isActive = tab === key;
@@ -963,7 +1085,6 @@ export default function App() {
               })}
             </div>
 
-            {/* Drawer User Account Section */}
             <div className="pt-4 border-t border-slate-100 dark:border-white/8 mt-2 space-y-2.5">
               <div className="bg-slate-50 dark:bg-zinc-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
                 <div className="flex items-center gap-2.5">
@@ -1020,7 +1141,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Main content */}
+      {/* Main Views Content */}
       {isLoading ? (
         <div className="flex-1 flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400">
           <svg className="animate-spin w-6 h-6 mb-3 text-orange-600" viewBox="0 0 24 24" fill="none">
@@ -1043,15 +1164,23 @@ export default function App() {
           <p className="text-sm text-slate-500 dark:text-zinc-600 mb-5 max-w-xs">
             {isViewer
               ? "There are currently no tickets available to display."
-              : "Add your first ticket to start tracking its lifecycle from concept note through go-live."}
+              : "Add your first ticket or sync directly from Jira to start tracking."}
           </p>
           {!isViewer && (
-            <button
-              onClick={() => setEditingTicket(null)}
-              className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-orange-600/30"
-            >
-              + New Ticket
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={handleManualJiraSync}
+                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white transition-colors shadow-md shadow-blue-600/30"
+              >
+                Sync from Jira
+              </button>
+              <button
+                onClick={() => setEditingTicket(null)}
+                className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-orange-600/30"
+              >
+                + New Ticket
+              </button>
+            </div>
           )}
         </div>
       ) : tab === "chat" ? (
@@ -1104,7 +1233,7 @@ export default function App() {
         <CalendarView tickets={displayedTickets} onOpen={(t) => setEditingTicket(t)} />
       )}
 
-      {/* Ticket modal */}
+      {/* Ticket Modal */}
       {editingTicket !== undefined && (
         <TicketModal
           ticket={editingTicket}
@@ -1115,7 +1244,7 @@ export default function App() {
         />
       )}
 
-      {/* Gantt modal */}
+      {/* Gantt Modal */}
       {ganttTicket && (
         <div 
           onClick={() => setGanttTicket(null)}
@@ -1144,7 +1273,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Export Selection Modal */}
+      {/* Export Modal */}
       {showExportModal && (
         <div
           onClick={() => setShowExportModal(false)}
@@ -1210,7 +1339,7 @@ export default function App() {
         <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
       )}
 
-      {/* Delete All Confirmation Modal */}
+      {/* Delete All Modal */}
       {!isViewer && showClearConfirm && (
         <div 
           onClick={() => setShowClearConfirm(false)}
@@ -1241,7 +1370,7 @@ export default function App() {
             </div>
 
             <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
-              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>? We strongly recommend exporting your current dataset via the <b>Export</b> button before proceeding.
+              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>?
             </p>
 
             <div className="flex items-center justify-end gap-2.5">
