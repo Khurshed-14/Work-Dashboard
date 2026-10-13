@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/jira-proxy/:path*",
-      "destination": "https://jira.mynagad.com:4169/:path*"
+      "destination": "/api/jira-proxy?path=:path*"
     }
   ]
 }
