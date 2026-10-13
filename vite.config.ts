@@ -5,7 +5,6 @@ import path from 'node:path'
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === 'development'
 
   return {
@@ -28,19 +27,12 @@ export default defineConfig(({ mode }) => {
       port: parseInt(process.env.PORT || '8443'),
       strictPort: true,
       watch: { ignored: ['**/.figma/**'] },
-      // Proxy Jira API calls to avoid browser CORS blocks
       proxy: {
         '/jira-proxy': {
           target: 'https://jira.mynagad.com:4169',
           changeOrigin: true,
           secure: false, // Bypasses self-signed or internal SSL warnings
           rewrite: (p) => p.replace(/^\/jira-proxy/, ''),
-        },
-        '/jira-api': {
-          target: 'https://jira.mynagad.com:4169',
-          changeOrigin: true,
-          secure: false,
-          rewrite: (p) => p.replace(/^\/jira-api/, ''),
         },
       },
     },

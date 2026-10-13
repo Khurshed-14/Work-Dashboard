@@ -24,13 +24,12 @@ export interface JiraCreatedTicket {
   createdTimestamp: number;
 }
 
-// In local browser development, route through Vite proxy (/jira-proxy) to bypass browser CORS.
-// In production, fallback to direct domain.
-const JIRA_API_URL = import.meta.env.DEV
-  ? "/jira-proxy"
-  : (import.meta.env.VITE_JIRA_BASE_URL || "https://jira.mynagad.com:4169").replace(/\/+$/, "");
+// Always route through /jira-proxy:
+// - In local development: routed by Vite proxy in vite.config.ts
+// - On Vercel: routed by Vercel server rewrite in vercel.json
+const JIRA_API_URL = "/jira-proxy";
 
-// Direct URL used for clickable links and downloads
+// Direct URL used exclusively for clickable download links opening in new browser tabs
 const JIRA_DIRECT_URL = (import.meta.env.VITE_JIRA_BASE_URL || "https://jira.mynagad.com:4169").replace(/\/+$/, "");
 const JIRA_PAT = import.meta.env.VITE_JIRA_PAT || "";
 
@@ -69,7 +68,7 @@ export function formatJiraDateTime(dateStr: string): string {
 
 /**
  * Retrieves the full activity history and attachment links for a specific Jira issue.
- * STRICTLY READ-ONLY (GET request only).
+ * STRICTLY READ-ONLY (HTTP GET request only). Never modifies anything in Jira.
  */
 export async function fetchJiraIssueHistory(issueKey: string): Promise<JiraHistoryRecord[]> {
   const cleanKey = normalizeJiraKey(issueKey);
@@ -148,8 +147,8 @@ export async function fetchJiraIssueHistory(issueKey: string): Promise<JiraHisto
 
 /**
  * Searches for newly created Jira tickets from project NGN.
- * STRICTLY READ-ONLY (GET request only). Never edits anything in Jira.
- * Default is set to 20 tickets.
+ * STRICTLY READ-ONLY (HTTP GET request only). Never edits or alters anything in Jira.
+ * Defaults to fetching the latest 20 tickets.
  */
 export async function fetchRecentJiraTickets(limit = 20): Promise<JiraCreatedTicket[]> {
   const jql = encodeURIComponent("project = NGN ORDER BY created DESC");
