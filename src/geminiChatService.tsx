@@ -9,7 +9,7 @@ export interface ChatbotResponse {
   matchedTicketIds: string[];
 }
 
-const MODELS = ["gemini-3.8-flash"];
+const MODELS = ["gemini-3.5-flash"];
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
