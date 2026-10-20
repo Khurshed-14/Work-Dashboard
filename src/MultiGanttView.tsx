@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect } from "react";
+import pptxgen from "pptxgenjs";
 import { Ticket, STAGE_META, Stage } from "./types";
 
 interface Props {
@@ -55,72 +56,72 @@ function getToday(): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-// Exact colors matching STAGE_META in types.ts
-const STAGE_STYLE_MAP: Record<Stage, { border: string; bg: string; text: string; label: string }> = {
+// Exact colors matching STAGE_META in types.ts (Hex format without # for pptxgenjs)
+const STAGE_HEX_MAP: Record<Stage, { border: string; bg: string; text: string; label: string }> = {
   Concept: {
-    border: "#92400e", // amber-800
-    bg: "#fef3c7",     // amber-100
-    text: "#78350f",    // amber-900
+    border: "92400E",
+    bg: "FEF3C7",
+    text: "78350F",
     label: "Concept",
   },
   "BRD Drafting": {
-    border: "#3b82f6", // blue-500
-    bg: "#dbeafe",     // blue-100
-    text: "#1e40af",    // blue-800
+    border: "3B82F6",
+    bg: "DBEAFE",
+    text: "1E40AF",
     label: "BRD Draft",
   },
   "BRD Approval": {
-    border: "#6366f1", // indigo-500
-    bg: "#e0e7ff",     // indigo-100
-    text: "#3730a3",    // indigo-800
+    border: "6366F1",
+    bg: "E0E7FF",
+    text: "3730A3",
     label: "BRD Approval",
   },
   "Commercial Approval": {
-    border: "#f59e0b", // amber-500
-    bg: "#fef3c7",     // amber-100
-    text: "#92400e",    // amber-800
+    border: "F59E0B",
+    bg: "FEF3C7",
+    text: "92400E",
     label: "Commercial",
   },
   "Release from KSL": {
-    border: "#c026d3", // fuchsia-600
-    bg: "#fae8ff",     // fuchsia-100
-    text: "#701a75",    // fuchsia-900
+    border: "C026D3",
+    bg: "FAE8FF",
+    text: "701A75",
     label: "KSL Release",
   },
   Staging: {
-    border: "#8b5cf6", // violet-500
-    bg: "#ede9fe",     // violet-100
-    text: "#5b21b6",    // violet-800
+    border: "8B5CF6",
+    bg: "EDE9FE",
+    text: "5B21B6",
     label: "Staging",
   },
   "QA Start": {
-    border: "#06b6d4", // cyan-500
-    bg: "#cffafe",     // cyan-100
-    text: "#155e75",    // cyan-800
+    border: "06B6D4",
+    bg: "CFFAFE",
+    text: "155E75",
     label: "QA Start",
   },
   "QA Completion": {
-    border: "#0284c7", // sky-500
-    bg: "#e0f2fe",     // sky-100
-    text: "#075985",    // sky-800
+    border: "0284C7",
+    bg: "E0F2FE",
+    text: "075985",
     label: "QA Done",
   },
   UAT: {
-    border: "#14b8a6", // teal-500
-    bg: "#ccfbf1",     // teal-100
-    text: "#115e59",    // teal-800
+    border: "14B8A6",
+    bg: "CCFBF1",
+    text: "115E59",
     label: "UAT",
   },
   "Projected to Go Live": {
-    border: "#0891b2", // cyan-600
-    bg: "#cffafe",     // cyan-100
-    text: "#164e63",
+    border: "0891B2",
+    bg: "CFFAFE",
+    text: "164E63",
     label: "Projected Live",
   },
   Live: {
-    border: "#059669", // emerald-600
-    bg: "#d1fae5",     // emerald-100
-    text: "#065f46",    // emerald-800
+    border: "059669",
+    bg: "D1FAE5",
+    text: "065F46",
     label: "Live",
   },
 };
@@ -153,7 +154,6 @@ export default function MultiGanttView({
   const [showSelectModal, setShowSelectModal] = useState(false);
   const [modalSearch, setModalSearch] = useState("");
   const [isExporting, setIsExporting] = useState(false);
-  const ganttContainerRef = useRef<HTMLDivElement>(null);
   const today = getToday();
 
   useEffect(() => {
@@ -335,227 +335,288 @@ export default function MultiGanttView({
     );
   }, [tickets, modalSearch]);
 
-  // Canvas helper for text wrapping
-  function wrapCanvasText(
-    ctx: CanvasRenderingContext2D,
-    text: string,
-    maxWidth: number
-  ): string[] {
-    const words = text.split(" ");
-    const lines: string[] = [];
-    let currentLine = words[0] || "";
-
-    for (let i = 1; i < words.length; i++) {
-      const word = words[i];
-      const width = ctx.measureText(currentLine + " " + word).width;
-      if (width < maxWidth) {
-        currentLine += " " + word;
-      } else {
-        lines.push(currentLine);
-        currentLine = word;
-      }
-    }
-    if (currentLine) {
-      lines.push(currentLine);
-    }
-    return lines;
-  }
-
-  // Exact Clean 2D Canvas Export with Full Wrapped Titles and Matching Styles
-  function handleDownloadGantt() {
+  // Export 100% Native & Fully Editable PowerPoint (.pptx) Elements
+  async function handleExportEditablePPTX() {
     if (activeTickets.length === 0) return;
     setIsExporting(true);
 
     try {
       const isDark = document.documentElement.classList.contains("dark");
-      const dpr = 2; // Retina scale
-      const width = 1600;
-      const leftColWidth = 320; // Expanded to accommodate full wrapped titles
-      const timelineWidth = width - leftColWidth - 48;
-      const headerHeight = 76;
-      const legendHeight = 90;
+      const ppt = new pptxgen();
 
-      // 1. Pre-calculate wrapped lines and row heights
-      const tempCanvas = document.createElement("canvas");
-      const tempCtx = tempCanvas.getContext("2d");
-      if (!tempCtx) return;
+      // Standard PowerPoint 16:9 layout (10.0" x 5.625")
+      ppt.defineLayout({ name: "STANDARD_16_9", width: 10.0, height: 5.625 });
+      ppt.layout = "STANDARD_16_9";
 
-      tempCtx.font = "500 11px Inter, sans-serif";
-      const titleLinesMap: string[][] = [];
-      const rowHeights: number[] = [];
+      const slide = ppt.addSlide();
+      const bgColor = isDark ? "09090B" : "FFFFFF";
+      const cardBorderColor = isDark ? "27272A" : "E2E8F0";
+      const textPrimary = isDark ? "FFFFFF" : "0F172A";
+      const textSecondary = isDark ? "71717A" : "64748B";
+      const gridLineColor = isDark ? "1C1C21" : "F1F5F9";
+      const rowTrackBg = isDark ? "121215" : "F8FAFC";
 
-      ticketRows.forEach(({ ticket }) => {
-        const lines = wrapCanvasText(tempCtx, ticket.title || "Untitled", leftColWidth - 40);
-        titleLinesMap.push(lines);
-        const calculatedHeight = Math.max(54, 28 + lines.length * 15);
-        rowHeights.push(calculatedHeight);
+      slide.background = { color: bgColor };
+
+      // Outer Card Container Frame (Fitted natively to standard 16:9)
+      const cardX = 0.25;
+      const cardY = 0.2;
+      const cardW = 9.5;
+      const cardH = 5.225;
+
+      slide.addShape(ppt.ShapeType.roundRect, {
+        x: cardX,
+        y: cardY,
+        w: cardW,
+        h: cardH,
+        rectRadius: 0.08,
+        fill: { color: bgColor },
+        line: { color: cardBorderColor, width: 1 },
       });
 
-      const totalRowsHeight = rowHeights.reduce((acc, h) => acc + h, 0);
-      const height = headerHeight + totalRowsHeight + legendHeight;
+      // Header Title & Date Range
+      slide.addText(
+        [
+          {
+            text: "Multi-Ticket Gantt Comparison\n",
+            options: { fontSize: 11, bold: true, color: textPrimary, breakLine: true },
+          },
+          {
+            text: `Timeline: ${formatDateShort(minDate)} – ${formatDateShort(maxDate)}`,
+            options: { fontSize: 8, color: textSecondary },
+          },
+        ],
+        {
+          x: cardX + 0.2,
+          y: cardY + 0.15,
+          w: 5.5,
+          h: 0.42,
+          margin: 0,
+        }
+      );
 
-      const canvas = document.createElement("canvas");
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
+      // Coordinate Layout Calculations
+      const leftColX = cardX + 0.2;
+      const leftColW = 2.1;
+      const timelineX = cardX + 2.4;
+      const timelineW = cardW - 2.65;
+      const scaleHeaderY = cardY + 0.62;
+      const scaleHeaderH = 0.22;
+      const rowsStartY = scaleHeaderY + scaleHeaderH + 0.06;
 
-      ctx.scale(dpr, dpr);
+      const legendH = 0.28;
+      const availableHeightForRows = cardH - (rowsStartY - cardY) - legendH - 0.15;
+      const rowCount = Math.max(ticketRows.length, 1);
+      const rowHeight = Math.min(0.52, availableHeightForRows / rowCount);
+      const totalTimelineBottomY = rowsStartY + rowCount * rowHeight;
 
-      // Card Background
-      ctx.fillStyle = isDark ? "#09090b" : "#ffffff";
-      ctx.fillRect(0, 0, width, height);
+      // Adaptive Scale Ticks: Prevent overlapping by thinning intervals on long spans
+      const totalMonths = scaleTicks.length;
+      const tickStep = totalMonths > 20 ? 3 : totalMonths > 10 ? 2 : 1;
+      const displayedTicks = scaleTicks.filter((_, idx) => idx % tickStep === 0);
 
-      // Card Outer border
-      ctx.strokeStyle = isDark ? "rgba(255,255,255,0.08)" : "#e2e8f0";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(10, 10, width - 20, height - 20);
+      // Scale Ticks & Native Vertical Gridlines
+      displayedTicks.forEach((tick) => {
+        const tickX = timelineX + (tick.pct / 100) * timelineW;
 
-      // Main Header Texts
-      ctx.fillStyle = isDark ? "#ffffff" : "#0f172a";
-      ctx.font = "bold 15px Inter, sans-serif";
-      ctx.fillText("Multi-Ticket Gantt Comparison", 24, 36);
+        // Month scale text
+        slide.addText(tick.label, {
+          x: Math.max(timelineX, tickX - 0.4),
+          y: scaleHeaderY,
+          w: 0.8,
+          h: scaleHeaderH,
+          fontSize: 7.5,
+          fontFace: "Arial",
+          bold: true,
+          color: textSecondary,
+          align: "center",
+          valign: "middle",
+          margin: 0,
+          wrap: false,
+        });
 
-      ctx.fillStyle = isDark ? "#a1a1aa" : "#64748b";
-      ctx.font = "11px Inter, sans-serif";
-      ctx.fillText(`Timeline: ${formatDateShort(minDate)} – ${formatDateShort(maxDate)}`, 24, 54);
-
-      // Scale Ticks & Vertical Lines
-      scaleTicks.forEach((tick) => {
-        const x = leftColWidth + (tick.pct / 100) * timelineWidth;
-
-        ctx.strokeStyle = isDark ? "rgba(255,255,255,0.06)" : "#f1f5f9";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x, headerHeight);
-        ctx.lineTo(x, height - legendHeight);
-        ctx.stroke();
-
-        ctx.fillStyle = isDark ? "#71717a" : "#94a3b8";
-        ctx.font = "bold 10px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(tick.label, x, headerHeight - 10);
+        // Vertical Guide Line
+        slide.addShape(ppt.ShapeType.line, {
+          x: tickX,
+          y: rowsStartY,
+          w: 0,
+          h: totalTimelineBottomY - rowsStartY,
+          line: { color: gridLineColor, width: 1 },
+        });
       });
 
-      // Today Indicator Line
+      // Vertical Today Line & Badge
       if (isTodayVisible) {
-        const todayX = leftColWidth + (todayPct / 100) * timelineWidth;
-        ctx.strokeStyle = "#f43f5e";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(todayX, headerHeight - 14);
-        ctx.lineTo(todayX, height - legendHeight);
-        ctx.stroke();
+        const todayX = timelineX + (todayPct / 100) * timelineW;
 
-        ctx.fillStyle = "#f43f5e";
-        ctx.font = "bold 9px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("TODAY", todayX, headerHeight - 16);
+        slide.addShape(ppt.ShapeType.line, {
+          x: todayX,
+          y: scaleHeaderY + 0.05,
+          w: 0,
+          h: totalTimelineBottomY - (scaleHeaderY + 0.05),
+          line: { color: "F43F5E", width: 1.5 },
+        });
+
+        slide.addShape(ppt.ShapeType.roundRect, {
+          x: todayX - 0.22,
+          y: scaleHeaderY - 0.04,
+          w: 0.44,
+          h: 0.15,
+          rectRadius: 0.04,
+          fill: { color: "F43F5E" },
+          line: { color: "F43F5E", width: 1 },
+        });
+
+        slide.addText("TODAY", {
+          x: todayX - 0.22,
+          y: scaleHeaderY - 0.04,
+          w: 0.44,
+          h: 0.15,
+          fontSize: 6,
+          bold: true,
+          color: "FFFFFF",
+          align: "center",
+          valign: "middle",
+          margin: 0,
+          wrap: false,
+        });
       }
 
-      // Render Each Row with Wrapped Title and Stage Blocks
-      let currentY = headerHeight;
+      // Render Each Ticket Row as Native Shapes & Text Boxes
+      ticketRows.forEach(({ ticket, segments }, idx) => {
+        const currentY = rowsStartY + idx * rowHeight;
+        const barHeight = Math.min(0.24, rowHeight - 0.12);
+        const barY = currentY + (rowHeight - barHeight) / 2;
 
-      ticketRows.forEach(({ ticket, segments }, rowIdx) => {
-        const rHeight = rowHeights[rowIdx];
-        const lines = titleLinesMap[rowIdx];
+        // Left Identifier (Ticket ID & Title)
+        slide.addText(
+          [
+            {
+              text: `${ticket.ticketId}\n`,
+              options: {
+                fontSize: 8.5,
+                bold: true,
+                color: "EA580C",
+                breakLine: true,
+              },
+            },
+            {
+              text: ticket.title || "Untitled",
+              options: {
+                fontSize: 6.8,
+                color: isDark ? "D4D4D8" : "334155",
+              },
+            },
+          ],
+          {
+            x: leftColX,
+            y: currentY + 0.02,
+            w: leftColW,
+            h: rowHeight - 0.04,
+            valign: "middle",
+            margin: 0,
+            wrap: true,
+          }
+        );
 
-        // Row background track
-        ctx.fillStyle = isDark ? "rgba(255,255,255,0.02)" : "#f8fafc";
-        ctx.beginPath();
-        ctx.roundRect(leftColWidth, currentY + 6, timelineWidth, rHeight - 12, 6);
-        ctx.fill();
-
-        // Ticket ID
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#ea580c";
-        ctx.font = "bold 12px monospace";
-        ctx.fillText(ticket.ticketId, 24, currentY + 20);
-
-        // Full Wrapped Title
-        ctx.fillStyle = isDark ? "#d4d4d8" : "#334155";
-        ctx.font = "500 11px Inter, sans-serif";
-        lines.forEach((lineText, lineIdx) => {
-          ctx.fillText(lineText, 24, currentY + 36 + lineIdx * 15);
+        // Row Track Background
+        slide.addShape(ppt.ShapeType.roundRect, {
+          x: timelineX,
+          y: currentY + 0.03,
+          w: timelineW,
+          h: rowHeight - 0.06,
+          rectRadius: 0.04,
+          fill: { color: rowTrackBg },
+          line: { color: gridLineColor, width: 1 },
         });
 
-        // Stage Blocks (Exact matching pill borders, colors and labels)
+        // Stage Segments (Native Rounded Rectangles with Inner Text)
         segments.forEach((seg) => {
-          const segX = leftColWidth + (seg.leftPct / 100) * timelineWidth;
-          const segW = Math.max((seg.widthPct / 100) * timelineWidth, 12);
-          const style = STAGE_STYLE_MAP[seg.stage] || STAGE_STYLE_MAP.Concept;
-          const barHeight = Math.min(36, rHeight - 14);
-          const barY = currentY + (rHeight - barHeight) / 2;
+          const segX = timelineX + (seg.leftPct / 100) * timelineW;
+          const segW = Math.max((seg.widthPct / 100) * timelineW, 0.18);
+          const style = STAGE_HEX_MAP[seg.stage] || STAGE_HEX_MAP.Concept;
 
-          // Fill
-          ctx.fillStyle = style.bg;
-          ctx.beginPath();
-          ctx.roundRect(segX, barY, segW, barHeight, 6);
-          ctx.fill();
+          slide.addShape(ppt.ShapeType.roundRect, {
+            x: segX,
+            y: barY,
+            w: segW,
+            h: barHeight,
+            rectRadius: 0.04,
+            fill: { color: style.bg },
+            line: { color: style.border, width: 1.1 },
+          });
 
-          // Border
-          ctx.strokeStyle = style.border;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-
-          // Centered text label inside the block
-          if (segW >= 34) {
-            ctx.fillStyle = style.text;
-            ctx.font = "bold 9.5px monospace";
-            ctx.textAlign = "center";
-            const textY = barY + barHeight / 2 + 3.5;
-            ctx.fillText(seg.label, segX + segW / 2, textY, segW - 4);
+          if (segW >= 0.4) {
+            slide.addText(seg.label, {
+              x: segX,
+              y: barY,
+              w: segW,
+              h: barHeight,
+              fontSize: 6.5,
+              bold: true,
+              color: style.text,
+              align: "center",
+              valign: "middle",
+              margin: 0,
+              wrap: false,
+            });
           }
         });
-
-        currentY += rHeight;
       });
 
-      // Bottom Legend with clean Auto-Wrapping
-      const legendStartY = height - legendHeight + 24;
-      ctx.textAlign = "left";
-      ctx.font = "bold 10px Inter, sans-serif";
+      // Bottom Legend
+      const legendY = totalTimelineBottomY + 0.12;
+      let legendCurX = cardX + 0.2;
 
-      let curX = 24;
-      let curY = legendStartY;
-      const maxX = width - 40;
-      const boxSize = 12;
+      slide.addText("Workflow Stages:", {
+        x: legendCurX,
+        y: legendY,
+        w: 1.1,
+        h: 0.2,
+        fontSize: 7.5,
+        bold: true,
+        color: isDark ? "D4D4D8" : "334155",
+        valign: "middle",
+        margin: 0,
+      });
+
+      legendCurX += 1.15;
 
       ORDERED_STAGES.forEach((stageKey) => {
-        const style = STAGE_STYLE_MAP[stageKey];
-        const label = style.label;
-        const textWidth = ctx.measureText(label).width;
-        const itemWidth = boxSize + 6 + textWidth + 24;
+        const style = STAGE_HEX_MAP[stageKey];
+        const displayLabel = stageKey === "Commercial Approval" ? "Commercial" : style.label;
+        const itemWidth = 0.12 + 0.04 + displayLabel.length * 0.05 + 0.16;
 
-        if (curX + itemWidth > maxX) {
-          curX = 24;
-          curY += 22;
-        }
+        slide.addShape(ppt.ShapeType.roundRect, {
+          x: legendCurX,
+          y: legendY + 0.03,
+          w: 0.12,
+          h: 0.12,
+          rectRadius: 0.03,
+          fill: { color: style.bg },
+          line: { color: style.border, width: 1 },
+        });
 
-        ctx.fillStyle = style.bg;
-        ctx.beginPath();
-        ctx.roundRect(curX, curY - 9, boxSize, boxSize, 3);
-        ctx.fill();
+        slide.addText(displayLabel, {
+          x: legendCurX + 0.16,
+          y: legendY,
+          w: itemWidth - 0.16,
+          h: 0.2,
+          fontSize: 6.8,
+          color: isDark ? "A1A1AA" : "475569",
+          valign: "middle",
+          margin: 0,
+          wrap: false,
+        });
 
-        ctx.strokeStyle = style.border;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-
-        ctx.fillStyle = isDark ? "#d4d4d8" : "#334155";
-        ctx.fillText(label, curX + boxSize + 6, curY);
-
-        curX += itemWidth;
+        legendCurX += itemWidth;
       });
 
-      // Export file
-      const pngUrl = canvas.toDataURL("image/png");
-      const downloadLink = document.createElement("a");
-      downloadLink.download = `multi-gantt-${new Date().toISOString().slice(0, 10)}.png`;
-      downloadLink.href = pngUrl;
-      downloadLink.click();
+      const fileName = `multi-gantt-editable-${new Date().toISOString().slice(0, 10)}.pptx`;
+      await ppt.writeFile({ fileName });
     } catch (err) {
-      console.error("Failed to export Gantt chart image:", err);
-      alert("Could not export Gantt chart image. Please try again.");
+      console.error("Failed to export editable Gantt chart PPTX:", err);
+      alert("Could not export editable Gantt chart PowerPoint. Please try again.");
     } finally {
       setIsExporting(false);
     }
@@ -598,17 +659,17 @@ export default function MultiGanttView({
             {selectedIds.length > 0 && (
               <>
                 <button
-                  onClick={handleDownloadGantt}
+                  onClick={handleExportEditablePPTX}
                   disabled={isExporting}
                   className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 font-semibold text-xs transition-colors shadow-xs cursor-pointer disabled:opacity-50"
-                  title="Download Gantt as PNG Image"
+                  title="Download Editable PowerPoint (.pptx)"
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+                    <line x1="8" y1="21" x2="16" y2="21" />
+                    <line x1="12" y1="17" x2="12" y2="21" />
                   </svg>
-                  <span>{isExporting ? "Exporting…" : "Download PNG"}</span>
+                  <span>{isExporting ? "Generating PPT…" : "Download Editable PPT"}</span>
                 </button>
 
                 <button
@@ -644,10 +705,7 @@ export default function MultiGanttView({
         </div>
       ) : (
         <div className="flex-1 overflow-auto p-4 sm:p-6">
-          <div
-            ref={ganttContainerRef}
-            className="min-w-[1020px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-2xl p-5 shadow-sm relative"
-          >
+          <div className="min-w-[1020px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-2xl p-5 shadow-sm relative">
             {/* Header info */}
             <div className="mb-4 pb-2 border-b border-slate-100 dark:border-white/6 flex items-center justify-between">
               <div>
@@ -735,7 +793,7 @@ export default function MultiGanttView({
                       </p>
                     </div>
 
-                    {/* Single-Row Segmented Status Block with Text & Stage Badge Color */}
+                    {/* Single-Row Segmented Status Block */}
                     <div className="relative flex-1 h-9 mr-4 bg-slate-100/60 dark:bg-zinc-950/60 rounded-xl overflow-hidden border border-slate-200/50 dark:border-white/5">
                       {segments.length === 0 ? (
                         <div className="h-full flex items-center px-3 text-[11px] text-slate-400 italic">
