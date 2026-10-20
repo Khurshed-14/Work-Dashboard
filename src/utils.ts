@@ -1,4 +1,4 @@
-import { Stage, Ticket } from "./types";
+import { Stage, Ticket, ResponsibleParty } from "./types";
 
 const MONTHS_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -56,37 +56,37 @@ export function deriveStage(
   const day = String(d.getDate()).padStart(2, "0");
   const todayStr = `${year}-${month}-${day}`;
 
-  // 1. Live Check: Has production go-live arrived or passed?
+  // 1. Live Check
   if (ticket.goLiveDate && ticket.goLiveDate <= todayStr) {
     return "Live";
   }
 
-  // 2. Projected to Go Live: UAT is confirmed complete, awaiting Go-Live
+  // 2. Projected to Go Live
   if (ticket.uatDate && ticket.uatDate <= todayStr) {
     return "Projected to Go Live";
   }
 
-  // 3. UAT: QA completion date has arrived/passed, ticket is actively undergoing UAT
+  // 3. UAT
   if (ticket.qaDate && ticket.qaDate <= todayStr) {
     return "UAT";
   }
 
-  // 4. QA Completion: QA has finished or is targeted for completion
+  // 4. QA Completion
   if (ticket.qaDate) {
     return "QA Completion";
   }
 
-  // 5. QA Start: QA testing has officially started on or before today
+  // 5. QA Start
   if (ticket.qaStartDate && ticket.qaStartDate <= todayStr) {
     return "QA Start";
   }
 
-  // 6. Staging: Staging deployed (on/before today) -> moves to QA Start
+  // 6. Staging
   if (ticket.stagingDate && ticket.stagingDate <= todayStr) {
     return "QA Start";
   }
 
-  // 7. Release from KSL: KSL release delivered (on/before today) -> moves to Staging
+  // 7. Release from KSL
   if (ticket.kslReleaseDate && ticket.kslReleaseDate <= todayStr) {
     return "Staging";
   }
@@ -107,7 +107,7 @@ export function deriveStage(
     return "Commercial Approval";
   }
 
-  // 10. BRD / Concept fallbacks: handle skipped earlier dates
+  // 10. BRD / Concept fallbacks
   if (ticket.brdApprovalDate) {
     return "Commercial Approval";
   }
@@ -119,6 +119,42 @@ export function deriveStage(
   }
 
   return "Concept";
+}
+
+/**
+ * Derives current responsible party:
+ * 1. Concept note shared -> KonaSL is responsible for preparing BRD.
+ * 2. BRD prepared -> Nagad is responsible for approving it.
+ * 3. BRD approved -> KonaSL is responsible for delivering the release.
+ * 4. Release delivered -> Nagad is responsible for QA, UAT and Go-Live.
+ * 5. Commercial -> Nagad is responsible.
+ * Otherwise -> "Unassigned".
+ */
+export function deriveResponsibleParty(
+  stage: Stage,
+  ticket?: Partial<Ticket>
+): ResponsibleParty {
+  switch (stage) {
+    case "Concept":
+      return ticket?.conceptNoteDate ? "KonaSL" : "Unassigned";
+    case "BRD Drafting":
+      return "KonaSL";
+    case "BRD Approval":
+      return "Nagad";
+    case "Commercial Approval":
+      return "Nagad";
+    case "Release from KSL":
+      return "KonaSL";
+    case "Staging":
+    case "QA Start":
+    case "QA Completion":
+    case "UAT":
+    case "Projected to Go Live":
+    case "Live":
+      return "Nagad";
+    default:
+      return "Unassigned";
+  }
 }
 
 export function milestonesComplete(ticket: Ticket): number {

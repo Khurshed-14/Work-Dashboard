@@ -1,5 +1,14 @@
 import { useState, useMemo, useEffect } from "react";
-import { Ticket, Stage, STAGES, STAGE_META, COMMERCIAL_STATUS_META, COMMERCIAL_STATUSES } from "./types";
+import {
+  Ticket,
+  Stage,
+  ResponsibleParty,
+  STAGES,
+  STAGE_META,
+  COMMERCIAL_STATUS_META,
+  COMMERCIAL_STATUSES,
+  RESPONSIBLE_PARTIES,
+} from "./types";
 import { formatDateShort } from "./utils";
 
 interface Props {
@@ -15,6 +24,8 @@ type SortKey =
   | "isRoadmapActivity"
   | "ticketId"
   | "title"
+  | "responsibleParty"
+  | "functionalOwner"
   | "currentStage"
   | "createdAt"
   | "conceptNoteDate"
@@ -32,6 +43,8 @@ type FilterField =
   | "all"
   | "ticketId"
   | "title"
+  | "responsibleParty"
+  | "functionalOwner"
   | "notes"
   | "isRoadmapActivity"
   | "commercialStatus"
@@ -51,6 +64,8 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "all", label: "All Text Fields", type: "text" },
   { key: "ticketId", label: "Ticket ID", type: "text" },
   { key: "title", label: "Title / Summary", type: "text" },
+  { key: "responsibleParty", label: "Responsible Party", type: "select" },
+  { key: "functionalOwner", label: "Functional Owner", type: "text" },
   { key: "notes", label: "Remarks", type: "text" },
   { key: "isRoadmapActivity", label: "Roadmap Activity", type: "select" },
   { key: "commercialStatus", label: "Commercial Status", type: "select" },
@@ -95,7 +110,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
 
-  // Dynamic field search filter states
   const [filterField, setFilterField] = useState<FilterField>("all");
   const [textQuery, setTextQuery] = useState("");
   const [selectQuery, setSelectQuery] = useState("");
@@ -184,12 +198,15 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
           (t) =>
             t.ticketId.toLowerCase().includes(q) ||
             t.title.toLowerCase().includes(q) ||
+            (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q)) ||
             (t.notes && t.notes.toLowerCase().includes(q))
         );
       } else if (filterField === "ticketId") {
         list = list.filter((t) => t.ticketId.toLowerCase().includes(q));
       } else if (filterField === "title") {
         list = list.filter((t) => t.title.toLowerCase().includes(q));
+      } else if (filterField === "functionalOwner") {
+        list = list.filter((t) => Boolean(t.functionalOwner && t.functionalOwner.toLowerCase().includes(q)));
       } else if (filterField === "notes") {
         list = list.filter((t) => Boolean(t.notes && t.notes.toLowerCase().includes(q)));
       }
@@ -197,6 +214,11 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
       if (filterField === "isRoadmapActivity") {
         const boolVal = selectQuery === "yes";
         list = list.filter((t) => Boolean(t.isRoadmapActivity) === boolVal);
+      } else if (filterField === "responsibleParty") {
+        list = list.filter((t) => {
+          const party = t.responsibleParty || "Unassigned";
+          return party === selectQuery;
+        });
       } else if (filterField === "commercialStatus") {
         list = list.filter((t) => {
           const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
@@ -299,11 +321,9 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
       {/* Filter and control bar */}
       <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-6 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Dynamic Field-Based Search/Filter Controls */}
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Filter by:</span>
 
-            {/* Field Selector Dropdown */}
             <select
               value={filterField}
               onChange={(e) => handleFieldChange(e.target.value as FilterField)}
@@ -316,7 +336,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
               ))}
             </select>
 
-            {/* Conditional Input Control depending on Field Type */}
             {selectedFieldConfig.type === "text" && (
               <div className="relative">
                 <input
@@ -334,6 +353,21 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                   </button>
                 )}
               </div>
+            )}
+
+            {selectedFieldConfig.type === "select" && filterField === "responsibleParty" && (
+              <select
+                value={selectQuery}
+                onChange={(e) => setSelectQuery(e.target.value)}
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+              >
+                <option value="">All Parties</option>
+                {RESPONSIBLE_PARTIES.map((party) => (
+                  <option key={party} value={party}>
+                    {party}
+                  </option>
+                ))}
+              </select>
             )}
 
             {selectedFieldConfig.type === "select" && filterField === "isRoadmapActivity" && (
@@ -436,7 +470,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       </div>
 
-      {/* Record Count Header & In-Page Action */}
+      {/* Record Count Header */}
       <div className="flex-shrink-0 px-6 pt-3 pb-1 flex items-center justify-between">
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
           {filtered.length} record{filtered.length !== 1 ? "s" : ""}
@@ -468,12 +502,14 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       ) : (
         <div className="flex-1 overflow-auto px-6 pb-6">
-          <table className="w-full text-sm border-collapse table-fixed min-w-[1920px]">
+          <table className="w-full text-sm border-collapse table-fixed min-w-[2300px]">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
               <tr className="border-b border-slate-200 dark:border-white/8">
                 <SortTh col="isRoadmapActivity" label="Roadmap" width="w-24" />
                 <SortTh col="ticketId" label="ID" width="w-28" />
                 <SortTh col="title" label="Title" width="w-64" />
+                <SortTh col="responsibleParty" label="Responsible" width="w-32" />
+                <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
                 <SortTh col="currentStage" label="Stage" width="w-44" />
                 <SortTh col="createdAt" label="Created" width="w-28" />
                 <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
@@ -525,7 +561,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         type="button"
                         disabled={readOnly}
                         onClick={(e) => toggleRoadmap(e, t)}
-                        title={readOnly ? "Roadmap Activity" : "Toggle Roadmap Activity"}
                         className={`flex items-center gap-1.5 group/chk text-left transition-colors ${
                           readOnly ? "cursor-default" : "cursor-pointer"
                         }`}
@@ -571,6 +606,29 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
                       </span>
                     </td>
+
+                    {/* Responsible Party Cell with Unassigned styling */}
+                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                          t.responsibleParty === "KonaSL"
+                            ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
+                            : t.responsibleParty === "Nagad"
+                            ? "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+                            : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-white/10"
+                        }`}
+                      >
+                        {t.responsibleParty || "Unassigned"}
+                      </span>
+                    </td>
+
+                    {/* Functional Owner Cell */}
+                    <td className="py-3 px-3 align-middle w-56 whitespace-nowrap">
+                      <span className="text-xs font-medium text-slate-700 dark:text-zinc-300 truncate block">
+                        {t.functionalOwner || <span className="text-slate-400 dark:text-zinc-600">—</span>}
+                      </span>
+                    </td>
+
                     <td className="py-3 px-3 align-middle w-44 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
@@ -615,10 +673,10 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       <button
                         type="button"
                         onClick={() => openRemarksModal(t)}
-                        title={readOnly ? "View remarks" : "Click to view and edit remarks"}
+                        title="Click to view and edit remarks"
                         className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors w-full"
                       >
-                        {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">{readOnly ? "—" : "+ Add remarks"}</span>}
+                        {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">+ Add remarks</span>}
                       </button>
                     </td>
 
@@ -645,8 +703,8 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       )}
 
-      {/* Remarks Edit Modal */}
-      {!readOnly && editingRemarksTicket && (
+      {/* Editable Remarks Modal */}
+      {editingRemarksTicket && (
         <div
           onClick={() => setEditingRemarksTicket(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"

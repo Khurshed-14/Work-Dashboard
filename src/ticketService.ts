@@ -1,6 +1,6 @@
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
-import { Ticket } from "./types";
+import { Ticket, ResponsibleParty } from "./types";
 
 export interface TicketRow {
   id: string;
@@ -23,6 +23,9 @@ export interface TicketRow {
   stage_override: boolean;
   notes: string;
   is_roadmap_activity: boolean;
+  responsible_party?: string;
+  responsible_party_override?: boolean;
+  functional_owner?: string;
 }
 
 export function toRow(t: Ticket): TicketRow {
@@ -47,6 +50,9 @@ export function toRow(t: Ticket): TicketRow {
     stage_override: Boolean(t.stageOverride),
     notes: t.notes || "",
     is_roadmap_activity: Boolean(t.isRoadmapActivity),
+    responsible_party: t.responsibleParty,
+    responsible_party_override: Boolean(t.responsiblePartyOverride),
+    functional_owner: t.functionalOwner || "",
   };
 }
 
@@ -74,6 +80,9 @@ export function fromRow(row: TicketRow): Ticket {
     stageOverride: Boolean(row.stage_override),
     notes: row.notes || "",
     isRoadmapActivity: Boolean(row.is_roadmap_activity),
+    responsibleParty: (row.responsible_party as ResponsibleParty) || undefined,
+    responsiblePartyOverride: Boolean(row.responsible_party_override),
+    functionalOwner: row.functional_owner || undefined,
   };
 }
 

@@ -41,6 +41,27 @@ export interface CommercialEntry {
   note?: string;
 }
 
+// ---------------- Responsible Party & Functional Owner ---------------- //
+export type ResponsibleParty = "Nagad" | "KonaSL" | "Unassigned";
+
+export const RESPONSIBLE_PARTIES: ResponsibleParty[] = ["Nagad", "KonaSL", "Unassigned"];
+
+export const DEFAULT_FUNCTIONAL_OWNERS = [
+  "Nagad Technology Team",
+  "Nagad Marketing Team",
+  "Nagad Product Team",
+  "Nagad Commercial Team",
+  "Nagad Management",
+  "Regulatory",
+  "Nagad Service Planning and Delivery",
+  "Nagad TechOps Team",
+  "Nagad DevOps Team",
+  "Nagad Design and Solutions Team",
+  "Nagad QA Team",
+  "Nagad Network Team",
+  "Nagad InfoSec/Security Team",
+];
+
 export interface Ticket {
   id: string;
   ticketId: string;
@@ -62,6 +83,11 @@ export interface Ticket {
   stageOverride: boolean;
   notes?: string;
   isRoadmapActivity?: boolean;
+
+  // Responsible Party & Ownership
+  responsibleParty?: ResponsibleParty;
+  responsiblePartyOverride?: boolean;
+  functionalOwner?: string;
 }
 
 export const STAGE_META: Record<

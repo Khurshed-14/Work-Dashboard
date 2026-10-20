@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
-import { Ticket, Stage, CommercialEntry, CommercialStatus } from "./types";
-import { deriveStage } from "./utils";
+import { Ticket, Stage, CommercialEntry, CommercialStatus, ResponsibleParty } from "./types";
+import { deriveStage, deriveResponsibleParty } from "./utils";
 import BoardView from "./BoardView";
 import CardView from "./CardView";
 import CalendarView from "./CalendarView";
@@ -39,9 +39,7 @@ function parseExcelDate(val: any): string {
   const s = String(val).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
 
-  // If SheetJS created a Date object
   if (val instanceof Date && !isNaN(val.getTime())) {
-    // Add a 12-hour noon buffer so local UTC offsets don't pull it into previous day
     const buffered = new Date(val.getTime() + 12 * 60 * 60 * 1000);
     const y = buffered.getUTCFullYear();
     const m = String(buffered.getUTCMonth() + 1).padStart(2, "0");
@@ -49,10 +47,8 @@ function parseExcelDate(val: any): string {
     return `${y}-${m}-${d}`;
   }
 
-  // If it is a raw Excel numeric date serial
   if (typeof val === "number" || (!isNaN(Number(s)) && !s.includes("-") && !s.includes("/"))) {
     const num = Number(val);
-    // +0.5 brings the timestamp to 12:00:00 PM (noon) to be 100% immune to all timezone offsets
     const jsDate = new Date(Math.round((num - 25569 + 0.5) * 86400 * 1000));
     if (!isNaN(jsDate.getTime())) {
       const y = jsDate.getUTCFullYear();
@@ -62,7 +58,6 @@ function parseExcelDate(val: any): string {
     }
   }
 
-  // Handle DD-MMM-YY / DD-MMM-YYYY formats
   const dmyMatch = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3,})[-/ ](\d{2,4})$/);
   if (dmyMatch) {
     const months: Record<string, string> = {
@@ -149,6 +144,52 @@ const NAV_ITEMS: { key: Tab; label: string; icon: string; description: string }[
   { key: "chat", label: "AI Assistant", icon: "✦", description: "Query tickets with Gemini natural language" },
 ];
 
+interface ExportColumnOption {
+  key: string;
+  label: string;
+  getValue: (t: Ticket) => string;
+}
+
+const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
+  { key: "ticketId", label: "Ticket ID", getValue: (t) => t.ticketId },
+  { key: "title", label: "Title", getValue: (t) => t.title },
+  { key: "responsibleParty", label: "Responsible Party", getValue: (t) => t.responsibleParty || "" },
+  { key: "responsiblePartyOverride", label: "Responsible Party Override", getValue: (t) => (t.responsiblePartyOverride ? "Yes" : "No") },
+  { key: "functionalOwner", label: "Requirement Functional Owner", getValue: (t) => t.functionalOwner || "" },
+  { key: "currentStage", label: "Current Stage", getValue: (t) => t.currentStage },
+  { key: "stageOverride", label: "Stage Override", getValue: (t) => (t.stageOverride ? "Yes" : "No") },
+  { key: "isRoadmapActivity", label: "Roadmap Activity", getValue: (t) => (t.isRoadmapActivity ? "Yes" : "No") },
+  { key: "createdAt", label: "Created At", getValue: (t) => t.createdAt || "" },
+  { key: "conceptNoteDate", label: "Concept Note Date", getValue: (t) => t.conceptNoteDate || "" },
+  { key: "brdCreationDate", label: "BRD Creation Date (KSL)", getValue: (t) => t.brdCreationDate || "" },
+  { key: "brdApprovalDate", label: "BRD Approval Date (Nagad)", getValue: (t) => t.brdApprovalDate || "" },
+  {
+    key: "commercialStatus",
+    label: "Commercial Status",
+    getValue: (t) => t.commercialApprovalLog[t.commercialApprovalLog.length - 1]?.status || "",
+  },
+  {
+    key: "commercialDate",
+    label: "Commercial Date",
+    getValue: (t) => t.commercialApprovalLog[t.commercialApprovalLog.length - 1]?.date || "",
+  },
+  {
+    key: "commercialHistory",
+    label: "Commercial History",
+    getValue: (t) =>
+      t.commercialApprovalLog
+        .map((e) => `[${e.date}] ${e.status}${e.note ? `: ${e.note}` : ""}`)
+        .join(" | "),
+  },
+  { key: "kslReleaseDate", label: "Release from KSL", getValue: (t) => t.kslReleaseDate || "" },
+  { key: "stagingDate", label: "Staging Date", getValue: (t) => t.stagingDate || "" },
+  { key: "qaStartDate", label: "QA Start Date", getValue: (t) => t.qaStartDate || "" },
+  { key: "qaDate", label: "QA Completion Date", getValue: (t) => t.qaDate || "" },
+  { key: "uatDate", label: "UAT Date", getValue: (t) => t.uatDate || "" },
+  { key: "goLiveDate", label: "Go-Live Date", getValue: (t) => t.goLiveDate || "" },
+  { key: "notes", label: "Remarks", getValue: (t) => t.notes || "" },
+];
+
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -166,6 +207,14 @@ export default function App() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
+
+  // Advanced Export States
+  const [exportScope, setExportScope] = useState<"all" | "roadmap" | "selected">("all");
+  const [exportSelectedTicketIds, setExportSelectedTicketIds] = useState<string[]>([]);
+  const [exportSelectedFieldKeys, setExportSelectedFieldKeys] = useState<string[]>(() =>
+    EXPORT_AVAILABLE_COLUMNS.map((c) => c.key)
+  );
+  const [exportTicketSearch, setExportTicketSearch] = useState("");
 
   const [duePrompt, setDuePrompt] = useState<DuePromptState | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<string>("");
@@ -387,6 +436,11 @@ export default function App() {
     }
 
     updated.currentStage = deriveStage(updated);
+    if (!updated.responsiblePartyOverride) {
+      const derived = deriveResponsibleParty(updated.currentStage, updated);
+      updated.responsibleParty = (derived as ResponsibleParty) || undefined;
+    }
+
     handleUpdateTicket(updated);
     setDuePrompt(null);
     setIsRescheduling(false);
@@ -421,6 +475,11 @@ export default function App() {
     }
 
     updated.currentStage = deriveStage(updated);
+    if (!updated.responsiblePartyOverride) {
+      const derived = deriveResponsibleParty(updated.currentStage, updated);
+      updated.responsibleParty = (derived as ResponsibleParty) || undefined;
+    }
+
     handleUpdateTicket(updated);
     setDuePrompt(null);
     setIsRescheduling(false);
@@ -491,46 +550,51 @@ export default function App() {
     }
   }
 
-  function triggerExport(exportRoadmapOnly: boolean) {
-    const sourceTickets = exportRoadmapOnly
-      ? tickets.filter((t) => Boolean(t.isRoadmapActivity))
-      : tickets;
+  function openExportModal() {
+    if (tickets.length === 0) {
+      alert("No tickets available to export.");
+      return;
+    }
+    setExportScope("all");
+    setExportSelectedTicketIds(tickets.map((t) => t.id));
+    setExportSelectedFieldKeys(EXPORT_AVAILABLE_COLUMNS.map((c) => c.key));
+    setExportTicketSearch("");
+    setShowExportModal(true);
+  }
 
-    if (sourceTickets.length === 0) {
-      alert(
-        exportRoadmapOnly
-          ? "No roadmap-active tickets available to export."
-          : "No tickets available to export."
-      );
-      setShowExportModal(false);
+  function handlePerformExport() {
+    if (exportSelectedFieldKeys.length === 0) {
+      alert("Please select at least one field to export.");
       return;
     }
 
-    const rows = sourceTickets.map((t) => {
-      const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
-      const commHistory = t.commercialApprovalLog
-        .map((e) => `[${e.date}] ${e.status}${e.note ? `: ${e.note}` : ""}`)
-        .join(" | ");
+    let sourceTickets: Ticket[] = [];
+    if (exportScope === "all") {
+      sourceTickets = tickets;
+    } else if (exportScope === "roadmap") {
+      sourceTickets = tickets.filter((t) => Boolean(t.isRoadmapActivity));
+    } else {
+      sourceTickets = tickets.filter((t) => exportSelectedTicketIds.includes(t.id));
+    }
 
-      return {
-        "Ticket ID": t.ticketId,
-        "Title": t.title,
-        "Current Stage": t.currentStage,
-        "Created At": t.createdAt || "",
-        "Concept Note Date": t.conceptNoteDate || "",
-        "BRD Creation Date (KSL)": t.brdCreationDate || "",
-        "BRD Approval Date (Nagad)": t.brdApprovalDate || "",
-        "Commercial Status": lastComm?.status || "",
-        "Commercial Date": lastComm?.date || "",
-        "Commercial History": commHistory,
-        "Release from KSL": t.kslReleaseDate || "",
-        "Staging Date": t.stagingDate || "",
-        "QA Start Date": t.qaStartDate || "",
-        "QA Completion Date": t.qaDate || "",
-        "UAT Date": t.uatDate || "",
-        "Go-Live Date": t.goLiveDate || "",
-        "Remarks": t.notes || "",
+    if (sourceTickets.length === 0) {
+      alert("No tickets match your export selection.");
+      return;
+    }
+
+    const activeColumns = EXPORT_AVAILABLE_COLUMNS.filter((col) =>
+      exportSelectedFieldKeys.includes(col.key)
+    );
+
+    // Always include 'SL' as the first column
+    const rows = sourceTickets.map((t, index) => {
+      const rowData: Record<string, any> = {
+        SL: index + 1,
       };
+      activeColumns.forEach((col) => {
+        rowData[col.label] = col.getValue(t);
+      });
+      return rowData;
     });
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -540,15 +604,15 @@ export default function App() {
         key.length,
         ...rows.map((r) => String(r[key as keyof typeof r] || "").length)
       );
-      return { wch: Math.min(Math.max(maxLen + 3, 12), 40) };
+      return { wch: Math.min(Math.max(maxLen + 3, key === "SL" ? 6 : 12), 45) };
     });
     worksheet["!cols"] = colWidths;
 
     const workbook = XLSX.utils.book_new();
-    const sheetName = exportRoadmapOnly ? "NGN Roadmap Tickets" : "NGN Tickets";
+    const sheetName = exportScope === "roadmap" ? "Roadmap Tickets" : "NGN Tickets";
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
-    const suffix = exportRoadmapOnly ? "roadmap" : "all";
+    const suffix = exportScope === "roadmap" ? "roadmap" : exportScope === "selected" ? "custom" : "all";
     const fileName = `ngn-tickets-${suffix}-${new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(workbook, fileName);
     setShowExportModal(false);
@@ -627,6 +691,10 @@ export default function App() {
             const isRoadmapActivity = String(r["Roadmap Activity"]).toLowerCase() === "yes";
             const isStageOverridden = String(r["Stage Override"]).toLowerCase() === "yes";
 
+            const rawResponsibleParty = r["Responsible Party"] || r["Current Responsible Party"];
+            const isPartyOverridden = String(r["Responsible Party Override"]).toLowerCase() === "yes";
+            const functionalOwner = String(r["Requirement Functional Owner"] || r["Functional Owner"] || "").trim();
+
             const autoStage = deriveStage({
               conceptNoteDate,
               brdCreationDate,
@@ -639,6 +707,16 @@ export default function App() {
               uatDate,
               goLiveDate,
             });
+
+            const effectiveStage = isStageOverridden ? currentStage : autoStage;
+
+            const autoResponsibleParty = deriveResponsibleParty(effectiveStage, {
+              conceptNoteDate,
+            });
+
+            const effectiveResponsibleParty = isPartyOverridden && rawResponsibleParty
+              ? (rawResponsibleParty.trim() as ResponsibleParty)
+              : ((autoResponsibleParty as ResponsibleParty) || undefined);
 
             return {
               id: `t_${Date.now()}_${i}`,
@@ -657,8 +735,11 @@ export default function App() {
               qaDate,
               uatDate,
               goLiveDate,
-              currentStage: isStageOverridden ? currentStage : autoStage,
+              currentStage: effectiveStage,
               stageOverride: isStageOverridden,
+              responsibleParty: effectiveResponsibleParty,
+              responsiblePartyOverride: isPartyOverridden,
+              functionalOwner,
               notes,
               isRoadmapActivity,
             };
@@ -691,7 +772,12 @@ export default function App() {
     }
     const q = search.toLowerCase().trim();
     if (q) {
-      list = list.filter((t) => t.ticketId.toLowerCase().includes(q) || t.title.toLowerCase().includes(q));
+      list = list.filter(
+        (t) =>
+          t.ticketId.toLowerCase().includes(q) ||
+          t.title.toLowerCase().includes(q) ||
+          (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q))
+      );
     }
     return list;
   }, [tickets, roadmapOnlyFilter, tab, search]);
@@ -699,6 +785,17 @@ export default function App() {
   const currentTabMeta = useMemo(() => {
     return NAV_ITEMS.find((item) => item.key === tab) || NAV_ITEMS[0];
   }, [tab]);
+
+  const exportFilteredTickets = useMemo(() => {
+    const q = exportTicketSearch.toLowerCase().trim();
+    if (!q) return tickets;
+    return tickets.filter(
+      (t) =>
+        t.ticketId.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q))
+    );
+  }, [tickets, exportTicketSearch]);
 
   if (checkingAuth) {
     return (
@@ -847,14 +944,8 @@ export default function App() {
 
             {/* Export & Import */}
             <button
-              onClick={() => {
-                if (tickets.length === 0) {
-                  alert("No tickets available to export.");
-                  return;
-                }
-                setShowExportModal(true);
-              }}
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
+              onClick={openExportModal}
+              className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8 cursor-pointer"
             >
               Export
             </button>
@@ -863,7 +954,7 @@ export default function App() {
               <>
                 <button
                   onClick={() => importRef.current?.click()}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8"
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8 cursor-pointer"
                 >
                   Import
                 </button>
@@ -880,7 +971,7 @@ export default function App() {
             {!isViewer && (
               <button
                 onClick={() => setEditingTicket(null)}
-                className="flex items-center gap-1 px-3 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0"
+                className="flex items-center gap-1 px-3 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0 cursor-pointer"
               >
                 <span className="text-sm leading-none font-bold">+</span>
                 <span>New Ticket</span>
@@ -900,7 +991,6 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-72 sm:w-80 h-full bg-white dark:bg-zinc-900 border-r border-slate-200 dark:border-white/10 shadow-2xl flex flex-col p-5 overflow-y-auto cursor-default animate-in slide-in-from-left duration-200"
           >
-            {/* Drawer Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/8 mb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-orange-600 flex items-center justify-center shadow-sm shadow-orange-600/30 text-white font-bold text-xs">
@@ -919,7 +1009,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Views List */}
             <div className="space-y-1.5 flex-1 py-1">
               {NAV_ITEMS.map(({ key, label, icon, description }) => {
                 const isActive = tab === key;
@@ -963,7 +1052,6 @@ export default function App() {
               })}
             </div>
 
-            {/* Drawer User Account Section */}
             <div className="pt-4 border-t border-slate-100 dark:border-white/8 mt-2 space-y-2.5">
               <div className="bg-slate-50 dark:bg-zinc-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
                 <div className="flex items-center gap-2.5">
@@ -1149,62 +1237,257 @@ export default function App() {
         </div>
       )}
 
-      {/* Export Selection Modal */}
+      {/* Enhanced Custom Export Selection Modal */}
       {showExportModal && (
         <div
           onClick={() => setShowExportModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
+            className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default max-h-[90vh] flex flex-col"
           >
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
-                📥
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-4 flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
+                  📥
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Export Tickets to Excel
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    Choose which tickets and fields to include.
+                  </p>
+                </div>
               </div>
+              <button
+                onClick={() => setShowExportModal(false)}
+                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors text-lg"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Scrollable Configuration Body */}
+            <div className="flex-1 overflow-y-auto space-y-5 pr-1 text-xs">
+              {/* Step 1: Ticket Selection Scope */}
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Export Tickets
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-zinc-400">
-                  Select which tickets you want to export to Excel.
-                </p>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-2">
+                  1. Choose Which Tickets to Export
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setExportScope("all")}
+                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all ${
+                      exportScope === "all"
+                        ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500 text-orange-900 dark:text-orange-200 shadow-xs"
+                        : "bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-white/5 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>All Tickets</span>
+                      <span className="font-mono text-[10px] opacity-75">{tickets.length}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setExportScope("roadmap")}
+                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all ${
+                      exportScope === "roadmap"
+                        ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500 text-orange-900 dark:text-orange-200 shadow-xs"
+                        : "bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-white/5 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>Roadmap Only</span>
+                      <span className="font-mono text-[10px] opacity-75">{roadmapCount}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setExportScope("selected")}
+                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all ${
+                      exportScope === "selected"
+                        ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500 text-orange-900 dark:text-orange-200 shadow-xs"
+                        : "bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-white/5 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>Select Specific</span>
+                      <span className="font-mono text-[10px] opacity-75">
+                        {exportSelectedTicketIds.length} selected
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Specific Tickets Picker if 'selected' chosen */}
+              {exportScope === "selected" && (
+                <div className="bg-slate-50 dark:bg-zinc-800/50 p-3.5 rounded-xl border border-slate-200 dark:border-white/8 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      placeholder="Search ticket ID, title, or functional owner…"
+                      value={exportTicketSearch}
+                      onChange={(e) => setExportTicketSearch(e.target.value)}
+                      className="flex-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:border-orange-500"
+                    />
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setExportSelectedTicketIds(tickets.map((t) => t.id))}
+                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-semibold hover:bg-slate-300"
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportSelectedTicketIds([])}
+                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-semibold hover:bg-slate-300"
+                      >
+                        Deselect All
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5 border border-slate-200 dark:border-white/5 rounded-lg bg-white dark:bg-zinc-900">
+                    {exportFilteredTickets.length === 0 ? (
+                      <div className="p-3 text-center text-slate-400 text-xs">No tickets match search.</div>
+                    ) : (
+                      exportFilteredTickets.map((t) => {
+                        const isChecked = exportSelectedTicketIds.includes(t.id);
+                        return (
+                          <label
+                            key={t.id}
+                            className="flex items-center gap-2.5 p-2 hover:bg-slate-50 dark:hover:bg-zinc-800/60 cursor-pointer transition-colors"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setExportSelectedTicketIds((prev) => [...prev, t.id]);
+                                } else {
+                                  setExportSelectedTicketIds((prev) => prev.filter((id) => id !== t.id));
+                                }
+                              }}
+                              className="accent-orange-600 rounded"
+                            />
+                            <span className="font-mono font-bold text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                              {t.ticketId}
+                            </span>
+                            <span className="text-slate-800 dark:text-zinc-200 truncate flex-1 font-medium">
+                              {t.title}
+                            </span>
+                            {t.functionalOwner && (
+                              <span className="text-[10px] text-slate-400 dark:text-zinc-500 whitespace-nowrap hidden sm:inline">
+                                {t.functionalOwner}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Step 2: Choose Columns/Fields to Export */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
+                    2. Choose Fields to Include
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExportSelectedFieldKeys(EXPORT_AVAILABLE_COLUMNS.map((c) => c.key))
+                      }
+                      className="text-[11px] text-orange-600 dark:text-orange-400 font-semibold hover:underline"
+                    >
+                      Select All
+                    </button>
+                    <span className="text-slate-300 dark:text-zinc-600">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setExportSelectedFieldKeys([])}
+                      className="text-[11px] text-slate-500 dark:text-zinc-400 font-semibold hover:underline"
+                    >
+                      Deselect All
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {EXPORT_AVAILABLE_COLUMNS.map((col) => {
+                    const isChecked = exportSelectedFieldKeys.includes(col.key);
+                    return (
+                      <label
+                        key={col.key}
+                        className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer select-none transition-colors ${
+                          isChecked
+                            ? "bg-white dark:bg-zinc-800 border-orange-500/40 text-slate-900 dark:text-white"
+                            : "bg-slate-50 dark:bg-zinc-900/60 border-slate-200 dark:border-white/5 text-slate-500 dark:text-zinc-500"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setExportSelectedFieldKeys((prev) => [...prev, col.key]);
+                            } else {
+                              setExportSelectedFieldKeys((prev) => prev.filter((k) => k !== col.key));
+                            }
+                          }}
+                          className="accent-orange-600 rounded"
+                        />
+                        <span className="truncate">{col.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
-              Choose whether you would like to export all records or only those currently flagged as roadmap activities.
-            </p>
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/8 mt-4 flex-shrink-0">
+              <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+                {exportScope === "all"
+                  ? `${tickets.length} tickets`
+                  : exportScope === "roadmap"
+                  ? `${roadmapCount} tickets`
+                  : `${exportSelectedTicketIds.length} tickets`}{" "}
+                · {exportSelectedFieldKeys.length + 1} columns (including SL)
+              </span>
 
-            <div className="flex flex-col gap-2.5">
-              <button
-                onClick={() => triggerExport(false)}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-100 font-semibold text-xs transition-colors flex items-center justify-between"
-              >
-                <span>Export All Tickets</span>
-                <span className="text-[11px] font-mono bg-white dark:bg-zinc-900 px-2 py-0.5 rounded-md border border-slate-200 dark:border-white/8">
-                  {tickets.length} tickets
-                </span>
-              </button>
-
-              <button
-                onClick={() => triggerExport(true)}
-                disabled={roadmapCount === 0}
-                className="w-full py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-xs transition-colors flex items-center justify-between shadow-sm shadow-orange-600/30"
-              >
-                <span>Export Roadmap Only</span>
-                <span className="text-[11px] font-mono bg-orange-700/60 px-2 py-0.5 rounded-md">
-                  {roadmapCount} tickets
-                </span>
-              </button>
-
-              <button
-                onClick={() => setShowExportModal(false)}
-                className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors mt-1"
-              >
-                Cancel
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowExportModal(false)}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePerformExport}
+                  disabled={
+                    exportSelectedFieldKeys.length === 0 ||
+                    (exportScope === "selected" && exportSelectedTicketIds.length === 0)
+                  }
+                  className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-all shadow-sm shadow-orange-600/30"
+                >
+                  Download Excel
+                </button>
+              </div>
             </div>
           </div>
         </div>

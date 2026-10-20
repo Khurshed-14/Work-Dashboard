@@ -1,5 +1,14 @@
 import { useState, useMemo, useEffect } from "react";
-import { Ticket, Stage, STAGES, STAGE_META, COMMERCIAL_STATUS_META, COMMERCIAL_STATUSES } from "./types";
+import {
+  Ticket,
+  Stage,
+  ResponsibleParty,
+  STAGES,
+  STAGE_META,
+  COMMERCIAL_STATUS_META,
+  COMMERCIAL_STATUSES,
+  DEFAULT_FUNCTIONAL_OWNERS,
+} from "./types";
 import { formatDateShort } from "./utils";
 
 interface Props {
@@ -12,6 +21,8 @@ interface Props {
 type SortKey =
   | "ticketId"
   | "title"
+  | "responsibleParty"
+  | "functionalOwner"
   | "currentStage"
   | "createdAt"
   | "conceptNoteDate"
@@ -29,6 +40,8 @@ type FilterField =
   | "all"
   | "ticketId"
   | "title"
+  | "responsibleParty"
+  | "functionalOwner"
   | "notes"
   | "commercialStatus"
   | "createdAt"
@@ -47,6 +60,8 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "all", label: "All Text Fields", type: "text" },
   { key: "ticketId", label: "Ticket ID", type: "text" },
   { key: "title", label: "Title / Summary", type: "text" },
+  { key: "responsibleParty", label: "Responsible Party", type: "select" },
+  { key: "functionalOwner", label: "Functional Owner", type: "text" },
   { key: "notes", label: "Remarks", type: "text" },
   { key: "commercialStatus", label: "Commercial Status", type: "select" },
   { key: "createdAt", label: "Created At", type: "date" },
@@ -90,7 +105,6 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
 
-  // Dynamic field search filter states
   const [filterField, setFilterField] = useState<FilterField>("all");
   const [textQuery, setTextQuery] = useState("");
   const [selectQuery, setSelectQuery] = useState("");
@@ -178,17 +192,22 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
           (t) =>
             t.ticketId.toLowerCase().includes(q) ||
             t.title.toLowerCase().includes(q) ||
+            (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q)) ||
             (t.notes && t.notes.toLowerCase().includes(q))
         );
       } else if (filterField === "ticketId") {
         list = list.filter((t) => t.ticketId.toLowerCase().includes(q));
       } else if (filterField === "title") {
         list = list.filter((t) => t.title.toLowerCase().includes(q));
+      } else if (filterField === "functionalOwner") {
+        list = list.filter((t) => Boolean(t.functionalOwner && t.functionalOwner.toLowerCase().includes(q)));
       } else if (filterField === "notes") {
         list = list.filter((t) => Boolean(t.notes && t.notes.toLowerCase().includes(q)));
       }
     } else if (selectedFieldConfig.type === "select" && selectQuery) {
-      if (filterField === "commercialStatus") {
+      if (filterField === "responsibleParty") {
+        list = list.filter((t) => (t.responsibleParty || "Nagad") === selectQuery);
+      } else if (filterField === "commercialStatus") {
         list = list.filter((t) => {
           const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
           return lastComm && lastComm.status === selectQuery;
@@ -319,6 +338,18 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
               </div>
             )}
 
+            {selectedFieldConfig.type === "select" && filterField === "responsibleParty" && (
+              <select
+                value={selectQuery}
+                onChange={(e) => setSelectQuery(e.target.value)}
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+              >
+                <option value="">All Parties</option>
+                <option value="Nagad">Nagad</option>
+                <option value="KonaSL">KonaSL</option>
+              </select>
+            )}
+
             {selectedFieldConfig.type === "select" && filterField === "commercialStatus" && (
               <select
                 value={selectQuery}
@@ -415,7 +446,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
         </span>
       </div>
 
-      {/* Main Table with Strict Width Constraints & Alignment */}
+      {/* Main Table */}
       {filtered.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-sm p-6 text-center">
           <p className="font-semibold text-slate-700 dark:text-zinc-300 mb-1">
@@ -431,7 +462,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
         </div>
       ) : (
         <div className="flex-1 overflow-auto px-6 pb-6">
-          <table className="w-full text-sm border-collapse table-fixed min-w-[1920px]">
+          <table className="w-full text-sm border-collapse table-fixed min-w-[2300px]">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
               <tr className="border-b border-slate-200 dark:border-white/8">
                 <th className="text-left py-3 px-3 w-24 whitespace-nowrap">
@@ -441,6 +472,8 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                 </th>
                 <SortTh col="ticketId" label="ID" width="w-28" />
                 <SortTh col="title" label="Title" width="w-64" />
+                <SortTh col="responsibleParty" label="Responsible" width="w-32" />
+                <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
                 <SortTh col="currentStage" label="Stage" width="w-44" />
                 <SortTh col="createdAt" label="Created" width="w-28" />
                 <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
@@ -535,9 +568,30 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                         {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
                       </span>
                     </td>
+
+                    {/* Responsible Party Cell */}
+                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                          t.responsibleParty === "KonaSL"
+                            ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
+                            : "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+                        }`}
+                      >
+                        {t.responsibleParty || "Nagad"}
+                      </span>
+                    </td>
+
+                    {/* Functional Owner Cell */}
+                    <td className="py-3 px-3 align-middle w-56 whitespace-nowrap">
+                      <span className="text-xs font-medium text-slate-700 dark:text-zinc-300 truncate block">
+                        {t.functionalOwner || <span className="text-slate-400 dark:text-zinc-600">—</span>}
+                      </span>
+                    </td>
+
                     <td className="py-3 px-3 align-middle w-44 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg}${meta.badgeText}`}
                       >
                         <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
                         {t.currentStage}
@@ -551,7 +605,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                       {lastComm ? (
                         <div className="flex flex-col gap-0.5">
                           <span
-                            className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${COMMERCIAL_STATUS_META[lastComm.status].bg} ${COMMERCIAL_STATUS_META[lastComm.status].text}`}
+                            className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${COMMERCIAL_STATUS_META[lastComm.status].bg}${COMMERCIAL_STATUS_META[lastComm.status].text}`}
                           >
                             {lastComm.status === "Returned for Revision" ? "Returned" : lastComm.status}
                           </span>

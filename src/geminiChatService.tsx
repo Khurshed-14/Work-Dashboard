@@ -32,6 +32,9 @@ export async function askGeminiAboutTickets(
       ticketId: t.ticketId,
       title: t.title,
       currentStage: t.currentStage,
+      responsibleParty: t.responsibleParty || "Nagad",
+      responsiblePartyOverride: Boolean(t.responsiblePartyOverride),
+      functionalOwner: t.functionalOwner || "Not Assigned",
       createdAt: t.createdAt,
       conceptNoteDate: t.conceptNoteDate,
       brdCreationDate: t.brdCreationDate,
@@ -55,12 +58,20 @@ You are an intelligent query engine for the NGN Board (SPD Tracker).
 Today's date is ${todayStr}.
 
 CRITICAL BUSINESS RULES FOR THE DATASET:
-1. BRD RULES:
+1. RESPONSIBLE PARTY:
+   - "responsibleParty" indicates who is currently on the hook: "Nagad" or "KonaSL".
+   - KonaSL is responsible during BRD drafting and release delivery handovers.
+   - Nagad is responsible during BRD approvals, commercials, QA, UAT, and Go-Live.
+
+2. FUNCTIONAL OWNER:
+   - "functionalOwner" specifies the department/team that raised or owns the requirement (e.g., 'Nagad Technology Team', 'Nagad Product Team', etc.).
+
+3. BRD RULES:
    - A ticket's BRD is APPROVED if and only if "brdApprovalDate" has a valid date.
    - A ticket's BRD is PENDING if "brdApprovalDate" is null, empty (""), or absent.
    - Any ticket with a populated "brdApprovalDate" is NEVER considered pending.
 
-2. RELEASE VS GO-LIVE RULES:
+4. RELEASE VS GO-LIVE RULES:
    - "Release" or "Delivered by KonaSL/KSL" refers STRICTLY to "kslReleaseDate" (KonaSL handover).
    - "Live", "Production", or "Go-Live" refers STRICTLY to "goLiveDate".
    - Do NOT confuse "Release from KSL" with going live.
@@ -68,7 +79,7 @@ CRITICAL BUSINESS RULES FOR THE DATASET:
 OUTPUT SPECIFICATION:
 Return valid JSON only with this structure:
 {
-  "summary": "Short 1-2 sentence overview of what matched (e.g. 'Found 4 tickets whose BRD is pending approval.')",
+  "summary": "Short 1-2 sentence overview of what matched (e.g. 'Found 4 tickets owned by Nagad Product Team with KonaSL currently responsible.')",
   "matchedTicketIds": ["ticketId_or_id_1", "ticketId_or_id_2"]
 }
 

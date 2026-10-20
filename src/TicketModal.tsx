@@ -4,12 +4,15 @@ import {
   Stage,
   CommercialEntry,
   CommercialStatus,
+  ResponsibleParty,
   STAGES,
   COMMERCIAL_STATUSES,
   STAGE_META,
   COMMERCIAL_STATUS_META,
+  DEFAULT_FUNCTIONAL_OWNERS,
+  RESPONSIBLE_PARTIES,
 } from "./types";
-import { deriveStage, formatDate, newId } from "./utils";
+import { deriveStage, deriveResponsibleParty, formatDate, newId } from "./utils";
 
 interface Props {
   ticket: Ticket | null;
@@ -19,6 +22,8 @@ interface Props {
   onDelete: (id: string) => void;
   onClose: () => void;
 }
+
+const CUSTOM_OWNERS_KEY = "ngn_custom_functional_owners";
 
 const EMPTY: Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity"> = {
   ticketId: "",
@@ -38,6 +43,9 @@ const EMPTY: Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity"> = {
   currentStage: "Concept",
   stageOverride: false,
   notes: "",
+  responsibleParty: "Unassigned",
+  responsiblePartyOverride: false,
+  functionalOwner: "",
 };
 
 export default function TicketModal({
@@ -49,29 +57,55 @@ export default function TicketModal({
   onClose,
 }: Props) {
   const isNew = !ticket;
-  const [form, setForm] = useState<Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity">>(
-    ticket
-      ? {
-          ticketId: ticket.ticketId,
-          title: ticket.title,
-          createdAt: ticket.createdAt,
-          conceptNoteDate: ticket.conceptNoteDate,
-          conceptNoteSameAsCreated: ticket.conceptNoteSameAsCreated,
-          brdCreationDate: ticket.brdCreationDate,
-          brdApprovalDate: ticket.brdApprovalDate,
-          commercialApprovalLog: ticket.commercialApprovalLog,
-          kslReleaseDate: ticket.kslReleaseDate || "",
-          stagingDate: ticket.stagingDate,
-          qaStartDate: ticket.qaStartDate || "",
-          qaDate: ticket.qaDate,
-          uatDate: ticket.uatDate,
-          goLiveDate: ticket.goLiveDate,
-          currentStage: ticket.currentStage,
-          stageOverride: Boolean(ticket.stageOverride),
-          notes: ticket.notes,
-        }
-      : { ...EMPTY }
-  );
+
+  const [form, setForm] = useState<Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity">>(() => {
+    if (ticket) {
+      return {
+        ticketId: ticket.ticketId,
+        title: ticket.title,
+        createdAt: ticket.createdAt,
+        conceptNoteDate: ticket.conceptNoteDate,
+        conceptNoteSameAsCreated: ticket.conceptNoteSameAsCreated,
+        brdCreationDate: ticket.brdCreationDate,
+        brdApprovalDate: ticket.brdApprovalDate,
+        commercialApprovalLog: ticket.commercialApprovalLog,
+        kslReleaseDate: ticket.kslReleaseDate || "",
+        stagingDate: ticket.stagingDate,
+        qaStartDate: ticket.qaStartDate || "",
+        qaDate: ticket.qaDate,
+        uatDate: ticket.uatDate,
+        goLiveDate: ticket.goLiveDate,
+        currentStage: ticket.currentStage,
+        stageOverride: Boolean(ticket.stageOverride),
+        notes: ticket.notes,
+        responsibleParty:
+          ticket.responsibleParty || deriveResponsibleParty(ticket.currentStage, ticket),
+        responsiblePartyOverride: Boolean(ticket.responsiblePartyOverride),
+        functionalOwner: ticket.functionalOwner || "",
+      };
+    }
+    const initStage: Stage = "Concept";
+    return {
+      ...EMPTY,
+      responsibleParty: deriveResponsibleParty(initStage),
+    };
+  });
+
+  const [allOwners, setAllOwners] = useState<string[]>(() => {
+    try {
+      const stored = localStorage.getItem(CUSTOM_OWNERS_KEY);
+      const custom: string[] = stored ? JSON.parse(stored) : [];
+      return Array.from(new Set([...DEFAULT_FUNCTIONAL_OWNERS, ...custom]));
+    } catch {
+      return DEFAULT_FUNCTIONAL_OWNERS;
+    }
+  });
+
+  const [showAddOwnerModal, setShowAddOwnerModal] = useState(false);
+  const [newOwnerInput, setNewOwnerInput] = useState("");
+
+  const [showRemarksModal, setShowRemarksModal] = useState(false);
+  const [remarksModalDraft, setRemarksModalDraft] = useState("");
 
   const [idType, setIdType] = useState<"ngn" | "project">(() => {
     if (!ticket?.ticketId) return "ngn";
@@ -106,8 +140,12 @@ export default function TicketModal({
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        if (duplicateModalInfo) {
+        if (showRemarksModal) {
+          setShowRemarksModal(false);
+        } else if (duplicateModalInfo) {
           setDuplicateModalInfo(null);
+        } else if (showAddOwnerModal) {
+          setShowAddOwnerModal(false);
         } else {
           onClose();
         }
@@ -115,13 +153,18 @@ export default function TicketModal({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [duplicateModalInfo, onClose]);
+  }, [showRemarksModal, duplicateModalInfo, showAddOwnerModal, onClose]);
 
-  // Dynamically calculate currentStage based on dates whenever dates change, unless overridden
   useEffect(() => {
+    let nextStage = form.currentStage;
     if (!form.stageOverride) {
-      const derived = deriveStage(form);
-      setForm((f) => ({ ...f, currentStage: derived }));
+      nextStage = deriveStage(form);
+      setForm((f) => ({ ...f, currentStage: nextStage }));
+    }
+
+    if (!form.responsiblePartyOverride) {
+      const derivedParty = deriveResponsibleParty(nextStage, form);
+      setForm((f) => ({ ...f, responsibleParty: derivedParty }));
     }
   }, [
     form.conceptNoteDate,
@@ -135,6 +178,7 @@ export default function TicketModal({
     form.uatDate,
     form.goLiveDate,
     form.stageOverride,
+    form.responsiblePartyOverride,
   ]);
 
   useEffect(() => {
@@ -195,8 +239,50 @@ export default function TicketModal({
       setForm((f) => ({ ...f, stageOverride: true }));
     } else {
       const derived = deriveStage(form);
-      setForm((f) => ({ ...f, stageOverride: false, currentStage: derived }));
+      const party = !form.responsiblePartyOverride ? deriveResponsibleParty(derived, form) : form.responsibleParty;
+      setForm((f) => ({ ...f, stageOverride: false, currentStage: derived, responsibleParty: party }));
     }
+  }
+
+  function handleToggleResponsibleOverride(override: boolean) {
+    if (readOnly) return;
+    if (override) {
+      setForm((f) => ({ ...f, responsiblePartyOverride: true }));
+    } else {
+      const derived = deriveResponsibleParty(form.currentStage, form);
+      setForm((f) => ({ ...f, responsiblePartyOverride: false, responsibleParty: derived }));
+    }
+  }
+
+  function handleSaveNewOwner() {
+    const trimmed = newOwnerInput.trim();
+    if (!trimmed) return;
+    if (!allOwners.includes(trimmed)) {
+      const updated = [...allOwners, trimmed];
+      setAllOwners(updated);
+      try {
+        const stored = localStorage.getItem(CUSTOM_OWNERS_KEY);
+        const existingCustom: string[] = stored ? JSON.parse(stored) : [];
+        if (!existingCustom.includes(trimmed)) {
+          localStorage.setItem(CUSTOM_OWNERS_KEY, JSON.stringify([...existingCustom, trimmed]));
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    set("functionalOwner", trimmed);
+    setNewOwnerInput("");
+    setShowAddOwnerModal(false);
+  }
+
+  function openRemarksModal() {
+    setRemarksModalDraft(form.notes || "");
+    setShowRemarksModal(true);
+  }
+
+  function saveRemarksModal() {
+    set("notes", remarksModalDraft.trim());
+    setShowRemarksModal(false);
   }
 
   function validateChronology(currentForm: typeof form): Record<string, string> {
@@ -488,11 +574,11 @@ export default function TicketModal({
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors cursor-default relative"
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden transition-colors cursor-default relative"
       >
         {/* Modal header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
@@ -505,6 +591,17 @@ export default function TicketModal({
             >
               <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
               {form.currentStage}
+            </span>
+            <span
+              className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${
+                form.responsibleParty === "KonaSL"
+                  ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
+                  : form.responsibleParty === "Nagad"
+                  ? "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+                  : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-white/10"
+              }`}
+            >
+              {form.responsibleParty || "Unassigned"}
             </span>
             {readOnly && (
               <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded-md">
@@ -522,11 +619,11 @@ export default function TicketModal({
 
         {/* Scrollable body */}
         <div ref={bodyContainerRef} className="overflow-y-auto flex-1 px-6 py-5 space-y-6">
-          {/* Identity */}
+          {/* Identity & Ownership */}
           <section>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                Identity
+                Identity & Ownership
               </h3>
               {!readOnly && (
                 <div className="flex bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200 dark:border-white/8">
@@ -561,7 +658,7 @@ export default function TicketModal({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 mb-3">
               <div data-field="ticketId">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   {idType === "ngn" ? "Ticket ID" : "Project Identifier"}{" "}
@@ -597,6 +694,98 @@ export default function TicketModal({
                 {errors.title && (
                   <p className="text-red-500 text-xs mt-1 font-medium">{errors.title}</p>
                 )}
+              </div>
+            </div>
+
+            {/* Requirement Functional Owner & Responsible Party */}
+            <div className="grid grid-cols-2 gap-3 bg-slate-50/70 dark:bg-zinc-800/40 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
+              {/* Functional Owner */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Requirement Functional Owner
+                  </label>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddOwnerModal(true)}
+                      className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
+                    >
+                      + Add New
+                    </button>
+                  )}
+                </div>
+                <select
+                  disabled={readOnly}
+                  value={form.functionalOwner || ""}
+                  onChange={(e) => set("functionalOwner", e.target.value)}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                >
+                  <option value="">-- Unassigned / None --</option>
+                  {allOwners.map((owner) => (
+                    <option key={owner} value={owner}>
+                      {owner}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Responsible Party & Manual Override */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Current Responsible Party
+                  </label>
+                  {!readOnly && (
+                    <span
+                      className={`text-[10px] font-semibold flex items-center gap-1 ${
+                        !form.responsiblePartyOverride
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          !form.responsiblePartyOverride ? "bg-emerald-500" : "bg-amber-500"
+                        }`}
+                      />
+                      {!form.responsiblePartyOverride ? "Auto derived" : "Manual override"}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <select
+                    disabled={readOnly || !form.responsiblePartyOverride}
+                    value={form.responsibleParty || "Unassigned"}
+                    onChange={(e) => set("responsibleParty", e.target.value as ResponsibleParty)}
+                    className={`w-full bg-white dark:bg-zinc-900 border rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 ${
+                      !form.responsiblePartyOverride
+                        ? "opacity-80 bg-slate-100/80 dark:bg-zinc-800/50 cursor-not-allowed border-slate-200 dark:border-white/5"
+                        : "border-amber-400/50 dark:border-amber-500/40"
+                    }`}
+                  >
+                    {RESPONSIBLE_PARTIES.map((rp) => (
+                      <option key={rp} value={rp}>
+                        {rp}
+                      </option>
+                    ))}
+                  </select>
+
+                  {!readOnly && (
+                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={form.responsiblePartyOverride}
+                        onChange={(e) => handleToggleResponsibleOverride(e.target.checked)}
+                        className="w-3 h-3 accent-amber-600 rounded cursor-pointer"
+                      />
+                      <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">
+                        Override responsible party manually
+                      </span>
+                    </label>
+                  )}
+                </div>
               </div>
             </div>
           </section>
@@ -706,7 +895,7 @@ export default function TicketModal({
                     setAddingEntry(true);
                     setCommercialEntryError("");
                   }}
-                  className="text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 font-semibold transition-colors"
+                  className="text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 font-semibold transition-colors cursor-pointer"
                 >
                   + Add entry
                 </button>
@@ -798,14 +987,14 @@ export default function TicketModal({
                           <div className="flex gap-2 pt-1 justify-end">
                             <button
                               onClick={() => setEditingEntryId(null)}
-                              className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                              className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                             >
                               Cancel
                             </button>
                             <button
                               onClick={saveEditedEntry}
                               disabled={!editEntryForm.date}
-                              className="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors"
+                              className="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
                             >
                               Save
                             </button>
@@ -828,14 +1017,14 @@ export default function TicketModal({
                               <div className="flex items-center gap-2">
                                 <button
                                   onClick={() => startEditingEntry(entry)}
-                                  className="text-slate-400 hover:text-violet-600 dark:text-zinc-400 dark:hover:text-violet-300 text-xs font-medium transition-colors"
+                                  className="text-slate-400 hover:text-violet-600 dark:text-zinc-400 dark:hover:text-violet-300 text-xs font-medium transition-colors cursor-pointer"
                                 >
                                   edit
                                 </button>
                                 <span className="text-slate-300 dark:text-zinc-600">·</span>
                                 <button
                                   onClick={() => removeCommercialEntry(entry.id)}
-                                  className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors"
+                                  className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors cursor-pointer"
                                 >
                                   remove
                                 </button>
@@ -928,14 +1117,14 @@ export default function TicketModal({
                       setAddingEntry(false);
                       setCommercialEntryError("");
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                    className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={addCommercialEntry}
                     disabled={!newEntry.date}
-                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors"
+                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     Add
                   </button>
@@ -1135,18 +1324,47 @@ export default function TicketModal({
                 </div>
               </div>
             </div>
+
+            {/* Remarks Section with Enlarged Popup Trigger */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                Remarks
-              </label>
-              <textarea
-                disabled={readOnly}
-                rows={3}
-                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors resize-none disabled:opacity-75"
-                placeholder="Any context worth remembering…"
-                value={form.notes}
-                onChange={(e) => set("notes", e.target.value)}
-              />
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Remarks
+                </label>
+                <button
+                  type="button"
+                  onClick={openRemarksModal}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 transition-colors cursor-pointer"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="15 3 21 3 21 9" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                  <span>Open in Popup</span>
+                </button>
+              </div>
+
+              <div
+                onClick={openRemarksModal}
+                className="w-full min-h-[5.5rem] bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-sm text-slate-900 dark:text-white cursor-pointer hover:border-violet-500/60 dark:hover:border-violet-500/60 transition-colors relative group select-none"
+                title="Click to open large remarks editor"
+              >
+                {form.notes ? (
+                  <p className="whitespace-pre-wrap text-xs text-slate-800 dark:text-zinc-200 line-clamp-3 leading-relaxed">
+                    {form.notes}
+                  </p>
+                ) : (
+                  <span className="italic text-slate-400 dark:text-zinc-500 text-xs">
+                    Click here to open editor and add remarks…
+                  </span>
+                )}
+                <div className="absolute right-2.5 bottom-2 text-[10px] text-slate-400 dark:text-zinc-500 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-medium flex items-center gap-1 transition-colors">
+                  <span>Click to expand</span>
+                  <span>↗</span>
+                </div>
+              </div>
             </div>
           </section>
         </div>
@@ -1161,13 +1379,13 @@ export default function TicketModal({
               <div className="flex gap-2">
                 <button
                   onClick={() => setConfirmDelete(false)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                  className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={() => ticket && onDelete(ticket.id)}
-                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors shadow-xs"
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
                 >
                   Delete
                 </button>
@@ -1179,7 +1397,7 @@ export default function TicketModal({
                 {!readOnly && !isNew && (
                   <button
                     onClick={() => setConfirmDelete(true)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
                   >
                     Delete ticket
                   </button>
@@ -1188,14 +1406,14 @@ export default function TicketModal({
               <div className="flex gap-2">
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-colors"
+                  className="px-4 py-2 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                 >
                   {readOnly ? "Close" : "Cancel"}
                 </button>
                 {!readOnly && (
                   <button
                     onClick={handleSave}
-                    className="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition-colors shadow-sm shadow-violet-600/30 active:scale-[0.98]"
+                    className="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition-colors shadow-sm shadow-violet-600/30 active:scale-[0.98] cursor-pointer"
                   >
                     {isNew ? "Create ticket" : "Save changes"}
                   </button>
@@ -1204,6 +1422,126 @@ export default function TicketModal({
             </div>
           )}
         </div>
+
+        {/* Large Remarks Popup Modal */}
+        {showRemarksModal && (
+          <div
+            onClick={() => setShowRemarksModal(false)}
+            className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 cursor-default animate-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-4 flex-shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center font-bold text-sm">
+                    ✎
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Edit Remarks
+                    </h3>
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                      {form.ticketId || "New Ticket"}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRemarksModal(false)}
+                  className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors text-lg cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="flex-1 flex flex-col space-y-2 mb-4">
+                <label className="text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider">
+                  Remarks / Meeting Context / Notes
+                </label>
+                <textarea
+                  rows={14}
+                  autoFocus
+                  disabled={readOnly}
+                  value={remarksModalDraft}
+                  onChange={(e) => setRemarksModalDraft(e.target.value)}
+                  placeholder="Enter detailed remarks, notes, blockers, or context for this ticket..."
+                  className="w-full flex-1 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors resize-none leading-relaxed"
+                />
+                <div className="flex justify-between items-center text-[11px] text-slate-400 dark:text-zinc-500 px-1">
+                  <span>Press Escape to close without saving</span>
+                  <span>{remarksModalDraft.length} characters</span>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-white/8 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowRemarksModal(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={saveRemarksModal}
+                    className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-all shadow-sm shadow-violet-600/30 cursor-pointer"
+                  >
+                    Save Remarks
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Add Custom Functional Owner Modal Popup */}
+        {showAddOwnerModal && (
+          <div
+            onClick={() => setShowAddOwnerModal(false)}
+            className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 cursor-default animate-in zoom-in-95 duration-150"
+            >
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-1">
+                Add Functional Owner Option
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mb-4">
+                This option will be saved in your system for this and future tickets.
+              </p>
+              <input
+                type="text"
+                autoFocus
+                placeholder="e.g. Nagad Treasury Team"
+                value={newOwnerInput}
+                onChange={(e) => setNewOwnerInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSaveNewOwner()}
+                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 mb-4"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddOwnerModal(false)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 text-xs font-semibold text-slate-600 dark:text-zinc-400 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!newOwnerInput.trim()}
+                  onClick={handleSaveNewOwner}
+                  className="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Save & Select
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Duplicate Ticket Alert Modal Popup */}
         {duplicateModalInfo && (
@@ -1233,7 +1571,7 @@ export default function TicketModal({
               <button
                 type="button"
                 onClick={() => setDuplicateModalInfo(null)}
-                className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white transition-all shadow-sm shadow-amber-600/25 active:scale-[0.98]"
+                className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white transition-all shadow-sm shadow-amber-600/25 active:scale-[0.98] cursor-pointer"
               >
                 Go Back
               </button>
