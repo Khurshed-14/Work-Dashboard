@@ -21,9 +21,9 @@ interface Props {
 }
 
 type SortKey =
-  | "isRoadmapActivity"
   | "ticketId"
   | "title"
+  | "isRoadmapActivity"
   | "responsibleParty"
   | "functionalOwner"
   | "currentStage"
@@ -471,7 +471,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
       </div>
 
       {/* Record Count Header */}
-      <div className="flex-shrink-0 px-3 sm:px-6 pt-2 sm:pt-3 pb-1 flex items-center justify-between">
+      <div className="flex-shrink-0 px-4 sm:px-6 pt-2 sm:pt-3 pb-1 flex items-center justify-between">
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
           {filtered.length} record{filtered.length !== 1 ? "s" : ""}
           {stageFilter !== "All" || isFilteringActive ? " — filtered" : ""}
@@ -495,18 +495,18 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         )}
       </div>
 
-      {/* Main Table with sticky Ticket ID & smooth horizontal scroll */}
+      {/* Main Table: Sticky ID (left-0) and Sticky Title (left-32) */}
       {filtered.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-sm">
           No records match the current filters.
         </div>
       ) : (
-        <div className="flex-1 overflow-auto px-3 sm:px-6 pb-6">
+        <div className="flex-1 overflow-auto pb-6">
           <table className="w-full text-xs sm:text-sm border-collapse table-fixed min-w-[2180px]">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-20">
               <tr className="border-b border-slate-200 dark:border-white/8">
-                <SortTh col="isRoadmapActivity" label="Roadmap" width="w-20" />
-                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-28 whitespace-nowrap shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)]">
+                {/* 1. Locked Ticket ID Column (flush left edge) */}
+                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 w-32 whitespace-nowrap">
                   <button
                     onClick={() => toggleSort("ticketId")}
                     className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors"
@@ -515,7 +515,19 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                     {sortKey === "ticketId" && <span>{sortAsc ? "↑" : "↓"}</span>}
                   </button>
                 </th>
-                <SortTh col="title" label="Title" width="w-64" />
+
+                {/* 2. Locked Title Column (adjacent to ID, with border & shadow to block horizontal scrolling bleed) */}
+                <th className="sticky left-32 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-64 whitespace-nowrap shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
+                  <button
+                    onClick={() => toggleSort("title")}
+                    className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors"
+                  >
+                    <span>Title</span>
+                    {sortKey === "title" && <span>{sortAsc ? "↑" : "↓"}</span>}
+                  </button>
+                </th>
+
+                <SortTh col="isRoadmapActivity" label="Roadmap" width="w-20" />
                 <SortTh col="responsibleParty" label="Responsible" width="w-32" />
                 <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
                 <SortTh col="currentStage" label="Stage" width="w-44" />
@@ -540,7 +552,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                     Remarks
                   </span>
                 </th>
-                <th className="text-right py-2.5 sm:py-3 px-3 w-24 whitespace-nowrap">
+                <th className="text-right py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 w-28 whitespace-nowrap">
                   <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                     Actions
                   </span>
@@ -564,6 +576,21 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                     onClick={() => onOpen(t)}
                     className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
                   >
+                    {/* 1. Locked ID: Solid background matching container */}
+                    <td className="sticky left-0 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 align-middle w-32 whitespace-nowrap">
+                      <span className="font-mono text-xs text-slate-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-semibold transition-colors">
+                        {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
+                      </span>
+                    </td>
+
+                    {/* 2. Locked Title: Solid background, right shadow & divider */}
+                    <td className="sticky left-32 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 px-3 align-middle w-64 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
+                        {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
+                      </span>
+                    </td>
+
+                    {/* 3. Roadmap Checkbox */}
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-20" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
@@ -602,19 +629,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                           {t.isRoadmapActivity ? "Yes" : "No"}
                         </span>
                       </button>
-                    </td>
-
-                    {/* Pinned / Frozen Ticket ID column for mobile scrolling */}
-                    <td className="sticky left-0 bg-white dark:bg-zinc-950 group-hover:bg-slate-100/90 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)]">
-                      <span className="font-mono text-xs text-slate-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-semibold transition-colors">
-                        {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
-                      </span>
-                    </td>
-
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-64">
-                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
-                        {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
-                      </span>
                     </td>
 
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap">
@@ -688,7 +702,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       </button>
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-24 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 align-middle w-28 text-right" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => onOpenGantt(t)}

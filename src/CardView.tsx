@@ -153,23 +153,45 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
 
 export default function CardView({ tickets, readOnly = false, onOpen, onOpenGantt, onDeleteAll }: Props) {
   const [sortMode, setSortMode] = useState<SortMode>("ngn");
+  const [sortAsc, setSortAsc] = useState<boolean>(true);
+
+  function handleSortSelect(mode: SortMode) {
+    if (sortMode === mode) {
+      setSortAsc((prev) => !prev);
+    } else {
+      setSortMode(mode);
+      setSortAsc(true);
+    }
+  }
 
   const sorted = [...tickets].sort((a, b) => {
+    let cmp = 0;
     switch (sortMode) {
       case "ngn": {
         const numA = extractTicketNumber(a.ticketId);
         const numB = extractTicketNumber(b.ticketId);
-        if (numA !== numB) return numA - numB;
-        return a.ticketId.localeCompare(b.ticketId);
+        if (numA !== numB) {
+          cmp = numA - numB;
+        } else {
+          cmp = a.ticketId.localeCompare(b.ticketId);
+        }
+        return sortAsc ? cmp : -cmp;
       }
       case "newest":
-        return b.createdTimestamp - a.createdTimestamp;
+        return sortAsc
+          ? b.createdTimestamp - a.createdTimestamp
+          : a.createdTimestamp - b.createdTimestamp;
       case "oldest":
-        return a.createdTimestamp - b.createdTimestamp;
-      case "stage":
-        return STAGE_ORDER.indexOf(a.currentStage) - STAGE_ORDER.indexOf(b.currentStage);
+        return sortAsc
+          ? a.createdTimestamp - b.createdTimestamp
+          : b.createdTimestamp - a.createdTimestamp;
+      case "stage": {
+        cmp = STAGE_ORDER.indexOf(a.currentStage) - STAGE_ORDER.indexOf(b.currentStage);
+        return sortAsc ? cmp : -cmp;
+      }
       case "alpha":
-        return a.title.localeCompare(b.title);
+        cmp = a.title.localeCompare(b.title);
+        return sortAsc ? cmp : -cmp;
     }
   });
 
@@ -201,19 +223,27 @@ export default function CardView({ tickets, readOnly = false, onOpen, onOpenGant
     <div className="flex-1 overflow-y-auto px-6 py-5">
       <div className="flex items-center gap-1 mb-5 flex-wrap">
         <span className="text-xs text-slate-500 dark:text-zinc-500 mr-1 font-medium">Sort:</span>
-        {SORT_OPTS.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => setSortMode(o.key)}
-            className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
-              sortMode === o.key
-                ? "bg-slate-900 text-white dark:bg-zinc-700 dark:text-white"
-                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
+        {SORT_OPTS.map((o) => {
+          const isActive = sortMode === o.key;
+          return (
+            <button
+              key={o.key}
+              onClick={() => handleSortSelect(o.key)}
+              className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                isActive
+                  ? "bg-slate-900 text-white dark:bg-zinc-700 dark:text-white"
+                  : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
+              }`}
+            >
+              <span>{o.label}</span>
+              {isActive && (
+                <span className="text-[10px] opacity-80">
+                  {sortAsc ? "↑" : "↓"}
+                </span>
+              )}
+            </button>
+          );
+        })}
 
         <div className="ml-auto flex items-center gap-3">
           <span className="text-xs text-slate-500 dark:text-zinc-500 tabular-nums font-medium">
