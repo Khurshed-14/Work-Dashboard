@@ -1516,7 +1516,7 @@ export default function TicketModal({
               <input
                 type="text"
                 autoFocus
-                placeholder="e.g. Nagad Treasury Team"
+                placeholder="e.g. Nagad Specific Team"
                 value={newOwnerInput}
                 onChange={(e) => setNewOwnerInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleSaveNewOwner()}

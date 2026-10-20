@@ -156,7 +156,7 @@ export default function ChatbotView({
         <div className="px-6 py-3 border-b border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-zinc-950 flex items-center justify-between flex-shrink-0">
           <span className="text-xs font-semibold text-slate-600 dark:text-zinc-400">
             {queriedTickets === null
-              ? "Type a query above to retrieve records from Supabase"
+              ? "Type a query above to retrieve records"
               : `${displayedTickets.length} ticket${displayedTickets.length !== 1 ? "s" : ""} retrieved`}
           </span>
 
@@ -199,7 +199,7 @@ export default function ChatbotView({
                 Database-Integrated AI Query
               </h4>
               <p className="text-xs max-w-sm">
-                Ask a question in plain English. The agent converts it into targeted Supabase queries and displays the returned tickets below.
+                Ask a question in plain English.
               </p>
             </div>
           ) : displayedTickets.length === 0 ? (
