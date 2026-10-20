@@ -1101,13 +1101,18 @@ export default function App() {
           onOpenGantt={(t) => setGanttTicket(t)}
         />
       ) : (
-        <CalendarView tickets={displayedTickets} onOpen={(t) => setEditingTicket(t)} />
+        <CalendarView 
+          tickets={displayedTickets} 
+          onOpen={(t) => setEditingTicket(t)} 
+          onOpenGantt={(t) => setGanttTicket(t)}
+        />
       )}
 
       {/* Ticket modal */}
       {editingTicket !== undefined && (
         <TicketModal
           ticket={editingTicket}
+          existingTickets={tickets}
           readOnly={isViewer}
           onSave={handleSave}
           onDelete={handleDelete}

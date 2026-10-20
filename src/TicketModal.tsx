@@ -13,6 +13,7 @@ import { deriveStage, formatDate, newId } from "./utils";
 
 interface Props {
   ticket: Ticket | null;
+  existingTickets?: Ticket[];
   readOnly?: boolean;
   onSave: (t: Ticket) => void;
   onDelete: (id: string) => void;
@@ -39,7 +40,14 @@ const EMPTY: Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity"> = {
   notes: "",
 };
 
-export default function TicketModal({ ticket, readOnly = false, onSave, onDelete, onClose }: Props) {
+export default function TicketModal({
+  ticket,
+  existingTickets = [],
+  readOnly = false,
+  onSave,
+  onDelete,
+  onClose,
+}: Props) {
   const isNew = !ticket;
   const [form, setForm] = useState<Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity">>(
     ticket
@@ -71,6 +79,11 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
   });
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [duplicateModalInfo, setDuplicateModalInfo] = useState<{
+    ticketId: string;
+    existingTitle?: string;
+  } | null>(null);
+
   const [newEntry, setNewEntry] = useState<{
     date: string;
     status: CommercialStatus;
@@ -93,12 +106,16 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        onClose();
+        if (duplicateModalInfo) {
+          setDuplicateModalInfo(null);
+        } else {
+          onClose();
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [duplicateModalInfo, onClose]);
 
   // Dynamically calculate currentStage based on dates whenever dates change, unless overridden
   useEffect(() => {
@@ -185,7 +202,6 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
   function validateChronology(currentForm: typeof form): Record<string, string> {
     const errs: Record<string, string> = {};
 
-    // Sequential list of milestones with their labels and dates
     const definedChain: { key: string; label: string; date?: string }[] = [
       { key: "conceptNoteDate", label: "Concept Note", date: currentForm.conceptNoteDate },
       { key: "brdCreationDate", label: "BRD Creation", date: currentForm.brdCreationDate },
@@ -205,7 +221,6 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
       { key: "goLiveDate", label: "Go-Live", date: currentForm.goLiveDate },
     ];
 
-    // Filter to only compare entries where a date actually exists
     const populated = definedChain.filter((item) => Boolean(item.date && item.date.trim()));
 
     for (let i = 1; i < populated.length; i++) {
@@ -217,7 +232,6 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
       }
     }
 
-    // Validate internal chronological order across commercial entries
     if (currentForm.commercialApprovalLog.length > 1) {
       for (let i = 1; i < currentForm.commercialApprovalLog.length; i++) {
         const prevEntry = currentForm.commercialApprovalLog[i - 1];
@@ -234,9 +248,11 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
 
   function validate() {
     const e: Record<string, string> = {};
-    if (!form.ticketId.trim()) {
+    const normalizedTicketId = form.ticketId.trim().toUpperCase();
+
+    if (!normalizedTicketId) {
       e.ticketId = "Ticket ID is required";
-    } else if (idType === "ngn" && !/^NGN-\d{4}$/.test(form.ticketId)) {
+    } else if (idType === "ngn" && !/^NGN-\d{4}$/.test(normalizedTicketId)) {
       e.ticketId = "Must match format NGN-XXXX (e.g. NGN-0001)";
     }
 
@@ -286,12 +302,31 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
 
   function handleSave() {
     if (readOnly) return;
+
+    const normalizedTicketId = form.ticketId.trim().toUpperCase();
+    const duplicate = existingTickets.find(
+      (t) => t.ticketId.toUpperCase() === normalizedTicketId && t.id !== ticket?.id
+    );
+
+    if (duplicate) {
+      setDuplicateModalInfo({
+        ticketId: normalizedTicketId,
+        existingTitle: duplicate.title,
+      });
+      setErrors((prev) => ({
+        ...prev,
+        ticketId: `A ticket with ID "${normalizedTicketId}" already exists.`,
+      }));
+      return;
+    }
+
     const e = validate();
     if (Object.keys(e).length) {
       setErrors(e);
       scrollToFirstError(e);
       return;
     }
+
     const saved: Ticket = {
       id: ticket?.id ?? newId(),
       createdTimestamp: ticket?.createdTimestamp ?? Date.now(),
@@ -457,7 +492,7 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors cursor-default"
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden transition-colors cursor-default relative"
       >
         {/* Modal header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
@@ -1169,6 +1204,42 @@ export default function TicketModal({ ticket, readOnly = false, onSave, onDelete
             </div>
           )}
         </div>
+
+        {/* Duplicate Ticket Alert Modal Popup */}
+        {duplicateModalInfo && (
+          <div
+            onClick={() => setDuplicateModalInfo(null)}
+            className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 text-center cursor-default animate-in zoom-in-95 duration-150"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+                ⚠️
+              </div>
+              <h4 className="text-base font-bold text-slate-900 dark:text-white mb-1">
+                Ticket Already Exists
+              </h4>
+              <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed mb-4">
+                A ticket with ID{" "}
+                <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                  {duplicateModalInfo.ticketId}
+                </span>{" "}
+                already exists in the database
+                {duplicateModalInfo.existingTitle ? ` ("${duplicateModalInfo.existingTitle}")` : ""}.
+                Please choose a distinct ID before saving.
+              </p>
+              <button
+                type="button"
+                onClick={() => setDuplicateModalInfo(null)}
+                className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white transition-all shadow-sm shadow-amber-600/25 active:scale-[0.98]"
+              >
+                Go Back
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

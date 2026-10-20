@@ -10,7 +10,7 @@ interface Props {
   onDeleteAll?: () => void;
 }
 
-type SortMode = "newest" | "oldest" | "stage" | "alpha";
+type SortMode = "ngn" | "newest" | "oldest" | "stage" | "alpha";
 
 const MILESTONE_LABELS = [
   "Concept", "BRD Draft", "BRD Appr.", "Commercial",
@@ -103,6 +103,11 @@ const STAGE_ORDER = [
   "Commercial Approval", "Release from KSL", "Staging", "QA Completion", "UAT", "Projected to Go Live", "Live",
 ];
 
+function extractTicketNumber(idStr: string): number {
+  const match = idStr.match(/\d+/);
+  return match ? parseInt(match[0], 10) : Number.MAX_SAFE_INTEGER;
+}
+
 function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void; onOpenGantt: (t: Ticket) => void }) {
   const meta = STAGE_META[t.currentStage];
   const done = milestonesComplete(t);
@@ -188,10 +193,16 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
 }
 
 export default function CardView({ tickets, readOnly = false, onOpen, onOpenGantt, onDeleteAll }: Props) {
-  const [sortMode, setSortMode] = useState<SortMode>("newest");
+  const [sortMode, setSortMode] = useState<SortMode>("ngn");
 
   const sorted = [...tickets].sort((a, b) => {
     switch (sortMode) {
+      case "ngn": {
+        const numA = extractTicketNumber(a.ticketId);
+        const numB = extractTicketNumber(b.ticketId);
+        if (numA !== numB) return numA - numB;
+        return a.ticketId.localeCompare(b.ticketId);
+      }
       case "newest":
         return b.createdTimestamp - a.createdTimestamp;
       case "oldest":
@@ -212,6 +223,7 @@ export default function CardView({ tickets, readOnly = false, onOpen, onOpenGant
     : [];
 
   const SORT_OPTS: { key: SortMode; label: string }[] = [
+    { key: "ngn", label: "NGN ID" },
     { key: "newest", label: "Newest first" },
     { key: "oldest", label: "Oldest first" },
     { key: "stage", label: "By stage" },
