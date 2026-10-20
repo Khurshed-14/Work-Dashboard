@@ -13,6 +13,7 @@ import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
 import ChangePasswordModal from "./ChangePasswordModal";
+import SplashScreen from "./SplashScreen";
 import { supabase } from "./supabaseClient";
 import {
   fetchTickets,
@@ -196,6 +197,7 @@ export default function App() {
   const [isViewer, setIsViewer] = useState(false);
   const [userEmail, setUserEmail] = useState<string>("");
   const [showNavDrawer, setShowNavDrawer] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -811,16 +813,25 @@ export default function App() {
 
   if (!loggedIn) {
     return (
-      <LoginPage
-        onLogin={() => setLoggedIn(true)}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <>
+        {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+        <LoginPage
+          onLogin={() => {
+            setLoggedIn(true);
+            setShowSplash(true);
+          }}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      </>
     );
   }
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
+      {/* Animated Splash Screen for page refresh and user login */}
+      {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+
       {/* Top bar */}
       <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 z-20">
         <div className="flex items-center justify-between gap-3 px-4 h-13">
@@ -1258,7 +1269,7 @@ export default function App() {
                     Export Tickets to Excel
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-zinc-400">
-                    Choose which tickets and fields to include.
+                    Choose which tickets and fields to include. The <b>SL</b> serial column is always placed first.
                   </p>
                 </div>
               </div>
@@ -1423,6 +1434,13 @@ export default function App() {
                       Deselect All
                     </button>
                   </div>
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-white/5 rounded-xl mb-3 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                  <span className="text-[11px] text-slate-600 dark:text-zinc-300 font-medium">
+                    <b>SL</b> is always locked as the first column in the spreadsheet.
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
