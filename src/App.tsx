@@ -154,7 +154,7 @@ interface ExportColumnOption {
 const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
   { key: "ticketId", label: "Ticket ID", getValue: (t) => t.ticketId },
   { key: "title", label: "Title", getValue: (t) => t.title },
-  { key: "responsibleParty", label: "Responsible Party", getValue: (t) => t.responsibleParty || "" },
+  { key: "responsibleParty", label: "Responsible Party", getValue: (t) => t.responsibleParty || "Unassigned" },
   { key: "responsiblePartyOverride", label: "Responsible Party Override", getValue: (t) => (t.responsiblePartyOverride ? "Yes" : "No") },
   { key: "functionalOwner", label: "Requirement Functional Owner", getValue: (t) => t.functionalOwner || "" },
   { key: "currentStage", label: "Current Stage", getValue: (t) => t.currentStage },
@@ -210,7 +210,7 @@ export default function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
 
-  // Advanced Export States
+  // Export Dialog States
   const [exportScope, setExportScope] = useState<"all" | "roadmap" | "selected">("all");
   const [exportSelectedTicketIds, setExportSelectedTicketIds] = useState<string[]>([]);
   const [exportSelectedFieldKeys, setExportSelectedFieldKeys] = useState<string[]>(() =>
@@ -440,7 +440,7 @@ export default function App() {
     updated.currentStage = deriveStage(updated);
     if (!updated.responsiblePartyOverride) {
       const derived = deriveResponsibleParty(updated.currentStage, updated);
-      updated.responsibleParty = (derived as ResponsibleParty) || undefined;
+      updated.responsibleParty = (derived as ResponsibleParty) || "Unassigned";
     }
 
     handleUpdateTicket(updated);
@@ -479,7 +479,7 @@ export default function App() {
     updated.currentStage = deriveStage(updated);
     if (!updated.responsiblePartyOverride) {
       const derived = deriveResponsibleParty(updated.currentStage, updated);
-      updated.responsibleParty = (derived as ResponsibleParty) || undefined;
+      updated.responsibleParty = (derived as ResponsibleParty) || "Unassigned";
     }
 
     handleUpdateTicket(updated);
@@ -588,7 +588,7 @@ export default function App() {
       exportSelectedFieldKeys.includes(col.key)
     );
 
-    // Always include 'SL' as the first column
+    // Always include 'SL' as the first serial column
     const rows = sourceTickets.map((t, index) => {
       const rowData: Record<string, any> = {
         SL: index + 1,
@@ -718,7 +718,7 @@ export default function App() {
 
             const effectiveResponsibleParty = isPartyOverridden && rawResponsibleParty
               ? (rawResponsibleParty.trim() as ResponsibleParty)
-              : ((autoResponsibleParty as ResponsibleParty) || undefined);
+              : (autoResponsibleParty as ResponsibleParty);
 
             return {
               id: `t_${Date.now()}_${i}`,
@@ -828,20 +828,20 @@ export default function App() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
+    <div className="flex flex-col h-[100dvh] w-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
       {/* Animated Splash Screen for page refresh and user login */}
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
 
-      {/* Top bar */}
+      {/* Top bar with mobile-responsive collapse */}
       <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 z-20">
-        <div className="flex items-center justify-between gap-3 px-4 h-13">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 h-13">
           {/* Left section: Hamburger Menu, Branding & Active View */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setShowNavDrawer(true)}
               aria-label="Open navigation menu"
               title="Menu"
-              className="p-2 -ml-1 rounded-xl text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200/80 dark:border-white/8 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer"
+              className="p-1.5 sm:p-2 -ml-1 rounded-xl text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200/80 dark:border-white/8 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer"
             >
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                 <line x1="3" y1="5" x2="17" y2="5" />
@@ -851,7 +851,7 @@ export default function App() {
             </button>
 
             {/* Brand Identity */}
-            <div className="flex items-center gap-2.5 flex-shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
               <div className="w-6 h-6 rounded-md bg-orange-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-orange-600/30">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                   <rect x="1" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.95" />
@@ -873,12 +873,12 @@ export default function App() {
               </div>
             </div>
 
-            <div className="h-4 w-px bg-slate-200 dark:bg-zinc-800 hidden sm:block" />
+            <div className="h-4 w-px bg-slate-200 dark:bg-zinc-800 hidden md:block" />
 
-            {/* Active view indicator & quick switcher trigger */}
+            {/* Active view indicator */}
             <button
               onClick={() => setShowNavDrawer(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/80 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors group cursor-pointer text-left"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/80 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors group cursor-pointer text-left"
               title="Click to switch view"
             >
               <span className="text-xs opacity-70">{currentTabMeta.icon}</span>
@@ -892,9 +892,9 @@ export default function App() {
           </div>
 
           {/* Right section: Search, Roadmap toggle, Theme, Export, Import & New Ticket */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && tab !== "chat" && (
-              <div className="relative w-36 lg:w-48 xl:w-56 hidden md:block">
+              <div className="relative w-32 md:w-44 lg:w-56 hidden sm:block">
                 <svg
                   className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
                   width="12" height="12" viewBox="0 0 13 13" fill="none">
@@ -902,7 +902,7 @@ export default function App() {
                   <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                 </svg>
                 <input
-                  className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2.5 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
+                  className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
                   placeholder="Search…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -915,7 +915,7 @@ export default function App() {
               <button
                 onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
                 title="Show only Roadmap-active tickets"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
                   roadmapOnlyFilter
                     ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
                     : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
@@ -939,7 +939,7 @@ export default function App() {
             <button
               onClick={toggleTheme}
               aria-label="Toggle theme"
-              className="p-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors"
+              className="p-1.5 rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 transition-colors cursor-pointer"
             >
               {theme === "dark" ? (
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -953,10 +953,10 @@ export default function App() {
               )}
             </button>
 
-            {/* Export & Import */}
+            {/* Export & Import (visible on tablet and desktop) */}
             <button
               onClick={openExportModal}
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8 cursor-pointer"
+              className="hidden sm:inline-block px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8 cursor-pointer"
             >
               Export
             </button>
@@ -965,7 +965,7 @@ export default function App() {
               <>
                 <button
                   onClick={() => importRef.current?.click()}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8 cursor-pointer"
+                  className="hidden sm:inline-block px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8 cursor-pointer"
                 >
                   Import
                 </button>
@@ -982,17 +982,17 @@ export default function App() {
             {!isViewer && (
               <button
                 onClick={() => setEditingTicket(null)}
-                className="flex items-center gap-1 px-3 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0 cursor-pointer"
+                className="flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0 cursor-pointer"
               >
                 <span className="text-sm leading-none font-bold">+</span>
-                <span>New Ticket</span>
+                <span className="hidden sm:inline">New Ticket</span>
               </button>
             )}
           </div>
         </div>
       </header>
 
-      {/* Slide-over Navigation Drawer */}
+      {/* Slide-over Navigation Drawer with responsive export & import triggers */}
       {showNavDrawer && (
         <div
           onClick={() => setShowNavDrawer(false)}
@@ -1000,9 +1000,9 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-72 sm:w-80 h-full bg-white dark:bg-zinc-900 border-r border-slate-200 dark:border-white/10 shadow-2xl flex flex-col p-5 overflow-y-auto cursor-default animate-in slide-in-from-left duration-200"
+            className="w-72 sm:w-80 h-full bg-white dark:bg-zinc-900 border-r border-slate-200 dark:border-white/10 shadow-2xl flex flex-col p-4 sm:p-5 overflow-y-auto cursor-default animate-in slide-in-from-left duration-200"
           >
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-white/8 mb-3">
+            <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100 dark:border-white/8 mb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-orange-600 flex items-center justify-center shadow-sm shadow-orange-600/30 text-white font-bold text-xs">
                   NGN
@@ -1020,7 +1020,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="space-y-1.5 flex-1 py-1">
+            <div className="space-y-1 sm:space-y-1.5 flex-1 py-1">
               {NAV_ITEMS.map(({ key, label, icon, description }) => {
                 const isActive = tab === key;
                 return (
@@ -1030,14 +1030,14 @@ export default function App() {
                       setTab(key);
                       setShowNavDrawer(false);
                     }}
-                    className={`w-full text-left p-3 rounded-xl border transition-all flex items-start gap-3 group cursor-pointer ${
+                    className={`w-full text-left p-2.5 sm:p-3 rounded-xl border transition-all flex items-start gap-2.5 sm:gap-3 group cursor-pointer ${
                       isActive
                         ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500/40 text-orange-950 dark:text-orange-200 shadow-xs"
                         : "bg-white dark:bg-zinc-900/50 hover:bg-slate-50 dark:hover:bg-zinc-800/80 border-transparent hover:border-slate-200 dark:hover:border-white/8 text-slate-700 dark:text-zinc-300"
                     }`}
                   >
                     <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0 transition-colors ${
+                      className={`w-7 sm:w-8 h-7 sm:h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0 transition-colors ${
                         isActive
                           ? "bg-orange-600 text-white shadow-xs shadow-orange-600/30"
                           : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 group-hover:bg-slate-200 dark:group-hover:bg-zinc-700"
@@ -1063,10 +1063,38 @@ export default function App() {
               })}
             </div>
 
-            <div className="pt-4 border-t border-slate-100 dark:border-white/8 mt-2 space-y-2.5">
-              <div className="bg-slate-50 dark:bg-zinc-800/60 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center flex-shrink-0 font-bold text-xs">
+            {/* Mobile Actions: Export & Import */}
+            <div className="sm:hidden pt-2 border-t border-slate-100 dark:border-white/8 space-y-1.5">
+              <button
+                onClick={() => {
+                  setShowNavDrawer(false);
+                  openExportModal();
+                }}
+                className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors flex items-center gap-2"
+              >
+                <span>📥</span>
+                <span>Export Tickets to Excel</span>
+              </button>
+
+              {!isViewer && (
+                <button
+                  onClick={() => {
+                    setShowNavDrawer(false);
+                    importRef.current?.click();
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors flex items-center gap-2"
+                >
+                  <span>📤</span>
+                  <span>Import Spreadsheet</span>
+                </button>
+              )}
+            </div>
+
+            {/* Account Info */}
+            <div className="pt-3 border-t border-slate-100 dark:border-white/8 mt-2 space-y-2">
+              <div className="bg-slate-50 dark:bg-zinc-800/60 p-2.5 sm:p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
+                <div className="flex items-center gap-2 sm:gap-2.5">
+                  <div className="w-7 sm:w-8 h-7 sm:h-8 rounded-lg bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center flex-shrink-0 font-bold text-xs">
                     {userEmail ? userEmail.slice(0, 2).toUpperCase() : "U"}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -1093,7 +1121,7 @@ export default function App() {
                     setShowNavDrawer(false);
                     setShowChangePassword(true);
                   }}
-                  className="w-full text-left px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer"
+                  className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400 dark:text-zinc-500">
                     <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -1105,7 +1133,7 @@ export default function App() {
 
               <button
                 onClick={handleLogout}
-                className="w-full text-left px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors flex items-center gap-2.5 cursor-pointer"
+                className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -1119,7 +1147,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Main content */}
+      {/* Main content viewport */}
       {isLoading ? (
         <div className="flex-1 flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400">
           <svg className="animate-spin w-6 h-6 mb-3 text-orange-600" viewBox="0 0 24 24" fill="none">
@@ -1129,7 +1157,7 @@ export default function App() {
           <span className="text-xs font-medium tracking-wide">Syncing with Supabase…</span>
         </div>
       ) : displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && tab !== "chat" ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+        <div className="flex-1 flex flex-col items-center justify-center text-center px-4 sm:px-6">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 shadow-xs flex items-center justify-center mb-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
               <rect x="3" y="3" width="8" height="8" rx="1.5" stroke="#94a3b8" strokeWidth="1.5" />
@@ -1147,7 +1175,7 @@ export default function App() {
           {!isViewer && (
             <button
               onClick={() => setEditingTicket(null)}
-              className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-orange-600/30"
+              className="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-sm font-semibold text-white transition-colors shadow-lg shadow-orange-600/30 cursor-pointer"
             >
               + New Ticket
             </button>
@@ -1223,16 +1251,16 @@ export default function App() {
       {ganttTicket && (
         <div 
           onClick={() => setGanttTicket(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm cursor-pointer"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden cursor-default"
+            className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden cursor-default max-h-[90dvh]"
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3">
                 <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">{ganttTicket.ticketId}</span>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{ganttTicket.title}</h3>
+                <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate max-w-xs sm:max-w-md">{ganttTicket.title}</h3>
               </div>
               <button
                 onClick={() => setGanttTicket(null)}
@@ -1241,34 +1269,34 @@ export default function App() {
                 ×
               </button>
             </div>
-            <div className="p-6">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
               <TicketGantt ticket={ganttTicket} />
             </div>
           </div>
         </div>
       )}
 
-      {/* Enhanced Custom Export Selection Modal */}
+      {/* Custom Export Modal */}
       {showExportModal && (
         <div
           onClick={() => setShowExportModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default max-h-[90vh] flex flex-col"
+            className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6 overflow-hidden cursor-default max-h-[90dvh] flex flex-col"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-4 flex-shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 sm:mb-4 flex-shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3">
+                <div className="w-9 sm:w-10 h-9 sm:h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
                   📥
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     Export Tickets to Excel
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400">
                     Choose which tickets and fields to include. The <b>SL</b> serial column is always placed first.
                   </p>
                 </div>
@@ -1281,14 +1309,14 @@ export default function App() {
               </button>
             </div>
 
-            {/* Scrollable Configuration Body */}
-            <div className="flex-1 overflow-y-auto space-y-5 pr-1 text-xs">
-              {/* Step 1: Ticket Selection Scope */}
+            {/* Configuration Body */}
+            <div className="flex-1 overflow-y-auto space-y-4 sm:space-y-5 pr-1 text-xs">
+              {/* Step 1: Scope */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-2">
                   1. Choose Which Tickets to Export
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setExportScope("all")}
@@ -1338,36 +1366,36 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Specific Tickets Picker if 'selected' chosen */}
+              {/* Specific Tickets Picker */}
               {exportScope === "selected" && (
-                <div className="bg-slate-50 dark:bg-zinc-800/50 p-3.5 rounded-xl border border-slate-200 dark:border-white/8 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="bg-slate-50 dark:bg-zinc-800/50 p-3 rounded-xl border border-slate-200 dark:border-white/8 space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <input
                       type="text"
-                      placeholder="Search ticket ID, title, or functional owner…"
+                      placeholder="Search ticket ID or title…"
                       value={exportTicketSearch}
                       onChange={(e) => setExportTicketSearch(e.target.value)}
-                      className="flex-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:border-orange-500"
+                      className="w-full sm:flex-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:border-orange-500"
                     />
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <div className="flex items-center gap-1.5 justify-end">
                       <button
                         type="button"
                         onClick={() => setExportSelectedTicketIds(tickets.map((t) => t.id))}
-                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-semibold hover:bg-slate-300"
+                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10.5px] font-semibold hover:bg-slate-300"
                       >
                         Select All
                       </button>
                       <button
                         type="button"
                         onClick={() => setExportSelectedTicketIds([])}
-                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-semibold hover:bg-slate-300"
+                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10.5px] font-semibold hover:bg-slate-300"
                       >
                         Deselect All
                       </button>
                     </div>
                   </div>
 
-                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5 border border-slate-200 dark:border-white/5 rounded-lg bg-white dark:bg-zinc-900">
+                  <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5 border border-slate-200 dark:border-white/5 rounded-lg bg-white dark:bg-zinc-900">
                     {exportFilteredTickets.length === 0 ? (
                       <div className="p-3 text-center text-slate-400 text-xs">No tickets match search.</div>
                     ) : (
@@ -1376,7 +1404,7 @@ export default function App() {
                         return (
                           <label
                             key={t.id}
-                            className="flex items-center gap-2.5 p-2 hover:bg-slate-50 dark:hover:bg-zinc-800/60 cursor-pointer transition-colors"
+                            className="flex items-center gap-2 p-2 hover:bg-slate-50 dark:hover:bg-zinc-800/60 cursor-pointer transition-colors"
                           >
                             <input
                               type="checkbox"
@@ -1396,11 +1424,6 @@ export default function App() {
                             <span className="text-slate-800 dark:text-zinc-200 truncate flex-1 font-medium">
                               {t.title}
                             </span>
-                            {t.functionalOwner && (
-                              <span className="text-[10px] text-slate-400 dark:text-zinc-500 whitespace-nowrap hidden sm:inline">
-                                {t.functionalOwner}
-                              </span>
-                            )}
                           </label>
                         );
                       })
@@ -1409,7 +1432,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* Step 2: Choose Columns/Fields to Export */}
+              {/* Step 2: Choose Columns/Fields */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
@@ -1436,14 +1459,14 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-white/5 rounded-xl mb-3 flex items-center gap-2">
+                <div className="p-2.5 bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-white/5 rounded-xl mb-2.5 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
                   <span className="text-[11px] text-slate-600 dark:text-zinc-300 font-medium">
                     <b>SL</b> is always locked as the first column in the spreadsheet.
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                   {EXPORT_AVAILABLE_COLUMNS.map((col) => {
                     const isChecked = exportSelectedFieldKeys.includes(col.key);
                     return (
@@ -1476,21 +1499,21 @@ export default function App() {
             </div>
 
             {/* Modal Footer */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-white/8 mt-4 flex-shrink-0">
-              <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+            <div className="flex items-center justify-between pt-3 sm:pt-4 border-t border-slate-100 dark:border-white/8 mt-3 sm:mt-4 flex-shrink-0">
+              <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 font-medium truncate max-w-[150px] sm:max-w-none">
                 {exportScope === "all"
                   ? `${tickets.length} tickets`
                   : exportScope === "roadmap"
                   ? `${roadmapCount} tickets`
                   : `${exportSelectedTicketIds.length} tickets`}{" "}
-                · {exportSelectedFieldKeys.length + 1} columns (including SL)
+                · {exportSelectedFieldKeys.length + 1} columns
               </span>
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowExportModal(false)}
-                  className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors"
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1501,7 +1524,7 @@ export default function App() {
                     exportSelectedFieldKeys.length === 0 ||
                     (exportScope === "selected" && exportSelectedTicketIds.length === 0)
                   }
-                  className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-all shadow-sm shadow-orange-600/30"
+                  className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-all shadow-sm shadow-orange-600/30 cursor-pointer"
                 >
                   Download Excel
                 </button>
@@ -1520,11 +1543,11 @@ export default function App() {
       {!isViewer && showClearConfirm && (
         <div 
           onClick={() => setShowClearConfirm(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden cursor-default"
           >
             <div className="flex items-center gap-3 mb-3">
               <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/50 flex items-center justify-center text-red-600 dark:text-red-400 flex-shrink-0">
@@ -1553,13 +1576,13 @@ export default function App() {
             <div className="flex items-center justify-end gap-2.5">
               <button
                 onClick={() => setShowClearConfirm(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleClearAll}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-[0.98]"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-[0.98] cursor-pointer"
               >
                 Yes, Delete All Records
               </button>
@@ -1572,11 +1595,11 @@ export default function App() {
       {!isViewer && duePrompt && (
         <div 
           onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
         >
           <div 
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden cursor-default"
           >
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400">
@@ -1617,14 +1640,14 @@ export default function App() {
                 <div className="flex justify-end gap-2 pt-1">
                   <button
                     onClick={() => setIsRescheduling(false)}
-                    className="px-3 py-1 text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-800"
+                    className="px-3 py-1 text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-800 cursor-pointer"
                   >
                     Back
                   </button>
                   <button
                     onClick={() => handleSaveReschedule(duePrompt)}
                     disabled={!rescheduleDate}
-                    className="px-3 py-1 bg-violet-600 hover:bg-violet-500 text-white rounded-lg text-xs font-semibold"
+                    className="px-3 py-1 bg-violet-600 hover:bg-violet-500 text-white rounded-lg text-xs font-semibold cursor-pointer"
                   >
                     Save Reschedule
                   </button>
@@ -1634,20 +1657,20 @@ export default function App() {
               <div className="flex flex-col gap-2 mb-2">
                 <button
                   onClick={() => handleConfirmPromptSuccess(duePrompt)}
-                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/25 active:scale-[0.98]"
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/25 active:scale-[0.98] cursor-pointer"
                 >
                   ✓ advance to {duePrompt.nextStageName}
                 </button>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setIsRescheduling(true)}
-                    className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-semibold transition-colors"
+                    className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer"
                   >
                     update target date
                   </button>
                   <button
                     onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}
-                    className="py-2 px-3 rounded-xl text-slate-400 hover:text-slate-600 dark:text-zinc-500 dark:hover:text-zinc-300 text-xs font-medium"
+                    className="py-2 px-3 rounded-xl text-slate-400 hover:text-slate-600 dark:text-zinc-500 dark:hover:text-zinc-300 text-xs font-medium cursor-pointer"
                     title="Remind me next time"
                   >
                     Later

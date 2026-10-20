@@ -52,9 +52,9 @@ function BoardCard({
       onClick={onOpen}
       className={`w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 ${meta.cardAccent} border-l-2 rounded-lg overflow-hidden shadow-xs hover:shadow-md dark:shadow-none hover:border-slate-300 dark:hover:border-white/20 transition-all ${
         readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
-      } group`}
+      } group select-none`}
     >
-      <div className="p-2.5">
+      <div className="p-2 sm:p-2.5">
         <div className="flex items-start justify-between gap-1 mb-1">
           <span className="text-[10px] font-mono font-medium text-slate-500 dark:text-zinc-400 truncate">
             {t.ticketId}
@@ -72,6 +72,26 @@ function BoardCard({
               </span>
             )}
           </p>
+        </div>
+
+        {/* Ownership Tags */}
+        <div className="flex items-center gap-1 mb-1.5 flex-wrap">
+          {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
+            <span
+              className={`text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded border ${
+                t.responsibleParty === "KonaSL"
+                  ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
+                  : "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+              }`}
+            >
+              {t.responsibleParty}
+            </span>
+          )}
+          {t.functionalOwner && (
+            <span className="text-[8.5px] text-slate-500 dark:text-zinc-400 font-medium truncate max-w-[120px]">
+              {t.functionalOwner}
+            </span>
+          )}
         </div>
 
         <div className="w-full h-1 bg-slate-100 dark:bg-zinc-800 rounded-full mb-1.5">
@@ -108,7 +128,7 @@ function BoardCard({
               onOpenGantt();
             }}
             title="Open Gantt Chart"
-            className="flex items-center gap-0.5 text-[8.5px] font-semibold px-1.5 py-0.5 rounded transition-colors flex-shrink-0 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700"
+            className="flex items-center gap-0.5 text-[8.5px] font-semibold px-1.5 py-0.5 rounded transition-colors flex-shrink-0 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700 cursor-pointer"
           >
             <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
               <rect x="0" y="2" width="4" height="2" rx="0.5" fill="currentColor" opacity="0.6" />
@@ -421,7 +441,8 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
 
   return (
     <div className="flex-1 w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
-      <div className="flex gap-1.5 h-full px-3 py-3 w-full overflow-x-auto overflow-y-hidden pb-2">
+      {/* Scrollable Stage Columns Container with snap points for touch devices */}
+      <div className="flex gap-2 sm:gap-2.5 h-full px-2 sm:px-3 py-2 sm:py-3 w-full overflow-x-auto overflow-y-hidden pb-2 snap-x snap-mandatory sm:snap-none">
         {STAGES.map((stage) => {
           const meta = STAGE_META[stage];
           const cards = tickets.filter((t) => t.currentStage === stage);
@@ -433,14 +454,14 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
               onDragOver={!readOnly ? (e) => handleDragOver(e, stage) : undefined}
               onDragLeave={!readOnly ? handleDragLeave : undefined}
               onDrop={!readOnly ? (e) => handleDrop(e, stage) : undefined}
-              className={`flex flex-col flex-1 min-w-[145px] rounded-xl border transition-colors overflow-hidden ${
+              className={`flex flex-col w-[82vw] sm:w-[260px] md:w-[280px] xl:flex-1 flex-shrink-0 snap-center rounded-xl border transition-colors overflow-hidden ${
                 isOver && !readOnly
                   ? "bg-violet-500/10 border-violet-500/50 dark:border-violet-500/40"
                   : "bg-slate-200/60 dark:bg-zinc-900/40 border-slate-200/80 dark:border-white/5"
               }`}
             >
-              <div className="flex items-center justify-between px-2 py-2 border-b border-slate-200/80 dark:border-white/5">
-                <div className="flex items-center gap-1 min-w-0 mr-1">
+              <div className="flex items-center justify-between px-2.5 py-2 border-b border-slate-200/80 dark:border-white/5 flex-shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0 mr-1">
                   <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${meta.dotColor}`} />
                   <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300 truncate" title={stage}>
                     {stage}
@@ -451,7 +472,7 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
                 </span>
               </div>
 
-              <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5 pr-1 space-y-1.5">
+              <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5 sm:p-2 space-y-1.5">
                 {cards.length === 0 && (
                   <div className="text-center py-8 text-slate-400 dark:text-zinc-500 text-[11px] font-medium">
                     No tickets
@@ -477,13 +498,13 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       {!readOnly && pendingMove && (
         <div
           onClick={() => setPendingMove(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 overflow-hidden cursor-default"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-5 overflow-hidden cursor-default max-h-[88dvh] flex flex-col"
           >
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2 flex-shrink-0">
               {pendingMove.error ? (
                 <span className="text-red-500">🚫 Invalid Transition</span>
               ) : pendingMove.isBackward ? (
@@ -493,107 +514,110 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
               )}
             </h3>
 
-            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-3">
-              Move <span className="font-mono font-bold">{pendingMove.ticket.ticketId}</span> from{" "}
-              <span className="font-semibold text-slate-800 dark:text-white">{pendingMove.fromStage}</span> to{" "}
-              <span className="font-semibold text-slate-800 dark:text-white">{pendingMove.toStage}</span>?
-            </p>
+            <div className="flex-1 overflow-y-auto pr-1">
+              <p className="text-xs text-slate-600 dark:text-zinc-300 mb-3">
+                Move <span className="font-mono font-bold">{pendingMove.ticket.ticketId}</span> from{" "}
+                <span className="font-semibold text-slate-800 dark:text-white">{pendingMove.fromStage}</span> to{" "}
+                <span className="font-semibold text-slate-800 dark:text-white">{pendingMove.toStage}</span>?
+              </p>
 
-            {pendingMove.clearedStagesNotice && (
-              <div className="bg-amber-50 dark:bg-amber-950/40 p-3 rounded-lg border border-amber-300 dark:border-amber-700/50 mb-4 text-xs text-amber-800 dark:text-amber-300">
-                {pendingMove.clearedStagesNotice}
-              </div>
-            )}
-
-            {pendingMove.futurePrecedingWarning && (
-              <div className="bg-amber-50 dark:bg-amber-950/40 p-3 rounded-lg border border-amber-300 dark:border-amber-700/50 mb-4 text-xs text-amber-800 dark:text-amber-300">
-                {pendingMove.futurePrecedingWarning}
-              </div>
-            )}
-
-            {pendingMove.error && (
-              <div className="bg-red-50 dark:bg-red-950/40 p-3 rounded-lg border border-red-200 dark:border-red-800/50 mb-4 text-xs text-red-700 dark:text-red-300">
-                {pendingMove.error}
-              </div>
-            )}
-
-            {pendingMove.requiresExplicitDate ? (
-              <div className="mb-4 bg-fuchsia-500/10 border border-fuchsia-500/20 p-3.5 rounded-xl space-y-2">
-                <label className="block text-[11px] font-bold text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
-                  Target Date for {pendingMove.toStage} <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="date"
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  value={pendingMove.targetStageDate}
-                  onChange={(e) => handleStageDateChange(e.target.value)}
-                  className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                />
-                <p className="text-[10px] text-slate-500 dark:text-zinc-400">
-                  {pendingMove.toStage === "Release from KSL"
-                    ? "Specify the planned or actual date for release delivery from KSL."
-                    : "Specify the designated date for this milestone transition."}
-                </p>
-              </div>
-            ) : (
-              !pendingMove.error && (
-                <div className="bg-slate-50 dark:bg-zinc-800/60 p-3 rounded-lg border border-slate-200 dark:border-white/5 mb-4 text-xs text-slate-600 dark:text-zinc-400">
-                  <span className="font-semibold text-slate-700 dark:text-zinc-200">Date Action: </span>
-                  {pendingMove.toStage === "Commercial Approval" ? (
-                    <span>
-                      Appends a new entry to the Commercial Approval Log dated <b>today ({getTodayString()})</b>.
-                    </span>
-                  ) : (
-                    <span>
-                      Updates the <b>{pendingMove.toStage}</b> date to <b>today ({getTodayString()})</b>.
-                    </span>
-                  )}
+              {pendingMove.clearedStagesNotice && (
+                <div className="bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-300 dark:border-amber-700/50 mb-3 text-xs text-amber-800 dark:text-amber-300">
+                  {pendingMove.clearedStagesNotice}
                 </div>
-              )
-            )}
+              )}
 
-            {!pendingMove.error && pendingMove.toStage === "Commercial Approval" && (
-              <div className="mb-4 space-y-3 bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
-                    Select Commercial Status
-                  </label>
-                  <select
-                    value={pendingMove.commercialStatus}
-                    onChange={(e) =>
-                      setPendingMove({
-                        ...pendingMove,
-                        commercialStatus: e.target.value as CommercialStatus,
-                      })
-                    }
-                    className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-                  >
-                    {COMMERCIAL_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>
+              {pendingMove.futurePrecedingWarning && (
+                <div className="bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-300 dark:border-amber-700/50 mb-3 text-xs text-amber-800 dark:text-amber-300">
+                  {pendingMove.futurePrecedingWarning}
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
-                    Note (optional)
+              )}
+
+              {pendingMove.error && (
+                <div className="bg-red-50 dark:bg-red-950/40 p-2.5 rounded-lg border border-red-200 dark:border-red-800/50 mb-3 text-xs text-red-700 dark:text-red-300">
+                  {pendingMove.error}
+                </div>
+              )}
+
+              {pendingMove.requiresExplicitDate ? (
+                <div className="mb-3 bg-fuchsia-500/10 border border-fuchsia-500/20 p-3 rounded-xl space-y-1.5">
+                  <label className="block text-[11px] font-bold text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
+                    Target Date for {pendingMove.toStage} <span className="text-red-500">*</span>
                   </label>
                   <input
-                    type="text"
-                    placeholder="e.g. Returned for revised costing"
-                    value={pendingMove.commercialNote}
-                    onChange={(e) =>
-                      setPendingMove({ ...pendingMove, commercialNote: e.target.value })
-                    }
-                    className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                    type="date"
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    value={pendingMove.targetStageDate}
+                    onChange={(e) => handleStageDateChange(e.target.value)}
+                    className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
                   />
+                  <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                    {pendingMove.toStage === "Release from KSL"
+                      ? "Specify the planned or actual date for release delivery from KSL."
+                      : "Specify the designated date for this milestone transition."}
+                  </p>
                 </div>
-              </div>
-            )}
+              ) : (
+                !pendingMove.error && (
+                  <div className="bg-slate-50 dark:bg-zinc-800/60 p-2.5 rounded-lg border border-slate-200 dark:border-white/5 mb-3 text-xs text-slate-600 dark:text-zinc-400">
+                    <span className="font-semibold text-slate-700 dark:text-zinc-200">Date Action: </span>
+                    {pendingMove.toStage === "Commercial Approval" ? (
+                      <span>
+                        Appends a new entry to the Commercial Approval Log dated <b>today ({getTodayString()})</b>.
+                      </span>
+                    ) : (
+                      <span>
+                        Updates the <b>{pendingMove.toStage}</b> date to <b>today ({getTodayString()})</b>.
+                      </span>
+                    )}
+                  </div>
+                )
+              )}
 
-            <div className="flex items-center justify-end gap-2">
+              {!pendingMove.error && pendingMove.toStage === "Commercial Approval" && (
+                <div className="mb-3 space-y-2.5 bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+                      Select Commercial Status
+                    </label>
+                    <select
+                      value={pendingMove.commercialStatus}
+                      onChange={(e) =>
+                        setPendingMove({
+                          ...pendingMove,
+                          commercialStatus: e.target.value as CommercialStatus,
+                        })
+                      }
+                      className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                    >
+                      {COMMERCIAL_STATUSES.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-1">
+                      Note (optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Returned for revised costing"
+                      value={pendingMove.commercialNote}
+                      onChange={(e) =>
+                        setPendingMove({ ...pendingMove, commercialNote: e.target.value })
+                      }
+                      className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+                    >
+                    </input>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-white/8 mt-2 flex-shrink-0">
               <button
                 onClick={() => setPendingMove(null)}
                 className="px-3.5 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors"

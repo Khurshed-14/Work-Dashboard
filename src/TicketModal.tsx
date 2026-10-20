@@ -574,26 +574,26 @@ export default function TicketModal({
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-10 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden transition-colors cursor-default relative"
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden transition-colors cursor-default relative"
       >
         {/* Modal header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-mono font-medium text-slate-500 dark:text-zinc-400">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <span className="text-xs font-mono font-medium text-slate-500 dark:text-zinc-400 truncate">
               {isNew ? "New ticket" : form.ticketId || "Edit ticket"}
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
+              className={`inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${meta.badgeBg} ${meta.badgeText}`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
-              {form.currentStage}
+              <span className="truncate">{form.currentStage}</span>
             </span>
             <span
-              className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${
+              className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border flex-shrink-0 ${
                 form.responsibleParty === "KonaSL"
                   ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
                   : form.responsibleParty === "Nagad"
@@ -604,24 +604,24 @@ export default function TicketModal({
               {form.responsibleParty || "Unassigned"}
             </span>
             {readOnly && (
-              <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded-md">
+              <span className="text-[9px] sm:text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded-md">
                 Read Only
               </span>
             )}
           </div>
           <button
             onClick={onClose}
-            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/8 text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-white transition-colors text-lg"
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/8 text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-white transition-colors text-lg flex-shrink-0 cursor-pointer"
           >
             ×
           </button>
         </div>
 
-        {/* Scrollable body */}
-        <div ref={bodyContainerRef} className="overflow-y-auto flex-1 px-6 py-5 space-y-6">
+        {/* Scrollable body with responsive single-to-dual column grid */}
+        <div ref={bodyContainerRef} className="overflow-y-auto flex-1 px-4 sm:px-6 py-4 sm:py-5 space-y-5 sm:space-y-6">
           {/* Identity & Ownership */}
           <section>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-2.5 sm:mb-3">
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                 Identity & Ownership
               </h3>
@@ -635,7 +635,7 @@ export default function TicketModal({
                         set("ticketId", "NGN-");
                       }
                     }}
-                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md transition-colors ${
+                    className={`text-[10px] sm:text-[11px] font-semibold px-2 sm:px-2.5 py-0.5 rounded-md transition-colors ${
                       idType === "ngn"
                         ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
                         : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
@@ -646,7 +646,7 @@ export default function TicketModal({
                   <button
                     type="button"
                     onClick={() => setIdType("project")}
-                    className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-md transition-colors ${
+                    className={`text-[10px] sm:text-[11px] font-semibold px-2 sm:px-2.5 py-0.5 rounded-md transition-colors ${
                       idType === "project"
                         ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
                         : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
@@ -658,7 +658,7 @@ export default function TicketModal({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 mb-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
               <div data-field="ticketId">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   {idType === "ngn" ? "Ticket ID" : "Project Identifier"}{" "}
@@ -667,7 +667,7 @@ export default function TicketModal({
                 <input
                   disabled={readOnly}
                   maxLength={idType === "ngn" ? 8 : 24}
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors font-mono font-medium uppercase disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors font-mono font-medium uppercase disabled:opacity-75 ${
                     errors.ticketId ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   placeholder={idType === "ngn" ? "NGN-0001" : "e.g. PROJECT-NAME"}
@@ -684,7 +684,7 @@ export default function TicketModal({
                 </label>
                 <input
                   disabled={readOnly}
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.title ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   placeholder="Short feature or task name"
@@ -698,7 +698,7 @@ export default function TicketModal({
             </div>
 
             {/* Requirement Functional Owner & Responsible Party */}
-            <div className="grid grid-cols-2 gap-3 bg-slate-50/70 dark:bg-zinc-800/40 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/70 dark:bg-zinc-800/40 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
               {/* Functional Owner */}
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -792,10 +792,10 @@ export default function TicketModal({
 
           {/* Concept & BRD dates */}
           <section>
-            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5 sm:mb-3">
               Concept & BRD
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div data-field="createdAt">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Created At
@@ -805,7 +805,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75"
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75"
                   value={form.createdAt}
                   onChange={(e) => handleDateChange("createdAt", e.target.value)}
                 />
@@ -819,7 +819,7 @@ export default function TicketModal({
                   disabled={readOnly || form.conceptNoteSameAsCreated}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.conceptNoteDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.conceptNoteDate}
@@ -851,7 +851,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.brdCreationDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.brdCreationDate}
@@ -870,7 +870,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.brdApprovalDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.brdApprovalDate}
@@ -885,7 +885,7 @@ export default function TicketModal({
 
           {/* Commercial Approval Log */}
           <section data-field="commercialApprovalLog">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-2.5 sm:mb-3">
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                 Commercial Approval Log
               </h3>
@@ -915,9 +915,9 @@ export default function TicketModal({
                   const isEditingThis = editingEntryId === entry.id;
 
                   return (
-                    <div key={entry.id} className="flex items-start gap-3 relative">
+                    <div key={entry.id} className="flex items-start gap-2.5 sm:gap-3 relative">
                       {i < form.commercialApprovalLog.length - 1 && (
-                        <div className="absolute left-[11px] top-6 bottom-0 w-px bg-slate-200 dark:bg-white/8" />
+                        <div className="absolute left-[10px] top-6 bottom-0 w-px bg-slate-200 dark:bg-white/8" />
                       )}
                       <div
                         className={`w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold mt-0.5 ${sm.bg}`}
@@ -932,7 +932,7 @@ export default function TicketModal({
                               {commercialEntryError}
                             </p>
                           )}
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
                                 Date
@@ -1001,14 +1001,14 @@ export default function TicketModal({
                           </div>
                         </div>
                       ) : (
-                        <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-lg px-3 py-2">
+                        <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 sm:px-3 py-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <span className="text-xs text-slate-700 dark:text-zinc-300 font-mono font-medium">
                                 {formatDate(entry.date)}
                               </span>
                               <span
-                                className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${sm.bg} ${sm.text}`}
+                                className={`text-[10px] sm:text-[11px] font-semibold px-1.5 py-0.5 rounded ${sm.bg} ${sm.text}`}
                               >
                                 {entry.status}
                               </span>
@@ -1057,14 +1057,14 @@ export default function TicketModal({
                     {commercialEntryError}
                   </p>
                 )}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Date</label>
                     <input
                       type="date"
                       min="1900-01-01"
                       max="2099-12-31"
-                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
                       value={newEntry.date}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -1081,7 +1081,7 @@ export default function TicketModal({
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Status</label>
                     <select
-                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
                       value={newEntry.status}
                       onChange={(e) =>
                         setNewEntry((n) => ({
@@ -1103,7 +1103,7 @@ export default function TicketModal({
                     Note (optional)
                   </label>
                   <input
-                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500"
+                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500"
                     placeholder="Any context for this round…"
                     value={newEntry.note}
                     onChange={(e) =>
@@ -1135,10 +1135,10 @@ export default function TicketModal({
 
           {/* Deployment stages */}
           <section>
-            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5 sm:mb-3">
               Deployment Stages
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div data-field="kslReleaseDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Release from KSL
@@ -1148,7 +1148,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.kslReleaseDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.kslReleaseDate || ""}
@@ -1168,7 +1168,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.stagingDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.stagingDate}
@@ -1188,7 +1188,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.qaStartDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.qaStartDate || ""}
@@ -1208,7 +1208,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.qaDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.qaDate}
@@ -1228,7 +1228,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.uatDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.uatDate}
@@ -1248,7 +1248,7 @@ export default function TicketModal({
                   disabled={readOnly}
                   min="1900-01-01"
                   max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.goLiveDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
                   value={form.goLiveDate}
@@ -1263,10 +1263,10 @@ export default function TicketModal({
 
           {/* Stage & Remarks */}
           <section>
-            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5 sm:mb-3">
               Stage & Remarks
             </h3>
-            <div className="grid grid-cols-2 gap-3 mb-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
@@ -1274,7 +1274,7 @@ export default function TicketModal({
                   </label>
                   {!readOnly && (
                     <span
-                      className={`text-[10.5px] font-semibold flex items-center gap-1 ${
+                      className={`text-[10px] sm:text-[10.5px] font-semibold flex items-center gap-1 ${
                         !form.stageOverride
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-amber-600 dark:text-amber-400"
@@ -1293,7 +1293,7 @@ export default function TicketModal({
                 <div className="space-y-2">
                   <select
                     disabled={readOnly || !form.stageOverride}
-                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
                       !form.stageOverride
                         ? "opacity-80 cursor-not-allowed bg-slate-100/70 dark:bg-zinc-800/40 border-slate-200 dark:border-white/5"
                         : "border-amber-400/50 dark:border-amber-500/40"
@@ -1348,7 +1348,7 @@ export default function TicketModal({
 
               <div
                 onClick={openRemarksModal}
-                className="w-full min-h-[5.5rem] bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-sm text-slate-900 dark:text-white cursor-pointer hover:border-violet-500/60 dark:hover:border-violet-500/60 transition-colors relative group select-none"
+                className="w-full min-h-[5rem] sm:min-h-[5.5rem] bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-xs sm:text-sm text-slate-900 dark:text-white cursor-pointer hover:border-violet-500/60 dark:hover:border-violet-500/60 transition-colors relative group select-none"
                 title="Click to open large remarks editor"
               >
                 {form.notes ? (
@@ -1370,13 +1370,13 @@ export default function TicketModal({
         </div>
 
         {/* Footer */}
-        <div className="flex-shrink-0 border-t border-slate-100 dark:border-white/8 px-6 py-4 bg-slate-50/50 dark:transparent">
+        <div className="flex-shrink-0 border-t border-slate-100 dark:border-white/8 px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50/50 dark:transparent">
           {confirmDelete ? (
-            <div className="flex items-center justify-between bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 rounded-xl px-4 py-3">
-              <span className="text-sm font-medium text-red-700 dark:text-red-300">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 rounded-xl px-4 py-3">
+              <span className="text-xs sm:text-sm font-medium text-red-700 dark:text-red-300">
                 Delete <span className="font-mono font-bold">{ticket?.ticketId}</span>? This cannot be undone.
               </span>
-              <div className="flex gap-2">
+              <div className="flex gap-2 justify-end">
                 <button
                   onClick={() => setConfirmDelete(false)}
                   className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
@@ -1406,14 +1406,14 @@ export default function TicketModal({
               <div className="flex gap-2">
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                  className="px-3.5 sm:px-4 py-2 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                 >
                   {readOnly ? "Close" : "Cancel"}
                 </button>
                 {!readOnly && (
                   <button
                     onClick={handleSave}
-                    className="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-sm font-semibold text-white transition-colors shadow-sm shadow-violet-600/30 active:scale-[0.98] cursor-pointer"
+                    className="px-4 sm:px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs sm:text-sm font-semibold text-white transition-colors shadow-sm shadow-violet-600/30 active:scale-[0.98] cursor-pointer"
                   >
                     {isNew ? "Create ticket" : "Save changes"}
                   </button>
@@ -1427,13 +1427,13 @@ export default function TicketModal({
         {showRemarksModal && (
           <div
             onClick={() => setShowRemarksModal(false)}
-            className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 cursor-default animate-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]"
+              className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6 cursor-default animate-in zoom-in-95 duration-150 flex flex-col max-h-[88dvh]"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-4 flex-shrink-0">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 sm:mb-4 flex-shrink-0">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center font-bold text-sm">
                     ✎
@@ -1456,20 +1456,20 @@ export default function TicketModal({
                 </button>
               </div>
 
-              <div className="flex-1 flex flex-col space-y-2 mb-4">
+              <div className="flex-1 flex flex-col space-y-2 mb-3 sm:mb-4">
                 <label className="text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider">
                   Remarks / Meeting Context / Notes
                 </label>
                 <textarea
-                  rows={14}
+                  rows={12}
                   autoFocus
                   disabled={readOnly}
                   value={remarksModalDraft}
                   onChange={(e) => setRemarksModalDraft(e.target.value)}
                   placeholder="Enter detailed remarks, notes, blockers, or context for this ticket..."
-                  className="w-full flex-1 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-white/10 rounded-xl p-4 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors resize-none leading-relaxed"
+                  className="w-full flex-1 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-white/10 rounded-xl p-3 sm:p-4 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors resize-none leading-relaxed"
                 />
-                <div className="flex justify-between items-center text-[11px] text-slate-400 dark:text-zinc-500 px-1">
+                <div className="flex justify-between items-center text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500 px-1">
                   <span>Press Escape to close without saving</span>
                   <span>{remarksModalDraft.length} characters</span>
                 </div>
@@ -1479,7 +1479,7 @@ export default function TicketModal({
                 <button
                   type="button"
                   onClick={() => setShowRemarksModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
+                  className="px-3.5 sm:px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1487,7 +1487,7 @@ export default function TicketModal({
                   <button
                     type="button"
                     onClick={saveRemarksModal}
-                    className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-all shadow-sm shadow-violet-600/30 cursor-pointer"
+                    className="px-4 sm:px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-all shadow-sm shadow-violet-600/30 cursor-pointer"
                   >
                     Save Remarks
                   </button>
@@ -1501,16 +1501,16 @@ export default function TicketModal({
         {showAddOwnerModal && (
           <div
             onClick={() => setShowAddOwnerModal(false)}
-            className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 cursor-default animate-in zoom-in-95 duration-150"
+              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 cursor-default animate-in zoom-in-95 duration-150"
             >
               <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-1">
                 Add Functional Owner Option
               </h4>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mb-4">
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mb-3 sm:mb-4">
                 This option will be saved in your system for this and future tickets.
               </p>
               <input
@@ -1520,7 +1520,7 @@ export default function TicketModal({
                 value={newOwnerInput}
                 onChange={(e) => setNewOwnerInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleSaveNewOwner()}
-                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 mb-4"
+                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 mb-3 sm:mb-4"
               />
               <div className="flex justify-end gap-2">
                 <button
@@ -1547,13 +1547,13 @@ export default function TicketModal({
         {duplicateModalInfo && (
           <div
             onClick={() => setDuplicateModalInfo(null)}
-            className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 text-center cursor-default animate-in zoom-in-95 duration-150"
+              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 text-center cursor-default animate-in zoom-in-95 duration-150"
             >
-              <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 text-xl sm:text-2xl">
                 ⚠️
               </div>
               <h4 className="text-base font-bold text-slate-900 dark:text-white mb-1">

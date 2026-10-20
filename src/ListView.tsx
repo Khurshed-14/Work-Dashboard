@@ -292,10 +292,10 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   function SortTh({ col, label, width }: { col: SortKey; label: string; width: string }) {
     const active = sortKey === col;
     return (
-      <th className={`text-left py-3 px-3 whitespace-nowrap font-medium ${width}`}>
+      <th className={`text-left py-2.5 sm:py-3 px-3 whitespace-nowrap font-medium ${width}`}>
         <button
           onClick={() => toggleSort(col)}
-          className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition-colors group ${
+          className={`inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider transition-colors group cursor-pointer ${
             active
               ? "text-violet-600 dark:text-violet-400"
               : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
@@ -319,15 +319,15 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-zinc-950">
       {/* Filter and control bar */}
-      <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-6 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Filter by:</span>
+      <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-3 sm:px-6 py-2.5 sm:py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap flex-1 min-w-0">
+            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400 whitespace-nowrap">Filter:</span>
 
             <select
               value={filterField}
               onChange={(e) => handleFieldChange(e.target.value as FilterField)}
-              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:border-violet-500 transition-colors"
+              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:border-violet-500 transition-colors"
             >
               {FILTER_FIELD_OPTIONS.map((f) => (
                 <option key={f.key} value={f.key}>
@@ -337,12 +337,12 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
             </select>
 
             {selectedFieldConfig.type === "text" && (
-              <div className="relative">
+              <div className="relative flex-1 sm:flex-initial">
                 <input
                   value={textQuery}
                   onChange={(e) => setTextQuery(e.target.value)}
                   placeholder={`Search ${selectedFieldConfig.label.toLowerCase()}…`}
-                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-3 pr-7 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors w-48 sm:w-60"
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-2.5 pr-6 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors w-full sm:w-48 md:w-56"
                 />
                 {textQuery && (
                   <button
@@ -359,7 +359,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
               <select
                 value={selectQuery}
                 onChange={(e) => setSelectQuery(e.target.value)}
-                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
               >
                 <option value="">All Parties</option>
                 {RESPONSIBLE_PARTIES.map((party) => (
@@ -374,7 +374,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
               <select
                 value={selectQuery}
                 onChange={(e) => setSelectQuery(e.target.value)}
-                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
               >
                 <option value="">All</option>
                 <option value="yes">Yes</option>
@@ -386,7 +386,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
               <select
                 value={selectQuery}
                 onChange={(e) => setSelectQuery(e.target.value)}
-                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
               >
                 <option value="">All Statuses</option>
                 {COMMERCIAL_STATUSES.map((st) => (
@@ -398,7 +398,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
             )}
 
             {selectedFieldConfig.type === "date" && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <input
                   type="date"
                   value={dateFrom}
@@ -420,18 +420,18 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
             {isFilteringActive && (
               <button
                 onClick={clearAllFilters}
-                className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors font-medium"
+                className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors font-medium cursor-pointer"
               >
-                Clear Filter
+                Clear
               </button>
             )}
           </div>
 
-          {/* Stage pills */}
-          <div className="flex items-center gap-1 flex-wrap">
+          {/* Stage pills (horizontal scrollable on phones) */}
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5">
             <button
               onClick={() => setStageFilter("All")}
-              className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
+              className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors flex-shrink-0 cursor-pointer ${
                 stageFilter === "All"
                   ? "bg-slate-900 text-white dark:bg-zinc-700 dark:text-white"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
@@ -446,7 +446,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                 <button
                   key={s}
                   onClick={() => setStageFilter(s)}
-                  className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
+                  className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors flex-shrink-0 cursor-pointer ${
                     active
                       ? `${meta.badgeBg}${meta.badgeText}`
                       : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
@@ -457,7 +457,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       active ? meta.dotColor : "bg-slate-400 dark:bg-zinc-700"
                     }`}
                   />
-                  {s}
+                  <span>{s}</span>
                   {stageCounts[s] > 0 && (
                     <span className={active ? "opacity-75" : "text-slate-500 dark:text-zinc-400"}>
                       {stageCounts[s]}
@@ -471,7 +471,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
       </div>
 
       {/* Record Count Header */}
-      <div className="flex-shrink-0 px-6 pt-3 pb-1 flex items-center justify-between">
+      <div className="flex-shrink-0 px-3 sm:px-6 pt-2 sm:pt-3 pb-1 flex items-center justify-between">
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
           {filtered.length} record{filtered.length !== 1 ? "s" : ""}
           {stageFilter !== "All" || isFilteringActive ? " — filtered" : ""}
@@ -481,7 +481,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
           <button
             onClick={onDeleteAll}
             title="Permanently delete all records"
-            className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
+            className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5 cursor-pointer"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18" />
@@ -495,18 +495,26 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         )}
       </div>
 
-      {/* Main Table */}
+      {/* Main Table with sticky Ticket ID & smooth horizontal scroll */}
       {filtered.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-sm">
           No records match the current filters.
         </div>
       ) : (
-        <div className="flex-1 overflow-auto px-6 pb-6">
-          <table className="w-full text-sm border-collapse table-fixed min-w-[2300px]">
-            <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
+        <div className="flex-1 overflow-auto px-3 sm:px-6 pb-6">
+          <table className="w-full text-xs sm:text-sm border-collapse table-fixed min-w-[2180px]">
+            <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-20">
               <tr className="border-b border-slate-200 dark:border-white/8">
-                <SortTh col="isRoadmapActivity" label="Roadmap" width="w-24" />
-                <SortTh col="ticketId" label="ID" width="w-28" />
+                <SortTh col="isRoadmapActivity" label="Roadmap" width="w-20" />
+                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-28 whitespace-nowrap shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)]">
+                  <button
+                    onClick={() => toggleSort("ticketId")}
+                    className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors"
+                  >
+                    <span>ID</span>
+                    {sortKey === "ticketId" && <span>{sortAsc ? "↑" : "↓"}</span>}
+                  </button>
+                </th>
                 <SortTh col="title" label="Title" width="w-64" />
                 <SortTh col="responsibleParty" label="Responsible" width="w-32" />
                 <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
@@ -515,8 +523,8 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                 <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
                 <SortTh col="brdCreationDate" label="BRD Draft" width="w-28" />
                 <SortTh col="brdApprovalDate" label="BRD Appr." width="w-28" />
-                <th className="text-left py-3 px-3 w-36 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <th className="text-left py-2.5 sm:py-3 px-3 w-36 whitespace-nowrap">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                     Commercial
                   </span>
                 </th>
@@ -527,13 +535,13 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                 <SortTh col="uatDate" label="UAT" width="w-28" />
                 <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-36" />
                 <SortTh col="goLiveDate" label="Live" width="w-28" />
-                <th className="text-left py-3 px-3 w-48 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <th className="text-left py-2.5 sm:py-3 px-3 w-48 whitespace-nowrap">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                     Remarks
                   </span>
                 </th>
-                <th className="text-right py-3 px-3 w-24 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <th className="text-right py-2.5 sm:py-3 px-3 w-24 whitespace-nowrap">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                     Actions
                   </span>
                 </th>
@@ -556,7 +564,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                     onClick={() => onOpen(t)}
                     className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
                   >
-                    <td className="py-3 px-3 align-middle w-24" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-20" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={readOnly}
@@ -596,19 +604,20 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       </button>
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap">
-                      <span className="font-mono text-xs text-slate-600 dark:text-zinc-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-medium transition-colors">
+                    {/* Pinned / Frozen Ticket ID column for mobile scrolling */}
+                    <td className="sticky left-0 bg-white dark:bg-zinc-950 group-hover:bg-slate-100/90 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap shadow-[2px_0_4px_-1px_rgba(0,0,0,0.06)]">
+                      <span className="font-mono text-xs text-slate-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-semibold transition-colors">
                         {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                       </span>
                     </td>
-                    <td className="py-3 px-3 align-middle w-64">
+
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-64">
                       <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
                         {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
                       </span>
                     </td>
 
-                    {/* Responsible Party Cell with Unassigned styling */}
-                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
                           t.responsibleParty === "KonaSL"
@@ -622,14 +631,13 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       </span>
                     </td>
 
-                    {/* Functional Owner Cell */}
-                    <td className="py-3 px-3 align-middle w-56 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-56 whitespace-nowrap">
                       <span className="text-xs font-medium text-slate-700 dark:text-zinc-300 truncate block">
                         {t.functionalOwner || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                       </span>
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-44 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-44 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
                       >
@@ -637,11 +645,11 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         {t.currentStage}
                       </span>
                     </td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
-                    <td className="py-3 px-3 align-middle w-36 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap">
                       {lastComm ? (
                         <div className="flex flex-col gap-0.5">
                           <span
@@ -657,35 +665,35 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>
                       )}
                     </td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.qaStartDate} /></td>
-                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.qaDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.uatDate} /></td>
-                    <td className="py-3 px-3 align-middle w-36 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.qaStartDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.qaDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.uatDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap">
                       <DateCell value={projectedDate} colorScheme="cyan" />
                     </td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap">
                       <DateCell value={liveDate} colorScheme="emerald" />
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => openRemarksModal(t)}
                         title="Click to view and edit remarks"
-                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors w-full"
+                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors w-full cursor-pointer"
                       >
                         {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">+ Add remarks</span>}
                       </button>
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-24 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-24 text-right" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => onOpenGantt(t)}
                         title="View Gantt Chart"
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors flex-shrink-0"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors flex-shrink-0 cursor-pointer"
                       >
                         <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
                           <rect x="0" y="2" width="4" height="2" rx="0.5" fill="currentColor" opacity="0.6" />
@@ -707,11 +715,11 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
       {editingRemarksTicket && (
         <div
           onClick={() => setEditingRemarksTicket(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 overflow-hidden cursor-default"
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-5 overflow-hidden cursor-default"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3">
               <div className="flex items-center gap-2">
@@ -719,14 +727,14 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                   {editingRemarksTicket.ticketId}
                 </span>
                 <span className="text-slate-400 dark:text-zinc-600">·</span>
-                <h3 className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate max-w-[280px]">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate max-w-[240px] sm:max-w-[280px]">
                   {editingRemarksTicket.title}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingRemarksTicket(null)}
-                className="w-6 h-6 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 flex items-center justify-center text-sm font-semibold transition-colors"
+                className="w-6 h-6 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 flex items-center justify-center text-sm font-semibold transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -749,14 +757,14 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
               <button
                 type="button"
                 onClick={() => setEditingRemarksTicket(null)}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={saveRemarks}
-                className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors shadow-xs"
+                className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
               >
                 Save Remarks
               </button>
