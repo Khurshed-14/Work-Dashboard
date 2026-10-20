@@ -9,6 +9,7 @@ import ListView from "./ListView";
 import RoadmapView from "./RoadmapView";
 import ReleaseDatesView from "./ReleaseDatesView";
 import ChatbotView from "./ChatbotView";
+import MultiGanttView from "./MultiGanttView";
 import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
@@ -122,7 +123,15 @@ function parseCommercialEntries(
   return entries;
 }
 
-type Tab = "home" | "board" | "records" | "roadmap" | "releases" | "calendar" | "chat";
+type Tab =
+  | "home"
+  | "board"
+  | "records"
+  | "roadmap"
+  | "multigantt"
+  | "releases"
+  | "calendar"
+  | "chat";
 
 type PromptStageType = "ksl" | "staging" | "qastart" | "qa" | "uat" | "golive";
 
@@ -140,6 +149,7 @@ const NAV_ITEMS: { key: Tab; label: string; icon: string; description: string }[
   { key: "board", label: "Board", icon: "⋮⋮", description: "Kanban workflow stages and transitions" },
   { key: "records", label: "Records", icon: "≡", description: "Spreadsheet grid and advanced filtering" },
   { key: "roadmap", label: "Roadmap", icon: "⚑", description: "Selected roadmap activities and milestones" },
+  { key: "multigantt", label: "Multi Gantt", icon: "▤", description: "Compare multiple ticket timelines on one canvas" },
   { key: "releases", label: "Release Dates", icon: "◷", description: "Upcoming delivery pipeline from KonaSL" },
   { key: "calendar", label: "Calendar", icon: "▦", description: "Monthly schedule and go-live timelines" },
   { key: "chat", label: "AI Assistant", icon: "✦", description: "Query tickets with Gemini natural language" },
@@ -588,7 +598,6 @@ export default function App() {
       exportSelectedFieldKeys.includes(col.key)
     );
 
-    // Always include 'SL' as the first serial column
     const rows = sourceTickets.map((t, index) => {
       const rowData: Record<string, any> = {
         SL: index + 1,
@@ -893,25 +902,30 @@ export default function App() {
 
           {/* Right section: Search, Roadmap toggle, Theme, Export, Import & New Ticket */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-            {tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && tab !== "chat" && (
-              <div className="relative w-32 md:w-44 lg:w-56 hidden sm:block">
-                <svg
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
-                  width="12" height="12" viewBox="0 0 13 13" fill="none">
-                  <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
-                  <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-                <input
-                  className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
-                  placeholder="Search…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-            )}
+            {tab !== "calendar" &&
+              tab !== "records" &&
+              tab !== "roadmap" &&
+              tab !== "releases" &&
+              tab !== "multigantt" &&
+              tab !== "chat" && (
+                <div className="relative w-32 md:w-44 lg:w-56 hidden sm:block">
+                  <svg
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
+                    width="12" height="12" viewBox="0 0 13 13" fill="none">
+                    <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                  <input
+                    className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
+                    placeholder="Search…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+              )}
 
             {/* Roadmap Only Toggle */}
-            {tab !== "roadmap" && tab !== "releases" && tab !== "chat" && (
+            {tab !== "roadmap" && tab !== "releases" && tab !== "multigantt" && tab !== "chat" && (
               <button
                 onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
                 title="Show only Roadmap-active tickets"
@@ -992,7 +1006,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Slide-over Navigation Drawer with responsive export & import triggers */}
+      {/* Slide-over Navigation Drawer */}
       {showNavDrawer && (
         <div
           onClick={() => setShowNavDrawer(false)}
@@ -1156,7 +1170,14 @@ export default function App() {
           </svg>
           <span className="text-xs font-medium tracking-wide">Syncing with Supabase…</span>
         </div>
-      ) : displayedTickets.length === 0 && tickets.length === 0 && tab !== "calendar" && tab !== "records" && tab !== "roadmap" && tab !== "releases" && tab !== "chat" ? (
+      ) : displayedTickets.length === 0 &&
+        tickets.length === 0 &&
+        tab !== "calendar" &&
+        tab !== "records" &&
+        tab !== "roadmap" &&
+        tab !== "releases" &&
+        tab !== "multigantt" &&
+        tab !== "chat" ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-4 sm:px-6">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 shadow-xs flex items-center justify-center mb-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -1188,6 +1209,12 @@ export default function App() {
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
+        />
+      ) : tab === "multigantt" ? (
+        <MultiGanttView
+          tickets={tickets}
+          onOpenTicket={(t) => setEditingTicket(t)}
+          onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
       ) : tab === "home" ? (
         <CardView 
@@ -1286,7 +1313,6 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6 overflow-hidden cursor-default max-h-[90dvh] flex flex-col"
           >
-            {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 sm:mb-4 flex-shrink-0">
               <div className="flex items-center gap-2.5 sm:gap-3">
                 <div className="w-9 sm:w-10 h-9 sm:h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
@@ -1309,9 +1335,7 @@ export default function App() {
               </button>
             </div>
 
-            {/* Configuration Body */}
             <div className="flex-1 overflow-y-auto space-y-4 sm:space-y-5 pr-1 text-xs">
-              {/* Step 1: Scope */}
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider mb-2">
                   1. Choose Which Tickets to Export
@@ -1366,7 +1390,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Specific Tickets Picker */}
               {exportScope === "selected" && (
                 <div className="bg-slate-50 dark:bg-zinc-800/50 p-3 rounded-xl border border-slate-200 dark:border-white/8 space-y-2">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1432,7 +1455,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Step 2: Choose Columns/Fields */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
@@ -1498,7 +1520,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Modal Footer */}
             <div className="flex items-center justify-between pt-3 sm:pt-4 border-t border-slate-100 dark:border-white/8 mt-3 sm:mt-4 flex-shrink-0">
               <span className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 font-medium truncate max-w-[150px] sm:max-w-none">
                 {exportScope === "all"
