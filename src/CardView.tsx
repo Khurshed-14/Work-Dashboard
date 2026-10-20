@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Ticket, STAGE_META } from "./types";
-import { formatDateShort, milestonesComplete, TOTAL_MILESTONES, daysSince } from "./utils";
+import { formatDateShort, daysSince } from "./utils";
 
 interface Props {
   tickets: Ticket[];
@@ -12,32 +12,12 @@ interface Props {
 
 type SortMode = "ngn" | "newest" | "oldest" | "stage" | "alpha";
 
-const MILESTONE_LABELS = [
-  "Concept", "BRD Draft", "BRD Appr.", "Commercial",
-  "Release KSL", "Staging", "QA", "UAT", "Go-Live",
-];
-
 function getTodayString(): string {
   const d = new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function getMilestoneFill(t: Ticket): boolean[] {
-  const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
-  return [
-    !!t.conceptNoteDate,
-    !!t.brdCreationDate,
-    !!t.brdApprovalDate,
-    lastComm?.status === "Approved",
-    !!t.kslReleaseDate,
-    !!t.stagingDate,
-    !!(t.qaStartDate || t.qaDate),
-    !!t.uatDate,
-    !!t.goLiveDate,
-  ];
 }
 
 function lastActivity(t: Ticket): string {
@@ -110,9 +90,6 @@ function extractTicketNumber(idStr: string): number {
 
 function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void; onOpenGantt: (t: Ticket) => void }) {
   const meta = STAGE_META[t.currentStage];
-  const done = milestonesComplete(t);
-  const pct = Math.round((done / TOTAL_MILESTONES) * 100);
-  const milestones = getMilestoneFill(t);
   const age = t.createdAt ? daysSince(t.createdAt) : null;
   const activity = lastActivity(t);
 
@@ -140,25 +117,7 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
           </h3>
         </div>
 
-        <div className="mb-2">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-medium text-slate-500 dark:text-zinc-400">Progress</span>
-            <span className="text-[10px] font-semibold text-slate-700 dark:text-zinc-300 tabular-nums">{pct}%</span>
-          </div>
-          <div className="w-full h-1.5 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
-            <div className={`h-full rounded-full transition-all duration-500 ${meta.dotColor}`} style={{ width: `${pct}%` }} />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1 mb-3">
-          {milestones.map((filled, i) => (
-            <div key={i} title={MILESTONE_LABELS[i]} className="flex-1">
-              <div className={`h-1.5 rounded-full transition-colors ${filled ? meta.dotColor : "bg-slate-100 dark:bg-zinc-800"}`} />
-            </div>
-          ))}
-        </div>
-
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-white/5">
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/5">
           <span className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">{activity}</span>
           <div className="flex items-center gap-2 flex-shrink-0">
             {age !== null && (

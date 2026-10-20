@@ -8,7 +8,7 @@ import {
   COMMERCIAL_STATUSES,
   CommercialEntry,
 } from "./types";
-import { formatDateShort, milestonesComplete, TOTAL_MILESTONES, newId } from "./utils";
+import { formatDateShort, newId } from "./utils";
 
 interface Props {
   tickets: Ticket[];
@@ -41,8 +41,6 @@ function BoardCard({
   onOpenGantt: () => void;
   onDragStart: (e: React.DragEvent) => void;
 }) {
-  const done = milestonesComplete(t);
-  const pct = Math.round((done / TOTAL_MILESTONES) * 100);
   const lastCommercial = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
 
   return (
@@ -58,9 +56,6 @@ function BoardCard({
         <div className="flex items-start justify-between gap-1 mb-1">
           <span className="text-[10px] font-mono font-medium text-slate-500 dark:text-zinc-400 truncate">
             {t.ticketId}
-          </span>
-          <span className="text-[9px] text-slate-500 dark:text-zinc-400 tabular-nums flex-shrink-0 font-medium">
-            {pct}%
           </span>
         </div>
 
@@ -92,10 +87,6 @@ function BoardCard({
               {t.functionalOwner}
             </span>
           )}
-        </div>
-
-        <div className="w-full h-1 bg-slate-100 dark:bg-zinc-800 rounded-full mb-1.5">
-          <div className={`h-full rounded-full ${meta.dotColor}`} style={{ width: `${pct}%` }} />
         </div>
 
         <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 dark:border-white/5">
@@ -441,7 +432,6 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
 
   return (
     <div className="flex-1 w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
-      {/* Scrollable Stage Columns Container with snap points for touch devices */}
       <div className="flex gap-2 sm:gap-2.5 h-full px-2 sm:px-3 py-2 sm:py-3 w-full overflow-x-auto overflow-y-hidden pb-2 snap-x snap-mandatory sm:snap-none">
         {STAGES.map((stage) => {
           const meta = STAGE_META[stage];
@@ -610,8 +600,7 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
                         setPendingMove({ ...pendingMove, commercialNote: e.target.value })
                       }
                       className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-                    >
-                    </input>
+                    />
                   </div>
                 </div>
               )}
