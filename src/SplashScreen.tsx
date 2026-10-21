@@ -6,8 +6,8 @@ interface SplashScreenProps {
 
 export default function SplashScreen({ onFinish }: SplashScreenProps) {
   const [fadingOut, setFadingOut] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const finishedRef = useRef(false);
-  const imgRef = useRef<HTMLImageElement>(null);
 
   const triggerFinish = (delayMs = 0) => {
     if (finishedRef.current) return;
@@ -17,17 +17,12 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
       setFadingOut(true);
       setTimeout(() => {
         onFinish?.();
-      }, 500); // 500ms fade-out transition
+      }, 500);
     }, delayMs);
   };
 
   useEffect(() => {
-    // 1. Mobile Cache Check: If the image is already cached/loaded, start the timer immediately
-    if (imgRef.current?.complete && imgRef.current.naturalWidth !== 0) {
-      triggerFinish(2700);
-    }
-
-    // 2. Fallback Safety Net: guarantees dismiss even if mobile network hangs
+    // 🛡️ Guarantees splash screen dismisses even if mobile fails to load the asset
     const fallbackTimer = setTimeout(() => {
       triggerFinish(0);
     }, 4000);
@@ -42,18 +37,20 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
       }`}
     >
       <img
-        ref={imgRef}
         src="/nagad-logo.svg"
         alt="Nagad Logo"
         loading="eager"
         decoding="sync"
-        className={`w-[85vw] max-w-[800px] h-auto object-contain transition-all duration-500 ease-out ${
+        // Explicit min-height & aspect-ratio prevents mobile WebKit 0x0 collapse
+        className={`w-[85vw] max-w-[1500px] min-h-[300px] aspect-[4/2] object-contain transition-all duration-500 ease-out ${
           fadingOut ? "scale-150 opacity-0" : "scale-100 opacity-100"
         }`}
         onLoad={() => {
           triggerFinish(2700);
         }}
-        onError={() => {
+        onError={(e) => {
+          console.error("Mobile failed to load SVG:", e);
+          setHasError(true);
           triggerFinish(0);
         }}
       />
