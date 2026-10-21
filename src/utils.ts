@@ -56,61 +56,83 @@ export function deriveStage(
   const day = String(d.getDate()).padStart(2, "0");
   const todayStr = `${year}-${month}-${day}`;
 
-  // 1. Live Check
+  // 1. Live Check: If Go-Live date is passed or today
   if (ticket.goLiveDate && ticket.goLiveDate <= todayStr) {
     return "Live";
   }
 
-  // 2. Projected to Go Live
+  // 2. Logic (iii): QA Completion Date entered, no UAT Approval date, Go-Live date in the future
+  if (
+    ticket.qaDate &&
+    !ticket.uatDate &&
+    ticket.goLiveDate &&
+    ticket.goLiveDate > todayStr
+  ) {
+    return "Projected to Go Live";
+  }
+
+  // 3. Fallback: KSL Release passed with no QA Start / UAT, but has future Go-Live date
+  if (
+    ticket.kslReleaseDate &&
+    ticket.kslReleaseDate <= todayStr &&
+    !ticket.qaStartDate &&
+    !ticket.uatDate &&
+    ticket.goLiveDate &&
+    ticket.goLiveDate > todayStr
+  ) {
+    return "Projected to Go Live";
+  }
+
+  // 4. Projected to Go Live: UAT has finished/passed
   if (ticket.uatDate && ticket.uatDate <= todayStr) {
     return "Projected to Go Live";
   }
 
-  // 3. UAT
+  // 5. UAT: QA Completion has finished/passed
   if (ticket.qaDate && ticket.qaDate <= todayStr) {
     return "UAT";
   }
 
-  // 4. QA Completion
+  // 6. QA Completion
   if (ticket.qaDate) {
     return "QA Completion";
   }
 
-  // 5. QA Start
-  if (ticket.qaStartDate && ticket.qaStartDate <= todayStr) {
+  // 7. QA Start: Only transitions to QA Start if QA Start Date has an actual entry
+  if (ticket.qaStartDate) {
     return "QA Start";
   }
 
-  // 6. Staging
-  if (ticket.stagingDate && ticket.stagingDate <= todayStr) {
-    return "QA Start";
-  }
-
-  // 7. Release from KSL
-  if (ticket.kslReleaseDate && ticket.kslReleaseDate <= todayStr) {
+  // 8. Staging: Staging date has been entered or KSL release has already been delivered
+  if (ticket.stagingDate || (ticket.kslReleaseDate && ticket.kslReleaseDate <= todayStr)) {
     return "Staging";
   }
 
-  // 8. Awaiting KSL release handover
+  // 9. Awaiting KSL release handover
   if (ticket.kslReleaseDate) {
     return "Release from KSL";
   }
 
+  // 10. Logic (ii): Commercial vs Release from KSL after BRD Approval
   const log = ticket.commercialApprovalLog ?? [];
   const lastEntry = log[log.length - 1];
-  if (lastEntry?.status === "Approved") {
+
+  // If commercial has a record that is still pending or returned (not approved), stay in Commercial Approval
+  if (lastEntry && lastEntry.status !== "Approved") {
+    return "Commercial Approval";
+  }
+
+  // If commercial is approved, proceed to Release from KSL
+  if (lastEntry && lastEntry.status === "Approved") {
     return "Release from KSL";
   }
 
-  // 9. Commercial Approval stage
-  if (log.length > 0) {
-    return "Commercial Approval";
+  // If BRD is approved and no commercial entries exist (or approved), advance to Release from KSL
+  if (ticket.brdApprovalDate) {
+    return "Release from KSL";
   }
 
-  // 10. BRD / Concept fallbacks
-  if (ticket.brdApprovalDate) {
-    return "Commercial Approval";
-  }
+  // 11. BRD Creation & Concept fallbacks
   if (ticket.brdCreationDate) {
     return "BRD Approval";
   }
@@ -173,4 +195,4 @@ export function milestonesComplete(ticket: Ticket): number {
   return count;
 }
 
-export const TOTAL_MILESTONES = 10;
+export const TOTAL_MILESTONES = 10; 

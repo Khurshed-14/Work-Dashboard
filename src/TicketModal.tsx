@@ -285,13 +285,14 @@ export default function TicketModal({
     setShowRemarksModal(false);
   }
 
-  function validateChronology(currentForm: typeof form): Record<string, string> {
+function validateChronology(currentForm: typeof form): Record<string, string> {
     const errs: Record<string, string> = {};
 
     const definedChain: { key: string; label: string; date?: string }[] = [
-      { key: "conceptNoteDate", label: "Concept Note to KSL", date: currentForm.conceptNoteDate },
-      { key: "brdCreationDate", label: "BRD Creation", date: currentForm.brdCreationDate },
-      { key: "brdApprovalDate", label: "BRD Approval", date: currentForm.brdApprovalDate },
+      { key: "createdAt", label: "Concept Note Creation Date", date: currentForm.createdAt },
+      { key: "conceptNoteDate", label: "Concept Note to KSL Date", date: currentForm.conceptNoteDate },
+      { key: "brdCreationDate", label: "BRD Creation Date", date: currentForm.brdCreationDate },
+      { key: "brdApprovalDate", label: "BRD Approval Date", date: currentForm.brdApprovalDate },
       {
         key: "commercialApprovalLog",
         label: "Commercial Approval",
@@ -300,11 +301,11 @@ export default function TicketModal({
           : undefined,
       },
       { key: "kslReleaseDate", label: "Release from KSL", date: currentForm.kslReleaseDate },
-      { key: "stagingDate", label: "Staging", date: currentForm.stagingDate },
-      { key: "qaStartDate", label: "QA Start", date: currentForm.qaStartDate },
-      { key: "qaDate", label: "QA Completion", date: currentForm.qaDate },
-      { key: "uatDate", label: "UAT", date: currentForm.uatDate },
-      { key: "goLiveDate", label: "Go-Live", date: currentForm.goLiveDate },
+      { key: "stagingDate", label: "Staging Date", date: currentForm.stagingDate },
+      { key: "qaStartDate", label: "QA Start Date", date: currentForm.qaStartDate },
+      { key: "qaDate", label: "QA Completion Date", date: currentForm.qaDate },
+      { key: "uatDate", label: "UAT Date", date: currentForm.uatDate },
+      { key: "goLiveDate", label: "Go-Live Date", date: currentForm.goLiveDate },
     ];
 
     const populated = definedChain.filter((item) => Boolean(item.date && item.date.trim()));
