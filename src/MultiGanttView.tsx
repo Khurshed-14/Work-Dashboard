@@ -34,6 +34,14 @@ interface PhaseSegment {
   isOngoing?: boolean;
 }
 
+interface MonthColumn {
+  label: string;
+  startPct: number;
+  endPct: number;
+  widthPct: number;
+  centerPct: number;
+}
+
 const MONTH_NAMES = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -203,7 +211,7 @@ export default function MultiGanttView({
     return tickets.filter((t) => selectedIds.includes(t.id));
   }, [tickets, selectedIds]);
 
-  const { minDate, maxDate, totalDurationMs, scaleTicks } = useMemo(() => {
+  const { minDate, maxDate, actualMinDate, actualMaxDate, totalDurationMs, monthColumns } = useMemo(() => {
     const allTimestamps: number[] = [];
 
     activeTickets.forEach((t) => {
@@ -218,44 +226,59 @@ export default function MultiGanttView({
 
     if (allTimestamps.length === 0) {
       const fallbackStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-      const fallbackEnd = new Date(today.getFullYear(), today.getMonth() + 2, 1);
+      const fallbackEnd = new Date(today.getFullYear(), today.getMonth() + 2, 0, 23, 59, 59, 999);
+      const duration = fallbackEnd.getTime() - fallbackStart.getTime();
+
       return {
         minDate: fallbackStart,
         maxDate: fallbackEnd,
-        totalDurationMs: fallbackEnd.getTime() - fallbackStart.getTime(),
-        scaleTicks: [],
+        actualMinDate: fallbackStart,
+        actualMaxDate: fallbackEnd,
+        totalDurationMs: duration,
+        monthColumns: [],
       };
     }
 
     const minTs = Math.min(...allTimestamps);
     const maxTs = Math.max(...allTimestamps);
+    const actualMin = new Date(minTs);
+    const actualMax = new Date(maxTs);
 
-    const rawSpan = Math.max(maxTs - minTs, 86400000 * 14);
-    const buffer = rawSpan * 0.04;
-    const boundedStart = new Date(minTs - buffer);
-    const boundedEnd = new Date(maxTs + buffer);
-    const totalDuration = boundedEnd.getTime() - boundedStart.getTime();
+    // Snap timeline bounds to full calendar month edges so every month is a complete column
+    const startMonth = new Date(actualMin.getFullYear(), actualMin.getMonth(), 1, 0, 0, 0, 0);
+    const endMonth = new Date(actualMax.getFullYear(), actualMax.getMonth() + 1, 0, 23, 59, 59, 999);
+    const totalDuration = Math.max(endMonth.getTime() - startMonth.getTime(), 86400000);
 
-    const ticks: { label: string; pct: number }[] = [];
-    const cur = new Date(boundedStart.getFullYear(), boundedStart.getMonth(), 1);
+    const cols: MonthColumn[] = [];
+    let cur = new Date(startMonth.getFullYear(), startMonth.getMonth(), 1);
 
-    while (cur <= boundedEnd) {
-      const curTs = cur.getTime();
-      if (curTs >= boundedStart.getTime() && curTs <= boundedEnd.getTime()) {
-        const pct = ((curTs - boundedStart.getTime()) / totalDuration) * 100;
-        ticks.push({
-          label: `${MONTH_NAMES[cur.getMonth()]} '${String(cur.getFullYear()).slice(-2)}`,
-          pct,
-        });
-      }
+    while (cur.getTime() <= endMonth.getTime()) {
+      const mStart = new Date(cur.getFullYear(), cur.getMonth(), 1, 0, 0, 0, 0);
+      const mEnd = new Date(cur.getFullYear(), cur.getMonth() + 1, 0, 23, 59, 59, 999);
+
+      const startPct = Math.max(0, ((mStart.getTime() - startMonth.getTime()) / totalDuration) * 100);
+      const endPct = Math.min(100, ((mEnd.getTime() - startMonth.getTime()) / totalDuration) * 100);
+      const widthPct = Math.max(0, endPct - startPct);
+      const centerPct = startPct + widthPct / 2;
+
+      cols.push({
+        label: `${MONTH_NAMES[cur.getMonth()]} '${String(cur.getFullYear()).slice(-2)}`,
+        startPct,
+        endPct,
+        widthPct,
+        centerPct,
+      });
+
       cur.setMonth(cur.getMonth() + 1);
     }
 
     return {
-      minDate: boundedStart,
-      maxDate: boundedEnd,
+      minDate: startMonth,
+      maxDate: endMonth,
+      actualMinDate: actualMin,
+      actualMaxDate: actualMax,
       totalDurationMs: totalDuration,
-      scaleTicks: ticks,
+      monthColumns: cols,
     };
   }, [activeTickets, today]);
 
@@ -353,7 +376,7 @@ export default function MultiGanttView({
       const cardBorderColor = isDark ? "27272A" : "E2E8F0";
       const textPrimary = isDark ? "FFFFFF" : "0F172A";
       const textSecondary = isDark ? "71717A" : "64748B";
-      const gridLineColor = isDark ? "1C1C21" : "F1F5F9";
+      const gridLineColor = isDark ? "1C1C21" : "E2E8F0";
       const rowTrackBg = isDark ? "121215" : "F8FAFC";
 
       slide.background = { color: bgColor };
@@ -382,7 +405,7 @@ export default function MultiGanttView({
             options: { fontSize: 11, bold: true, color: textPrimary, breakLine: true },
           },
           {
-            text: `Timeline: ${formatDateShort(minDate)} – ${formatDateShort(maxDate)}`,
+            text: `Timeline: ${formatDateShort(actualMinDate)} – ${formatDateShort(actualMaxDate)}`,
             options: { fontSize: 8, color: textSecondary },
           },
         ],
@@ -410,22 +433,19 @@ export default function MultiGanttView({
       const rowHeight = Math.min(0.52, availableHeightForRows / rowCount);
       const totalTimelineBottomY = rowsStartY + rowCount * rowHeight;
 
-      // Adaptive Scale Ticks: Prevent overlapping by thinning intervals on long spans
-      const totalMonths = scaleTicks.length;
-      const tickStep = totalMonths > 20 ? 3 : totalMonths > 10 ? 2 : 1;
-      const displayedTicks = scaleTicks.filter((_, idx) => idx % tickStep === 0);
+      // Render Month Columns & Vertical Gridlines in PPT
+      monthColumns.forEach((col, idx) => {
+        const colX = timelineX + (col.startPct / 100) * timelineW;
+        const colW = (col.widthPct / 100) * timelineW;
 
-      // Scale Ticks & Native Vertical Gridlines
-      displayedTicks.forEach((tick) => {
-        const tickX = timelineX + (tick.pct / 100) * timelineW;
-
-        // Month scale text
-        slide.addText(tick.label, {
-          x: Math.max(timelineX, tickX - 0.4),
+        // Month Header Label (Always centered in its distinct month column)
+        const fontSize = monthColumns.length > 12 ? 6.5 : monthColumns.length > 6 ? 7 : 7.5;
+        slide.addText(col.label, {
+          x: colX,
           y: scaleHeaderY,
-          w: 0.8,
+          w: colW,
           h: scaleHeaderH,
-          fontSize: 7.5,
+          fontSize,
           fontFace: "Arial",
           bold: true,
           color: textSecondary,
@@ -435,14 +455,25 @@ export default function MultiGanttView({
           wrap: false,
         });
 
-        // Vertical Guide Line
-        slide.addShape(ppt.ShapeType.line, {
-          x: tickX,
-          y: rowsStartY,
-          w: 0,
-          h: totalTimelineBottomY - rowsStartY,
-          line: { color: gridLineColor, width: 1 },
-        });
+        // Vertical Guide Line at start of month
+        if (idx > 0) {
+          slide.addShape(ppt.ShapeType.line, {
+            x: colX,
+            y: rowsStartY,
+            w: 0,
+            h: totalTimelineBottomY - rowsStartY,
+            line: { color: gridLineColor, width: 1 },
+          });
+        }
+      });
+
+      // Right boundary line for timeline grid
+      slide.addShape(ppt.ShapeType.line, {
+        x: timelineX + timelineW,
+        y: rowsStartY,
+        w: 0,
+        h: totalTimelineBottomY - rowsStartY,
+        line: { color: gridLineColor, width: 1 },
       });
 
       // Vertical Today Line & Badge
@@ -713,23 +744,22 @@ export default function MultiGanttView({
                   Multi-Ticket Gantt Comparison
                 </h3>
                 <span className="text-xs text-slate-500 dark:text-zinc-400">
-                  Timeline: {formatDateShort(minDate)} – {formatDateShort(maxDate)}
+                  Timeline: {formatDateShort(actualMinDate)} – {formatDateShort(actualMaxDate)}
                 </span>
               </div>
             </div>
 
-            {/* Date Scale Header */}
+            {/* Date Scale Header — Columns with Month Names Centered */}
             <div className="relative h-7 pl-64 sm:pl-80 pr-4 mb-2 border-b border-slate-100 dark:border-white/6 pb-1">
               <div className="relative w-full h-full">
-                {scaleTicks.map((tick, idx) => (
+                {monthColumns.map((col, idx) => (
                   <div
                     key={idx}
-                    className={`absolute text-[11px] font-mono font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wide whitespace-nowrap ${
-                      tick.pct === 0 ? "left-0" : "-translate-x-1/2"
-                    }`}
-                    style={{ left: `${tick.pct}%` }}
+                    className="absolute text-[11px] font-mono font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wide text-center truncate px-1"
+                    style={{ left: `${col.startPct}%`, width: `${col.widthPct}%` }}
+                    title={col.label}
                   >
-                    {tick.label}
+                    {col.label}
                   </div>
                 ))}
               </div>
@@ -739,13 +769,18 @@ export default function MultiGanttView({
             <div className="relative space-y-3.5 py-2">
               {/* Vertical Month Guidelines */}
               <div className="absolute inset-y-0 left-64 sm:left-80 right-4 pointer-events-none">
-                {scaleTicks.map((tick, idx) => (
-                  <div
-                    key={idx}
-                    className="absolute top-0 bottom-0 w-px bg-slate-200/80 dark:bg-zinc-800"
-                    style={{ left: `${tick.pct}%` }}
-                  />
+                {monthColumns.map((col, idx) => (
+                  <div key={idx}>
+                    {idx > 0 && (
+                      <div
+                        className="absolute top-0 bottom-0 w-px bg-slate-200/80 dark:bg-zinc-800"
+                        style={{ left: `${col.startPct}%` }}
+                      />
+                    )}
+                  </div>
                 ))}
+                {/* Right edge boundary line */}
+                <div className="absolute top-0 bottom-0 right-0 w-px bg-slate-200/80 dark:bg-zinc-800" />
 
                 {/* Today Line */}
                 {isTodayVisible && (
@@ -977,4 +1012,4 @@ export default function MultiGanttView({
       )}
     </div>
   );
-}
+} 
