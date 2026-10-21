@@ -29,6 +29,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
     dateStr: string;
     tickets: Ticket[];
   } | null>(null);
+  const [expandedPastLive, setExpandedPastLive] = useState(false);
 
   const liveTickets = tickets.filter((t) => t.goLiveDate);
 
@@ -221,7 +222,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
           )}
         </div>
 
-        {/* Sidebar: upcoming */}
+        {/* Sidebar: upcoming & past */}
         <div className="xl:w-80 flex-shrink-0">
           <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
             Upcoming go-lives · next 90 days
@@ -310,13 +311,28 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
               .filter((t) => parseLocalDate(t.goLiveDate) < today)
               .sort((a, b) => b.goLiveDate.localeCompare(a.goLiveDate));
             if (past.length === 0) return null;
+
+            const visiblePast = expandedPastLive ? past : past.slice(0, 5);
+
             return (
               <div className="mt-6">
-                <h3 className="text-xs font-semibold text-slate-400 dark:text-zinc-400 uppercase tracking-wider mb-3">
-                  Already live · {past.length}
-                </h3>
-                <div className="space-y-1.5">
-                  {past.slice(0, 5).map((t) => {
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-semibold text-slate-400 dark:text-zinc-400 uppercase tracking-wider">
+                    Already live · {past.length}
+                  </h3>
+                  {past.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedPastLive((prev) => !prev)}
+                      className="text-[10.5px] font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
+                    >
+                      {expandedPastLive ? "Show less" : "View all"}
+                    </button>
+                  )}
+                </div>
+
+                <div className={`space-y-1.5 ${expandedPastLive ? "max-h-72 overflow-y-auto pr-1" : ""}`}>
+                  {visiblePast.map((t) => {
                     const meta = STAGE_META[t.currentStage];
                     return (
                       <div
@@ -354,12 +370,17 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                       </div>
                     );
                   })}
-                  {past.length > 5 && (
-                    <p className="text-[11px] text-slate-400 dark:text-zinc-500 px-3">
-                      +{past.length - 5} more already live
-                    </p>
-                  )}
                 </div>
+
+                {!expandedPastLive && past.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setExpandedPastLive(true)}
+                    className="text-[11px] text-slate-400 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-300 px-3 mt-1.5 block cursor-pointer transition-colors"
+                  >
+                    +{past.length - 5} more already live (click to expand)
+                  </button>
+                )}
               </div>
             );
           })()}
