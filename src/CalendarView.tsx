@@ -94,7 +94,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
           <div className="flex items-center justify-between mb-5">
             <button
               onClick={prevMonth}
-              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
             >
               ←
             </button>
@@ -108,7 +108,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                     setYear(today.getFullYear());
                     setMonth(today.getMonth());
                   }}
-                  className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/80 hover:bg-slate-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 transition-colors"
+                  className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/80 hover:bg-slate-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
                 >
                   Today
                 </button>
@@ -116,7 +116,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
             </div>
             <button
               onClick={nextMonth}
-              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
             >
               →
             </button>
@@ -140,7 +140,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
               const dayNum = idx - firstDay + 1;
               const isValid = dayNum >= 1 && dayNum <= daysInMonth;
               if (!isValid) {
-                return <div key={idx} className="h-20 rounded-xl" />;
+                return <div key={idx} className="min-h-[6.25rem] sm:min-h-[6.5rem] rounded-xl" />;
               }
 
               const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
@@ -157,7 +157,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                       setSelectedDateTickets({ dateStr: dateKey, tickets: dayTickets });
                     }
                   }}
-                  className={`h-20 rounded-xl p-2 flex flex-col border transition-all duration-300 relative select-none ${
+                  className={`min-h-[6.25rem] sm:min-h-[6.5rem] rounded-xl p-2 flex flex-col border transition-all duration-300 relative select-none ${
                     hasTickets ? "cursor-pointer hover:scale-[1.02] active:scale-[0.99]" : ""
                   } ${
                     isTargetHighlighted
@@ -170,7 +170,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                   }`}
                   title={hasTickets ? `Click to view all ${dayTickets.length} ticket(s) for ${dateKey}` : undefined}
                 >
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center justify-between mb-1.5 flex-shrink-0">
                     <span
                       className={`text-xs font-bold ${
                         isTargetHighlighted
@@ -191,20 +191,20 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                     )}
                   </div>
 
-                  <div className="flex flex-col gap-1 overflow-hidden pointer-events-none">
+                  <div className="flex flex-col gap-1 overflow-hidden pointer-events-none min-w-0">
                     {dayTickets.slice(0, 2).map((t) => {
                       const meta = STAGE_META[t.currentStage];
                       return (
                         <div
                           key={t.id}
-                          className={`text-left text-xs font-bold font-mono px-1.5 py-0.5 rounded-md truncate ${meta.badgeBg} ${meta.badgeText}`}
+                          className={`h-5 flex items-center text-left text-[10px] sm:text-[10.5px] font-bold font-mono px-1.5 rounded-md leading-none flex-shrink-0 min-w-0 ${meta.badgeBg} ${meta.badgeText}`}
                         >
-                          {t.ticketId}
+                          <span className="truncate">{t.ticketId}</span>
                         </div>
                       );
                     })}
                     {dayTickets.length > 2 && (
-                      <span className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 px-1">
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400 px-0.5 leading-none flex-shrink-0 mt-0.5 truncate">
                         +{dayTickets.length - 2} more (click date)
                       </span>
                     )}
@@ -286,7 +286,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                             jumpToTicketDate(t.goLiveDate);
                           }}
                           title="Jump to date on Calendar"
-                          className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 transition-colors border border-emerald-300/60 dark:border-emerald-700/50"
+                          className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900 text-emerald-700 dark:text-emerald-300 transition-colors border border-emerald-300/60 dark:border-emerald-700/50 cursor-pointer"
                         >
                           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
@@ -342,7 +342,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                               jumpToTicketDate(t.goLiveDate);
                             }}
                             title="Jump to date on Calendar"
-                            className="p-1 rounded hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-300 transition-colors"
+                            className="p-1 rounded hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-300 transition-colors cursor-pointer"
                           >
                             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <circle cx="12" cy="12" r="10" />
@@ -392,7 +392,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
               </div>
               <button
                 onClick={() => setSelectedDateTickets(null)}
-                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors text-lg"
+                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors text-lg cursor-pointer"
               >
                 ×
               </button>
@@ -438,7 +438,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                             setSelectedDateTickets(null);
                             onOpenGantt(t);
                           }}
-                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition-colors"
+                          className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                         >
                           Gantt
                         </button>
@@ -449,7 +449,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                           setSelectedDateTickets(null);
                           onOpen(t);
                         }}
-                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-xs"
+                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-xs cursor-pointer"
                       >
                         Open
                       </button>
