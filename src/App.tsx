@@ -35,53 +35,116 @@ function getTodayString(): string {
   return `${year}-${month}-${day}`;
 }
 
-function parseExcelDate(val: any): string {
-  if (!val) return "";
+const MONTH_MAP: Record<string, string> = {
+  jan: "01", january: "01",
+  feb: "02", february: "02",
+  mar: "03", march: "03",
+  apr: "04", april: "04",
+  may: "05",
+  jun: "06", june: "06",
+  jul: "07", july: "07",
+  aug: "08", august: "08",
+  sep: "09", sept: "09", september: "09",
+  oct: "10", october: "10",
+  nov: "11", november: "11",
+  dec: "12", december: "12",
+};
 
-  const s = String(val).trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+export function parseExcelDate(val: any): string {
+  if (val === null || val === undefined) return "";
 
   if (val instanceof Date && !isNaN(val.getTime())) {
-    const buffered = new Date(val.getTime() + 12 * 60 * 60 * 1000);
-    const y = buffered.getUTCFullYear();
-    const m = String(buffered.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(buffered.getUTCDate()).padStart(2, "0");
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, "0");
+    const d = String(val.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
 
+  const s = String(val).trim();
+  if (!s || s === "—" || s === "-" || s === "null" || s === "undefined") return "";
+
+  if (s.toUpperCase() === "N/A" || s.toUpperCase() === "NA") {
+    return "N/A";
+  }
+
+  // ISO format: YYYY-MM-DD or YYYY/MM/DD
+  const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    const y = isoMatch[1];
+    const m = String(isoMatch[2]).padStart(2, "0");
+    const d = String(isoMatch[3]).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  // Numeric Excel serial number
   if (typeof val === "number" || (!isNaN(Number(s)) && !s.includes("-") && !s.includes("/"))) {
     const num = Number(val);
-    const jsDate = new Date(Math.round((num - 25569 + 0.5) * 86400 * 1000));
-    if (!isNaN(jsDate.getTime())) {
-      const y = jsDate.getUTCFullYear();
-      const m = String(jsDate.getUTCMonth() + 1).padStart(2, "0");
-      const d = String(jsDate.getUTCDate()).padStart(2, "0");
-      return `${y}-${m}-${d}`;
+    try {
+      if (XLSX.SSF && typeof XLSX.SSF.parse_date_code === "function") {
+        const parsed = XLSX.SSF.parse_date_code(num);
+        if (parsed && parsed.y && parsed.m && parsed.d) {
+          const y = parsed.y;
+          const m = String(parsed.m).padStart(2, "0");
+          const d = String(parsed.d).padStart(2, "0");
+          return `${y}-${m}-${d}`;
+        }
+      }
+    } catch {
+      const jsDate = new Date(Math.round((num - 25569) * 86400 * 1000));
+      if (!isNaN(jsDate.getTime())) {
+        const y = jsDate.getUTCFullYear();
+        const m = String(jsDate.getUTCMonth() + 1).padStart(2, "0");
+        const d = String(jsDate.getUTCDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+      }
     }
   }
 
-  const dmyMatch = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3,})[-/ ](\d{2,4})$/);
-  if (dmyMatch) {
-    const months: Record<string, string> = {
-      jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
-      jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
-    };
-    const day = String(dmyMatch[1]).padStart(2, "0");
-    const monKey = dmyMatch[2].slice(0, 3).toLowerCase();
-    const month = months[monKey] || "01";
-    let yr = dmyMatch[3];
+  // Named month format (e.g. 25-Sep-26, 25 September 2026)
+  const nameMonthMatch = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3,})[-/ ](\d{2,4})/);
+  if (nameMonthMatch) {
+    const day = String(nameMonthMatch[1]).padStart(2, "0");
+    const monKey = nameMonthMatch[2].toLowerCase();
+    const month = MONTH_MAP[monKey] || MONTH_MAP[monKey.slice(0, 3)] || "01";
+    let yr = nameMonthMatch[3];
     if (yr.length === 2) {
       yr = Number(yr) < 50 ? `20${yr}` : `19${yr}`;
     }
     return `${yr}-${month}-${day}`;
   }
 
+  // Slash/Dash Delimited: DD/MM/YYYY or MM/DD/YYYY
+  const slashMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+  if (slashMatch) {
+    const p1 = Number(slashMatch[1]);
+    const p2 = Number(slashMatch[2]);
+    let yr = slashMatch[3];
+    if (yr.length === 2) {
+      yr = Number(yr) < 50 ? `20${yr}` : `19${yr}`;
+    }
+
+    if (p1 > 12) {
+      const day = String(p1).padStart(2, "0");
+      const month = String(p2).padStart(2, "0");
+      return `${yr}-${month}-${day}`;
+    }
+
+    if (p2 > 12) {
+      const month = String(p1).padStart(2, "0");
+      const day = String(p2).padStart(2, "0");
+      return `${yr}-${month}-${day}`;
+    }
+
+    const day = String(p1).padStart(2, "0");
+    const month = String(p2).padStart(2, "0");
+    return `${yr}-${month}-${day}`;
+  }
+
   const parsed = new Date(s);
   if (!isNaN(parsed.getTime())) {
-    const buffered = new Date(parsed.getTime() + 12 * 60 * 60 * 1000);
-    const y = buffered.getUTCFullYear();
-    const m = String(buffered.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(buffered.getUTCDate()).padStart(2, "0");
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
     return `${y}-${m}-${d}`;
   }
 
@@ -164,14 +227,14 @@ interface ExportColumnOption {
 const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
   { key: "ticketId", label: "Ticket ID", getValue: (t) => t.ticketId },
   { key: "title", label: "Title", getValue: (t) => t.title },
-  { key: "responsibleParty", label: "Current Responsible Party", getValue: (t) => t.responsibleParty || "Unassigned" },
+  { key: "responsibleParty", label: "Responsible Party", getValue: (t) => t.responsibleParty || "Unassigned" },
   { key: "functionalOwner", label: "Requirement Functional Owner", getValue: (t) => t.functionalOwner || "" },
   { key: "currentStage", label: "Current Stage", getValue: (t) => t.currentStage },
   { key: "isRoadmapActivity", label: "Roadmap Activity", getValue: (t) => (t.isRoadmapActivity ? "Yes" : "No") },
   { key: "createdAt", label: "Concept Note Creation Date", getValue: (t) => t.createdAt || "" },
   { key: "conceptNoteDate", label: "Concept Note to KSL Date", getValue: (t) => t.conceptNoteDate || "" },
-  { key: "brdCreationDate", label: "BRD Creation Date", getValue: (t) => t.brdCreationDate || "" },
-  { key: "brdApprovalDate", label: "BRD Approval Date", getValue: (t) => t.brdApprovalDate || "" },
+  { key: "brdCreationDate", label: "BRD Creation Date (KSL)", getValue: (t) => t.brdCreationDate || "" },
+  { key: "brdApprovalDate", label: "BRD Approval Date (Nagad)", getValue: (t) => t.brdApprovalDate || "" },
   {
     key: "commercialStatus",
     label: "Commercial Status",
@@ -218,7 +281,6 @@ export default function App() {
   const [showExportModal, setShowExportModal] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
 
-  // Export Dialog States
   const [exportScope, setExportScope] = useState<"all" | "roadmap" | "selected">("all");
   const [exportSelectedTicketIds, setExportSelectedTicketIds] = useState<string[]>([]);
   const [exportSelectedFieldKeys, setExportSelectedFieldKeys] = useState<string[]>(() =>
@@ -325,7 +387,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showNavDrawer, showClearConfirm, showExportModal, showChangePassword, ganttTicket, duePrompt]);
 
-  // Check for past-due stages and prompt user
   useEffect(() => {
     if (!loggedIn || isLoading || isViewer || duePrompt) return;
     const today = getTodayString();
@@ -661,10 +722,10 @@ export default function App() {
       reader.onload = async (ev) => {
         try {
           const data = new Uint8Array(ev.target?.result as ArrayBuffer);
-          const workbook = XLSX.read(data, { type: "array", cellDates: false });
+          const workbook = XLSX.read(data, { type: "array", cellDates: false, raw: true });
           const sheetName = workbook.SheetNames[0];
           const sheet = workbook.Sheets[sheetName];
-          const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet);
+          const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: "" });
 
           if (!Array.isArray(rows) || rows.length === 0) {
             alert("No data found in the imported spreadsheet.");
@@ -672,9 +733,9 @@ export default function App() {
           }
 
           const parsedTickets: Ticket[] = rows.map((r, i) => {
-            const rawId = String(r["Ticket ID"] || r["NGN ID"] || `PROJECT-${i + 1}`).trim();
-            const rawTitle = String(r["Title"] || r["Feature/Task Name"] || "Untitled").trim();
-            let currentStage = (r["Current Stage"] || r["Status"] || "Concept") as Stage;
+            const rawId = String(r["Ticket ID"] || r["NGN ID"] || r["ID"] || `PROJECT-${i + 1}`).trim();
+            const rawTitle = String(r["Title"] || r["Feature/Task Name"] || r["Feature Name"] || "Untitled").trim();
+            let currentStage = (r["Current Stage"] || r["Stage"] || r["Status"] || "Concept") as Stage;
             if ((currentStage as string) === "Pending Go Live") {
               currentStage = "Projected to Go Live";
             } else if ((currentStage as string) === "QA") {
@@ -682,35 +743,107 @@ export default function App() {
             }
 
             const createdAt = parseExcelDate(
-              r["Concept Note Creation Date"] ||
-              r["Created At"] ||
+              r["Concept Note Creation Date"] ??
+              r["CN Creation Date"] ??
+              r["Creation Date"] ??
+              r["Created At"] ??
               r["Concept Note received from Business"]
             );
+
             const conceptNoteDate = parseExcelDate(
-              r["Concept Note to KSL Date"] ||
-              r["Concept Note Date"] ||
+              r["Concept Note to KSL Date"] ??
+              r["Concept Note to KonaSL / Jira Creation Date"] ??
+              r["CN to KSL Date"] ??
+              r["Concept Note Date"] ??
+              r["Concept Note to KSL"] ??
               r["Concept Note provided (NGN Creation)"]
             );
-            const brdCreationDate = parseExcelDate(r["BRD Creation Date (KSL)"]);
-            const brdApprovalDate = parseExcelDate(r["BRD Approval Date (Nagad)"] || r["BRD Finalization Date (from Nagad to KSL)"]);
-            const kslReleaseDate = parseExcelDate(r["Release from KSL"] || r["KSL Release Date"]);
-            const stagingDate = parseExcelDate(r["Staging Date"] || r["Deployment on Nagad Staging Server"]);
-            const qaStartDate = parseExcelDate(r["QA Start Date"] || r["QA Start"]);
-            const qaDate = parseExcelDate(r["QA Completion Date"] || r["QA Date"] || r["QA Release Date (from KSL to Nagad)"]);
-            const uatDate = parseExcelDate(r["UAT Date"] || r["UAT Completion Date"]);
-            const goLiveDate = parseExcelDate(r["Go-Live Date"] || r["Deployment on Nagad Production Server"]);
+
+            const brdCreationDate = parseExcelDate(
+              r["BRD Creation Date (KSL)"] ??
+              r["BRD Creation Date"] ??
+              r["BRD Draft Date"] ??
+              r["BRD Draft"]
+            );
+
+            const brdApprovalDate = parseExcelDate(
+              r["BRD Approval Date (Nagad)"] ??
+              r["BRD Approval Date"] ??
+              r["BRD Approval"] ??
+              r["BRD Finalization Date (from Nagad to KSL)"]
+            );
+
+            const kslReleaseDate = parseExcelDate(
+              r["Release from KSL"] ??
+              r["Release from KonaSL"] ??
+              r["KSL Release Date"] ??
+              r["KSL Release"]
+            );
+
+            const stagingDate = parseExcelDate(
+              r["Staging Date"] ??
+              r["Staging Deployment"] ??
+              r["Staging"] ??
+              r["Deployment on Nagad Staging Server"]
+            );
+
+            const qaStartDate = parseExcelDate(
+              r["QA Start Date"] ??
+              r["QA Start"]
+            );
+
+            const qaDate = parseExcelDate(
+              r["QA Completion Date"] ??
+              r["QA Date"] ??
+              r["QA Release Date (from KSL to Nagad)"]
+            );
+
+            const uatDate = parseExcelDate(
+              r["UAT Date"] ??
+              r["UAT Approval Date"] ??
+              r["UAT Completion Date"] ??
+              r["UAT Approval"]
+            );
+
+            const goLiveDate = parseExcelDate(
+              r["Go-Live Date"] ??
+              r["Go Live Date"] ??
+              r["Go-Live"] ??
+              r["Live Date"] ??
+              r["Deployment on Nagad Production Server"]
+            );
+
             const notes = String(r["Remarks"] || r["Notes"] || "").trim();
 
             const commHistory = r["Commercial History"] || "";
             const commStatus = r["Commercial Status"] || r["Commercial Proposal Status"] || "";
             const commDate = r["Commercial Date"] || "";
             const commercialApprovalLog = parseCommercialEntries(commHistory, commStatus, commDate);
-            const isRoadmapActivity = String(r["Roadmap Activity"]).toLowerCase() === "yes";
+            const isRoadmapActivity = String(r["Roadmap Activity"] || r["Roadmap"]).toLowerCase() === "yes";
             const isStageOverridden = String(r["Stage Override"]).toLowerCase() === "yes";
 
-            const rawResponsibleParty = r["Responsible Party"] || r["Current Responsible Party"];
-            const isPartyOverridden = String(r["Responsible Party Override"]).toLowerCase() === "yes";
-            const functionalOwner = String(r["Requirement Functional Owner"] || r["Functional Owner"] || "").trim();
+            // Flexible column header lookups for Functional Owner & Responsible Party
+            const functionalOwner = String(
+              r["Requirement Functional Owner"] ??
+              r["Functional Owner"] ??
+              r["Owner"] ??
+              r["Requirement Owner"] ??
+              r["Team"] ??
+              ""
+            ).trim();
+
+            const rawResponsibleParty = (
+              r["Responsible Party"] ??
+              r["Current Responsible Party"] ??
+              r["Currently Responsible"] ??
+              r["Responsible"] ??
+              r["Party"] ??
+              ""
+            ).toString().trim();
+
+            const isPartyOverridden =
+              String(r["Responsible Party Override"] ?? "").toLowerCase() === "yes" ||
+              Boolean(rawResponsibleParty && (rawResponsibleParty === "Nagad" || rawResponsibleParty === "KonaSL"));
 
             const autoStage = deriveStage({
               conceptNoteDate,
@@ -731,9 +864,10 @@ export default function App() {
               conceptNoteDate,
             });
 
-            const effectiveResponsibleParty = isPartyOverridden && rawResponsibleParty
-              ? (rawResponsibleParty.trim() as ResponsibleParty)
-              : (autoResponsibleParty as ResponsibleParty);
+            const effectiveResponsibleParty: ResponsibleParty =
+              rawResponsibleParty === "Nagad" || rawResponsibleParty === "KonaSL"
+                ? (rawResponsibleParty as ResponsibleParty)
+                : (autoResponsibleParty as ResponsibleParty) || "Unassigned";
 
             return {
               id: `t_${Date.now()}_${i}`,
@@ -756,7 +890,7 @@ export default function App() {
               stageOverride: isStageOverridden,
               responsibleParty: effectiveResponsibleParty,
               responsiblePartyOverride: isPartyOverridden,
-              functionalOwner,
+              functionalOwner: functionalOwner || undefined,
               notes,
               isRoadmapActivity,
             };
@@ -769,8 +903,8 @@ export default function App() {
           });
 
           await upsertTicketsBatch(parsedTickets);
-        } catch {
-          alert("Failed to parse the Excel file. Please ensure it has valid columns.");
+        } catch (err: any) {
+          alert(`Failed to parse the Excel file: ${err?.message || "Please ensure it has valid columns."}`);
         }
       };
       reader.readAsArrayBuffer(file);
@@ -973,7 +1107,7 @@ export default function App() {
               )}
             </button>
 
-            {/* Export & Import (visible on tablet and desktop) */}
+            {/* Export & Import */}
             <button
               onClick={openExportModal}
               className="hidden sm:inline-block px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-white dark:bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-slate-200 dark:border-white/8 cursor-pointer"
@@ -1083,7 +1217,7 @@ export default function App() {
               })}
             </div>
 
-            {/* Mobile Actions: Export & Import */}
+            {/* Mobile Actions */}
             <div className="sm:hidden pt-2 border-t border-slate-100 dark:border-white/8 space-y-1.5">
               <button
                 onClick={() => {

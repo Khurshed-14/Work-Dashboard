@@ -50,7 +50,7 @@ export function toRow(t: Ticket): TicketRow {
     stage_override: Boolean(t.stageOverride),
     notes: t.notes || "",
     is_roadmap_activity: Boolean(t.isRoadmapActivity),
-    responsible_party: t.responsibleParty,
+    responsible_party: t.responsibleParty || "Unassigned",
     responsible_party_override: Boolean(t.responsiblePartyOverride),
     functional_owner: t.functionalOwner || "",
   };
@@ -80,9 +80,9 @@ export function fromRow(row: TicketRow): Ticket {
     stageOverride: Boolean(row.stage_override),
     notes: row.notes || "",
     isRoadmapActivity: Boolean(row.is_roadmap_activity),
-    responsibleParty: (row.responsible_party as ResponsibleParty) || undefined,
+    responsibleParty: (row.responsible_party as ResponsibleParty) || "Unassigned",
     responsiblePartyOverride: Boolean(row.responsible_party_override),
-    functionalOwner: row.functional_owner || undefined,
+    functionalOwner: row.functional_owner || "",
   };
 }
 
