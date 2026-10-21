@@ -289,7 +289,7 @@ export default function TicketModal({
     const errs: Record<string, string> = {};
 
     const definedChain: { key: string; label: string; date?: string }[] = [
-      { key: "conceptNoteDate", label: "Concept Note", date: currentForm.conceptNoteDate },
+      { key: "conceptNoteDate", label: "Concept Note to KSL", date: currentForm.conceptNoteDate },
       { key: "brdCreationDate", label: "BRD Creation", date: currentForm.brdCreationDate },
       { key: "brdApprovalDate", label: "BRD Approval", date: currentForm.brdApprovalDate },
       {
@@ -798,7 +798,7 @@ export default function TicketModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div data-field="createdAt">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Created At
+                  Concept Note Creation Date
                 </label>
                 <input
                   type="date"
@@ -812,7 +812,7 @@ export default function TicketModal({
               </div>
               <div data-field="conceptNoteDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Concept Note Date
+                  Concept Note to KSL Date
                 </label>
                 <input
                   type="date"
@@ -838,7 +838,7 @@ export default function TicketModal({
                         set("conceptNoteSameAsCreated", e.target.checked)
                       }
                     />
-                    <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Same as Created At</span>
+                    <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Same as Concept Note Creation Date</span>
                   </label>
                 )}
               </div>

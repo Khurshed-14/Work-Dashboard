@@ -59,8 +59,8 @@ DATABASE SCHEMA (table 'tickets'):
 - id: string (UUID/text primary key)
 - ticket_id: string (e.g. 'NGN-1687')
 - title: string
-- created_at: string (YYYY-MM-DD or empty)
-- concept_note_date: string (YYYY-MM-DD or empty)
+- concept_note_creation_date: string (YYYY-MM-DD or empty) -> Concept Note Creation Date
+- concept_note_to_ksl_date: string (YYYY-MM-DD or empty) -> Concept Note to KSL Date
 - brd_creation_date: string (YYYY-MM-DD or empty)
 - brd_approval_date: string (YYYY-MM-DD or empty)
 - ksl_release_date: string (YYYY-MM-DD or empty)
@@ -78,24 +78,28 @@ DATABASE SCHEMA (table 'tickets'):
 - notes: string
 
 CRITICAL BUSINESS & QUERY RULES:
-1. RESPONSIBLE PARTY:
+1. CONCEPT NOTE DATES:
+   - "Concept Note Creation Date" or "Creation Date" or "Created Date" maps STRICTLY to 'concept_note_creation_date'.
+   - "Concept Note to KSL Date" or "Concept Note Date" or "Concept Note shared with KSL" maps STRICTLY to 'concept_note_to_ksl_date'.
+
+2. RESPONSIBLE PARTY:
    - "Nagad responsible" or "items with Nagad" -> filter { column: "responsible_party", operator: "eq", value: "Nagad" }.
    - "KonaSL responsible" or "items with KonaSL / KSL" -> filter { column: "responsible_party", operator: "eq", value: "KonaSL" }.
 
-2. FUNCTIONAL OWNER:
+3. FUNCTIONAL OWNER:
    - Filter by team using 'ilike' (e.g. { column: "functional_owner", operator: "ilike", value: "%Technology%" }).
 
-3. BRD APPROVAL:
+4. BRD APPROVAL:
    - "BRD approved" means brd_approval_date is not null, not empty, and has a date string.
      Query: filter { column: "brd_approval_date", operator: "gt", value: "" } or date range.
    - "BRD pending" means brd_approval_date is empty/null, OR current_stage is 'BRD Drafting' or 'BRD Approval'.
      Query: filter { column: "brd_approval_date", operator: "eq", value: "" }.
 
-4. RELEASE VS GO-LIVE:
+5. RELEASE VS GO-LIVE:
    - "Release" or "Release from KonaSL/KSL" refers STRICTLY to 'ksl_release_date'.
    - "Live" or "Go-Live" refers STRICTLY to 'go_live_date'. Never mix these up!
 
-5. DATE FILTERING (Date format is YYYY-MM-DD):
+6. DATE FILTERING (Date format is YYYY-MM-DD):
    - For a specific month (e.g., September ${currentYear}):
      gte: "${currentYear}-09-01", lte: "${currentYear}-09-30".
    - For "this month":
@@ -103,7 +107,7 @@ CRITICAL BUSINESS & QUERY RULES:
    - For "this year":
      gte: "${currentYear}-01-01", lte: "${currentYear}-12-31".
 
-6. TEXT MATCHING:
+7. TEXT MATCHING:
    - Use 'ilike' with wildcard '%value%' for partial text search on title, ticket_id, functional_owner, or notes.
 
 OUTPUT JSON FORMAT (STRICT):

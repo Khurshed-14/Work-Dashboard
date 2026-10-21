@@ -69,10 +69,10 @@ function lastActivity(t: Ticket): string {
       : `BRD created ${formatDateShort(t.brdCreationDate)}`;
   }
   if (t.conceptNoteDate) {
-    return `Concept ${formatDateShort(t.conceptNoteDate)}`;
+    return `Concept to KSL ${formatDateShort(t.conceptNoteDate)}`;
   }
   if (t.createdAt) {
-    return `Created ${formatDateShort(t.createdAt)}`;
+    return `Concept Created ${formatDateShort(t.createdAt)}`;
   }
 
   return "No activity yet";
@@ -131,7 +131,7 @@ function TicketCard({ t, onOpen, onOpenGantt }: { t: Ticket; onOpen: () => void;
                 onOpenGantt(t);
               }}
               title="View Gantt Chart"
-              className="flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors"
+              className="flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
             >
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                 <rect x="0" y="2" width="4" height="2" rx="0.5" fill="currentColor" opacity="0.6" />
@@ -253,7 +253,7 @@ export default function CardView({ tickets, readOnly = false, onOpen, onOpenGant
             <button
               onClick={onDeleteAll}
               title="Delete all records"
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5 cursor-pointer"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 6h18" />

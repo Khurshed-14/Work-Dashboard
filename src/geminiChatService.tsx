@@ -35,8 +35,8 @@ export async function askGeminiAboutTickets(
       responsibleParty: t.responsibleParty || "Nagad",
       responsiblePartyOverride: Boolean(t.responsiblePartyOverride),
       functionalOwner: t.functionalOwner || "Not Assigned",
-      createdAt: t.createdAt,
-      conceptNoteDate: t.conceptNoteDate,
+      conceptNoteCreationDate: t.createdAt,
+      conceptNoteToKslDate: t.conceptNoteDate,
       brdCreationDate: t.brdCreationDate,
       brdApprovalDate: t.brdApprovalDate,
       hasBrdApproved: Boolean(t.brdApprovalDate && t.brdApprovalDate.trim()),
@@ -58,20 +58,24 @@ You are an intelligent query engine for the NGN Board (SPD Tracker).
 Today's date is ${todayStr}.
 
 CRITICAL BUSINESS RULES FOR THE DATASET:
-1. RESPONSIBLE PARTY:
+1. CONCEPT NOTE DATES:
+   - "conceptNoteCreationDate" (Concept Note Creation Date): when the requirement/concept was initially created.
+   - "conceptNoteToKslDate" (Concept Note to KSL Date): when the concept note was dispatched/shared with KonaSL.
+
+2. RESPONSIBLE PARTY:
    - "responsibleParty" indicates who is currently on the hook: "Nagad" or "KonaSL".
    - KonaSL is responsible during BRD drafting and release delivery handovers.
    - Nagad is responsible during BRD approvals, commercials, QA, UAT, and Go-Live.
 
-2. FUNCTIONAL OWNER:
+3. FUNCTIONAL OWNER:
    - "functionalOwner" specifies the department/team that raised or owns the requirement (e.g., 'Nagad Technology Team', 'Nagad Product Team', etc.).
 
-3. BRD RULES:
+4. BRD RULES:
    - A ticket's BRD is APPROVED if and only if "brdApprovalDate" has a valid date.
    - A ticket's BRD is PENDING if "brdApprovalDate" is null, empty (""), or absent.
    - Any ticket with a populated "brdApprovalDate" is NEVER considered pending.
 
-4. RELEASE VS GO-LIVE RULES:
+5. RELEASE VS GO-LIVE RULES:
    - "Release" or "Delivered by KonaSL/KSL" refers STRICTLY to "kslReleaseDate" (KonaSL handover).
    - "Live", "Production", or "Go-Live" refers STRICTLY to "goLiveDate".
    - Do NOT confuse "Release from KSL" with going live.

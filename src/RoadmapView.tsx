@@ -64,8 +64,8 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "functionalOwner", label: "Functional Owner", type: "text" },
   { key: "notes", label: "Remarks", type: "text" },
   { key: "commercialStatus", label: "Commercial Status", type: "select" },
-  { key: "createdAt", label: "Created At", type: "date" },
-  { key: "conceptNoteDate", label: "Concept Note Date", type: "date" },
+  { key: "createdAt", label: "Concept Note Creation Date", type: "date" },
+  { key: "conceptNoteDate", label: "Concept Note to KSL Date", type: "date" },
   { key: "brdCreationDate", label: "BRD Creation Date", type: "date" },
   { key: "brdApprovalDate", label: "BRD Approval Date", type: "date" },
   { key: "kslReleaseDate", label: "Release from KSL", type: "date" },
@@ -277,7 +277,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
       <th className={`text-left py-3 px-3 whitespace-nowrap font-medium ${width}`}>
         <button
           onClick={() => toggleSort(col)}
-          className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition-colors group ${
+          className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition-colors group cursor-pointer ${
             active
               ? "text-violet-600 dark:text-violet-400"
               : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
@@ -388,7 +388,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
             {isFilteringActive && (
               <button
                 onClick={clearAllFilters}
-                className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors font-medium"
+                className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors font-medium cursor-pointer"
               >
                 Clear Filter
               </button>
@@ -399,7 +399,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
           <div className="flex items-center gap-1 flex-wrap">
             <button
               onClick={() => setStageFilter("All")}
-              className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
+              className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                 stageFilter === "All"
                   ? "bg-slate-900 text-white dark:bg-zinc-700 dark:text-white"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
@@ -414,7 +414,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                 <button
                   key={s}
                   onClick={() => setStageFilter(s)}
-                  className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${
+                  className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
                     active
                       ? `${meta.badgeBg}${meta.badgeText}`
                       : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
@@ -462,7 +462,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
         </div>
       ) : (
         <div className="flex-1 overflow-auto px-6 pb-6">
-          <table className="w-full text-sm border-collapse table-fixed min-w-[2300px]">
+          <table className="w-full text-sm border-collapse table-fixed min-w-[2380px]">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
               <tr className="border-b border-slate-200 dark:border-white/8">
                 <th className="text-left py-3 px-3 w-24 whitespace-nowrap">
@@ -475,8 +475,8 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                 <SortTh col="responsibleParty" label="Responsible" width="w-32" />
                 <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
                 <SortTh col="currentStage" label="Stage" width="w-44" />
-                <SortTh col="createdAt" label="Created" width="w-28" />
-                <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
+                <SortTh col="createdAt" label="CN Creation" width="w-32" />
+                <SortTh col="conceptNoteDate" label="CN to KSL" width="w-32" />
                 <SortTh col="brdCreationDate" label="BRD Draft" width="w-28" />
                 <SortTh col="brdApprovalDate" label="BRD Appr." width="w-28" />
                 <th className="text-left py-3 px-3 w-36 whitespace-nowrap">
@@ -525,7 +525,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                         type="button"
                         onClick={(e) => toggleRoadmap(e, t)}
                         title="Remove from Roadmap"
-                        className="flex items-center gap-1.5 group/chk text-left transition-colors"
+                        className="flex items-center gap-1.5 group/chk text-left transition-colors cursor-pointer"
                       >
                         <div
                           className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${
@@ -597,8 +597,8 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                         {t.currentStage}
                       </span>
                     </td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
+                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
+                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
                     <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
                     <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
                     <td className="py-3 px-3 align-middle w-36 whitespace-nowrap">
@@ -634,7 +634,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                         type="button"
                         onClick={() => openRemarksModal(t)}
                         title="Click to view and edit remarks"
-                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors w-full"
+                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors w-full cursor-pointer"
                       >
                         {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">+ Add remarks</span>}
                       </button>
@@ -645,7 +645,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                         type="button"
                         onClick={() => onOpenGantt(t)}
                         title="View Gantt Chart"
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors flex-shrink-0"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors flex-shrink-0 cursor-pointer"
                       >
                         <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
                           <rect x="0" y="2" width="4" height="2" rx="0.5" fill="currentColor" opacity="0.6" />
@@ -686,7 +686,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
               <button
                 type="button"
                 onClick={() => setEditingRemarksTicket(null)}
-                className="w-6 h-6 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 flex items-center justify-center text-sm font-semibold transition-colors"
+                className="w-6 h-6 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 flex items-center justify-center text-sm font-semibold transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -709,14 +709,14 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
               <button
                 type="button"
                 onClick={() => setEditingRemarksTicket(null)}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={saveRemarks}
-                className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors shadow-xs"
+                className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
               >
                 Save Remarks
               </button>

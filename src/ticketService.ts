@@ -6,9 +6,9 @@ export interface TicketRow {
   id: string;
   ticket_id: string;
   title: string;
-  created_at: string;
+  concept_note_creation_date: string;
   created_timestamp: number;
-  concept_note_date: string;
+  concept_note_to_ksl_date: string;
   concept_note_same_as_created: boolean;
   brd_creation_date: string;
   brd_approval_date: string;
@@ -33,9 +33,9 @@ export function toRow(t: Ticket): TicketRow {
     id: t.id,
     ticket_id: t.ticketId,
     title: t.title,
-    created_at: t.createdAt || "",
+    concept_note_creation_date: t.createdAt || "",
     created_timestamp: t.createdTimestamp,
-    concept_note_date: t.conceptNoteDate || "",
+    concept_note_to_ksl_date: t.conceptNoteDate || "",
     concept_note_same_as_created: Boolean(t.conceptNoteSameAsCreated),
     brd_creation_date: t.brdCreationDate || "",
     brd_approval_date: t.brdApprovalDate || "",
@@ -61,9 +61,9 @@ export function fromRow(row: TicketRow): Ticket {
     id: row.id,
     ticketId: row.ticket_id,
     title: row.title,
-    createdAt: row.created_at || "",
+    createdAt: row.concept_note_creation_date || "",
     createdTimestamp: Number(row.created_timestamp),
-    conceptNoteDate: row.concept_note_date || "",
+    conceptNoteDate: row.concept_note_to_ksl_date || "",
     conceptNoteSameAsCreated: Boolean(row.concept_note_same_as_created),
     brdCreationDate: row.brd_creation_date || "",
     brdApprovalDate: row.brd_approval_date || "",

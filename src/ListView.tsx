@@ -69,8 +69,8 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "notes", label: "Remarks", type: "text" },
   { key: "isRoadmapActivity", label: "Roadmap Activity", type: "select" },
   { key: "commercialStatus", label: "Commercial Status", type: "select" },
-  { key: "createdAt", label: "Created At", type: "date" },
-  { key: "conceptNoteDate", label: "Concept Note Date", type: "date" },
+  { key: "createdAt", label: "Concept Note Creation Date", type: "date" },
+  { key: "conceptNoteDate", label: "Concept Note to KSL Date", type: "date" },
   { key: "brdCreationDate", label: "BRD Creation Date", type: "date" },
   { key: "brdApprovalDate", label: "BRD Approval Date", type: "date" },
   { key: "kslReleaseDate", label: "Release from KSL", type: "date" },
@@ -292,18 +292,18 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   function SortTh({ col, label, width }: { col: SortKey; label: string; width: string }) {
     const active = sortKey === col;
     return (
-      <th className={`text-left py-2.5 sm:py-3 px-3 whitespace-nowrap font-medium ${width}`}>
+      <th className={`text-left py-2.5 sm:py-3 px-3 align-bottom font-medium ${width}`}>
         <button
           onClick={() => toggleSort(col)}
-          className={`inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider transition-colors group cursor-pointer ${
+          className={`w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider transition-colors group cursor-pointer text-left leading-snug pb-0.5 ${
             active
               ? "text-violet-600 dark:text-violet-400"
               : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
           }`}
         >
-          <span>{label}</span>
+          <span className="break-words flex-1 min-w-0">{label}</span>
           <span
-            className={`text-[10px] transition-opacity ${
+            className={`text-[10px] mb-0.5 flex-shrink-0 transition-opacity ${
               active ? "opacity-100" : "opacity-0 group-hover:opacity-50"
             }`}
           >
@@ -502,58 +502,58 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       ) : (
         <div className="flex-1 overflow-auto pb-6">
-          <table className="w-full text-xs sm:text-sm border-collapse table-fixed min-w-[2180px]">
+          <table className="w-full text-xs sm:text-sm border-collapse table-fixed min-w-[2260px]">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-20">
               <tr className="border-b border-slate-200 dark:border-white/8">
                 {/* 1. Locked Ticket ID Column (flush left edge) */}
-                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 w-32 whitespace-nowrap">
+                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 w-32 align-bottom">
                   <button
                     onClick={() => toggleSort("ticketId")}
-                    className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors"
+                    className="w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors pb-0.5"
                   >
                     <span>ID</span>
-                    {sortKey === "ticketId" && <span>{sortAsc ? "↑" : "↓"}</span>}
+                    {sortKey === "ticketId" && <span className="mb-0.5">{sortAsc ? "↑" : "↓"}</span>}
                   </button>
                 </th>
 
                 {/* 2. Locked Title Column (adjacent to ID, with border & shadow to block horizontal scrolling bleed) */}
-                <th className="sticky left-32 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-64 whitespace-nowrap shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
+                <th className="sticky left-32 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-64 align-bottom shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
                   <button
                     onClick={() => toggleSort("title")}
-                    className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors"
+                    className="w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors pb-0.5"
                   >
                     <span>Title</span>
-                    {sortKey === "title" && <span>{sortAsc ? "↑" : "↓"}</span>}
+                    {sortKey === "title" && <span className="mb-0.5">{sortAsc ? "↑" : "↓"}</span>}
                   </button>
                 </th>
 
-                <SortTh col="isRoadmapActivity" label="Roadmap" width="w-20" />
-                <SortTh col="responsibleParty" label="Responsible" width="w-32" />
-                <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
-                <SortTh col="currentStage" label="Stage" width="w-44" />
-                <SortTh col="createdAt" label="Created" width="w-28" />
-                <SortTh col="conceptNoteDate" label="Concept Note" width="w-28" />
-                <SortTh col="brdCreationDate" label="BRD Draft" width="w-28" />
-                <SortTh col="brdApprovalDate" label="BRD Appr." width="w-28" />
-                <th className="text-left py-2.5 sm:py-3 px-3 w-36 whitespace-nowrap">
-                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    Commercial
+                <SortTh col="isRoadmapActivity" label="Roadmap" width="w-24" />
+                <SortTh col="responsibleParty" label="Currently Responsible" width="w-32" />
+                <SortTh col="functionalOwner" label="Functional Owner" width="w-48" />
+                <SortTh col="currentStage" label="Stage" width="w-40" />
+                <SortTh col="createdAt" label="Concept Creation" width="w-36" />
+                <SortTh col="conceptNoteDate" label="Concept to KSL" width="w-36" />
+                <SortTh col="brdCreationDate" label="BRD Creation" width="w-32" />
+                <SortTh col="brdApprovalDate" label="BRD Approval" width="w-32" />
+                <th className="text-left py-2.5 sm:py-3 px-3 w-36 align-bottom">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
+                    Commercial Status
                   </span>
                 </th>
-                <SortTh col="kslReleaseDate" label="Release KSL" width="w-28" />
+                <SortTh col="kslReleaseDate" label="Release from KSL" width="w-32" />
                 <SortTh col="stagingDate" label="Staging" width="w-28" />
                 <SortTh col="qaStartDate" label="QA Start" width="w-28" />
                 <SortTh col="qaDate" label="QA Completion" width="w-32" />
                 <SortTh col="uatDate" label="UAT" width="w-28" />
-                <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-36" />
-                <SortTh col="goLiveDate" label="Live" width="w-28" />
-                <th className="text-left py-2.5 sm:py-3 px-3 w-48 whitespace-nowrap">
-                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-32" />
+                <SortTh col="goLiveDate" label="Go-Live" width="w-28" />
+                <th className="text-left py-2.5 sm:py-3 px-3 w-48 align-bottom">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
                     Remarks
                   </span>
                 </th>
-                <th className="text-right py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 w-28 whitespace-nowrap">
-                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <th className="text-right py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 w-28 align-bottom">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
                     Actions
                   </span>
                 </th>
@@ -591,7 +591,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                     </td>
 
                     {/* 3. Roadmap Checkbox */}
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-20" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-24" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         disabled={readOnly}
@@ -645,13 +645,13 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       </span>
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-56 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-48 whitespace-nowrap">
                       <span className="text-xs font-medium text-slate-700 dark:text-zinc-300 truncate block">
                         {t.functionalOwner || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                       </span>
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-44 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-40 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
                       >
@@ -659,10 +659,10 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         {t.currentStage}
                       </span>
                     </td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap">
                       {lastComm ? (
                         <div className="flex flex-col gap-0.5">
@@ -679,12 +679,12 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>
                       )}
                     </td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.qaStartDate} /></td>
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.qaDate} /></td>
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.uatDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap">
                       <DateCell value={projectedDate} colorScheme="cyan" />
                     </td>
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap">

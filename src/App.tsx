@@ -164,16 +164,14 @@ interface ExportColumnOption {
 const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
   { key: "ticketId", label: "Ticket ID", getValue: (t) => t.ticketId },
   { key: "title", label: "Title", getValue: (t) => t.title },
-  { key: "responsibleParty", label: "Responsible Party", getValue: (t) => t.responsibleParty || "Unassigned" },
-  { key: "responsiblePartyOverride", label: "Responsible Party Override", getValue: (t) => (t.responsiblePartyOverride ? "Yes" : "No") },
+  { key: "responsibleParty", label: "Current Responsible Party", getValue: (t) => t.responsibleParty || "Unassigned" },
   { key: "functionalOwner", label: "Requirement Functional Owner", getValue: (t) => t.functionalOwner || "" },
   { key: "currentStage", label: "Current Stage", getValue: (t) => t.currentStage },
-  { key: "stageOverride", label: "Stage Override", getValue: (t) => (t.stageOverride ? "Yes" : "No") },
   { key: "isRoadmapActivity", label: "Roadmap Activity", getValue: (t) => (t.isRoadmapActivity ? "Yes" : "No") },
-  { key: "createdAt", label: "Created At", getValue: (t) => t.createdAt || "" },
-  { key: "conceptNoteDate", label: "Concept Note Date", getValue: (t) => t.conceptNoteDate || "" },
-  { key: "brdCreationDate", label: "BRD Creation Date (KSL)", getValue: (t) => t.brdCreationDate || "" },
-  { key: "brdApprovalDate", label: "BRD Approval Date (Nagad)", getValue: (t) => t.brdApprovalDate || "" },
+  { key: "createdAt", label: "Concept Note Creation Date", getValue: (t) => t.createdAt || "" },
+  { key: "conceptNoteDate", label: "Concept Note to KSL Date", getValue: (t) => t.conceptNoteDate || "" },
+  { key: "brdCreationDate", label: "BRD Creation Date", getValue: (t) => t.brdCreationDate || "" },
+  { key: "brdApprovalDate", label: "BRD Approval Date", getValue: (t) => t.brdApprovalDate || "" },
   {
     key: "commercialStatus",
     label: "Commercial Status",
@@ -683,8 +681,16 @@ export default function App() {
               currentStage = "QA Completion";
             }
 
-            const createdAt = parseExcelDate(r["Created At"] || r["Concept Note received from Business"]);
-            const conceptNoteDate = parseExcelDate(r["Concept Note Date"] || r["Concept Note provided (NGN Creation)"]);
+            const createdAt = parseExcelDate(
+              r["Concept Note Creation Date"] ||
+              r["Created At"] ||
+              r["Concept Note received from Business"]
+            );
+            const conceptNoteDate = parseExcelDate(
+              r["Concept Note to KSL Date"] ||
+              r["Concept Note Date"] ||
+              r["Concept Note provided (NGN Creation)"]
+            );
             const brdCreationDate = parseExcelDate(r["BRD Creation Date (KSL)"]);
             const brdApprovalDate = parseExcelDate(r["BRD Approval Date (Nagad)"] || r["BRD Finalization Date (from Nagad to KSL)"]);
             const kslReleaseDate = parseExcelDate(r["Release from KSL"] || r["KSL Release Date"]);
