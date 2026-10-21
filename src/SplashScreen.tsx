@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 interface SplashScreenProps {
   onFinish?: () => void;
@@ -6,53 +6,58 @@ interface SplashScreenProps {
 
 export default function SplashScreen({ onFinish }: SplashScreenProps) {
   const [fadingOut, setFadingOut] = useState(false);
-  const [hasError, setHasError] = useState(false);
-  const finishedRef = useRef(false);
-
-  const triggerFinish = (delayMs = 0) => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-
-    setTimeout(() => {
-      setFadingOut(true);
-      setTimeout(() => {
-        onFinish?.();
-      }, 500);
-    }, delayMs);
-  };
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    // 🛡️ Guarantees splash screen dismisses even if mobile fails to load the asset
-    const fallbackTimer = setTimeout(() => {
-      triggerFinish(0);
+    const video = videoRef.current;
+    if (!video) return;
+
+    // Imperatively try playing
+    const playPromise = video.play();
+
+    if (playPromise !== undefined) {
+      playPromise.catch((err) => {
+        // Autoplay blocked by Low Power Mode or browser policy
+        console.warn("Autoplay blocked (e.g., Low Power Mode):", err);
+        // Dismiss splash screen immediately without showing a paused frame / play button
+        if (onFinish) onFinish();
+      });
+    }
+
+    // Safety fallback: if video stalls or hangs for more than 4 seconds, dismiss
+    const fallbackTimeout = setTimeout(() => {
+      if (onFinish) onFinish();
     }, 4000);
 
-    return () => clearTimeout(fallbackTimer);
-  }, []);
+    return () => clearTimeout(fallbackTimeout);
+  }, [onFinish]);
+
+  function handleVideoEnded() {
+    setFadingOut(true);
+    setTimeout(() => {
+      if (onFinish) onFinish();
+    }, 500);
+  }
+
+  function handleVideoError() {
+    if (onFinish) onFinish();
+  }
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] w-full h-full min-h-dvh bg-[#fdfdfd] overflow-hidden select-none flex items-center justify-center transition-opacity duration-500 ease-out touch-none ${
+      className={`fixed inset-0 z-[9999] w-screen h-screen bg-white overflow-hidden select-none transition-opacity duration-500 ease-out flex items-center justify-center ${
         fadingOut ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
     >
-      <img
-        src="/nagad-logo.svg"
-        alt="Nagad Logo"
-        loading="eager"
-        decoding="sync"
-        // Explicit min-height & aspect-ratio prevents mobile WebKit 0x0 collapse
-        className={`w-[85vw] max-w-[1500px] min-h-[300px] aspect-[4/2] object-contain transition-all duration-500 ease-out ${
-          fadingOut ? "scale-150 opacity-0" : "scale-100 opacity-100"
-        }`}
-        onLoad={() => {
-          triggerFinish(2700);
-        }}
-        onError={(e) => {
-          console.error("Mobile failed to load SVG:", e);
-          setHasError(true);
-          triggerFinish(0);
-        }}
+      <video
+        ref={videoRef}
+        src="/nagad.mp4"
+        muted
+        playsInline
+        preload="auto"
+        onEnded={handleVideoEnded}
+        onError={handleVideoError}
+        className="max-w-full max-h-full object-contain scale-75 transition-transform duration-700 ease-out pointer-events-none"
       />
     </div>
   );
