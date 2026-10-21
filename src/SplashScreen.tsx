@@ -7,8 +7,8 @@ interface SplashScreenProps {
 export default function SplashScreen({ onFinish }: SplashScreenProps) {
   const [fadingOut, setFadingOut] = useState(false);
   const finishedRef = useRef(false);
+  const imgRef = useRef<HTMLImageElement>(null);
 
-  // Helper to trigger the fade-out and unmount once
   const triggerFinish = (delayMs = 0) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
@@ -22,7 +22,12 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
   };
 
   useEffect(() => {
-    // 🛡️ Safety Net: If anything fails to fire, force dismiss after 4 seconds
+    // 1. Mobile Cache Check: If the image is already cached/loaded, start the timer immediately
+    if (imgRef.current?.complete && imgRef.current.naturalWidth !== 0) {
+      triggerFinish(2700);
+    }
+
+    // 2. Fallback Safety Net: guarantees dismiss even if mobile network hangs
     const fallbackTimer = setTimeout(() => {
       triggerFinish(0);
     }, 4000);
@@ -32,13 +37,16 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
 
   return (
     <div
-      className={`fixed inset-0 z-[9999] w-screen h-screen bg-[#FDFDFD] overflow-hidden select-none flex items-center justify-center transition-opacity duration-500 ease-out ${
+      className={`fixed inset-0 z-[9999] w-full h-full min-h-dvh bg-[#fdfdfd] overflow-hidden select-none flex items-center justify-center transition-opacity duration-500 ease-out touch-none ${
         fadingOut ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
     >
       <img
+        ref={imgRef}
         src="/nagad-logo.svg"
         alt="Nagad Logo"
+        loading="eager"
+        decoding="sync"
         className={`w-[85vw] max-w-[800px] h-auto object-contain transition-all duration-500 ease-out ${
           fadingOut ? "scale-150 opacity-0" : "scale-100 opacity-100"
         }`}
