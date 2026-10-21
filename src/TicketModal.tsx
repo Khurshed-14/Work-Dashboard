@@ -182,7 +182,8 @@ export default function TicketModal({
   ]);
 
   useEffect(() => {
-    if (form.conceptNoteSameAsCreated) {
+    // Only copy if valid date string and not "N/A"
+    if (form.conceptNoteSameAsCreated && form.createdAt && form.createdAt !== "N/A") {
       setForm((f) => ({ ...f, conceptNoteDate: f.createdAt }));
     }
   }, [form.conceptNoteSameAsCreated, form.createdAt]);
@@ -196,7 +197,7 @@ export default function TicketModal({
   function handleDateChange(key: keyof typeof form, val: string) {
     if (readOnly) return;
     let cleanVal = val;
-    if (val) {
+    if (val && val !== "N/A") {
       const parts = val.split("-");
       if (parts.length === 3) {
         let [year, month, day] = parts;
@@ -285,12 +286,12 @@ export default function TicketModal({
     setShowRemarksModal(false);
   }
 
-function validateChronology(currentForm: typeof form): Record<string, string> {
+  function validateChronology(currentForm: typeof form): Record<string, string> {
     const errs: Record<string, string> = {};
 
     const definedChain: { key: string; label: string; date?: string }[] = [
       { key: "createdAt", label: "Concept Note Creation Date", date: currentForm.createdAt },
-      { key: "conceptNoteDate", label: "Concept Note to KSL Date", date: currentForm.conceptNoteDate },
+      { key: "conceptNoteDate", label: "Concept Note to KonaSL / Jira Creation Date", date: currentForm.conceptNoteDate },
       { key: "brdCreationDate", label: "BRD Creation Date", date: currentForm.brdCreationDate },
       { key: "brdApprovalDate", label: "BRD Approval Date", date: currentForm.brdApprovalDate },
       {
@@ -308,7 +309,10 @@ function validateChronology(currentForm: typeof form): Record<string, string> {
       { key: "goLiveDate", label: "Go-Live Date", date: currentForm.goLiveDate },
     ];
 
-    const populated = definedChain.filter((item) => Boolean(item.date && item.date.trim()));
+    // Exclude empty and "N/A" dates from chronological order check
+    const populated = definedChain.filter(
+      (item) => Boolean(item.date && item.date.trim() && item.date !== "N/A")
+    );
 
     for (let i = 1; i < populated.length; i++) {
       const prev = populated[i - 1];
@@ -430,7 +434,7 @@ function validateChronology(currentForm: typeof form): Record<string, string> {
     const priorDates = [
       form.brdApprovalDate,
       form.brdCreationDate,
-      form.conceptNoteDate,
+      form.conceptNoteDate && form.conceptNoteDate !== "N/A" ? form.conceptNoteDate : "",
     ].filter(Boolean);
     const latestPriorDate = priorDates.length > 0 ? [...priorDates].sort().reverse()[0] : "";
 
@@ -511,7 +515,7 @@ function validateChronology(currentForm: typeof form): Record<string, string> {
       const priorDates = [
         form.brdApprovalDate,
         form.brdCreationDate,
-        form.conceptNoteDate,
+        form.conceptNoteDate && form.conceptNoteDate !== "N/A" ? form.conceptNoteDate : "",
       ].filter(Boolean);
       const latestPriorDate = priorDates.length > 0 ? [...priorDates].sort().reverse()[0] : "";
 
@@ -570,6 +574,9 @@ function validateChronology(currentForm: typeof form): Record<string, string> {
     }));
   }
 
+  const isCreatedNA = form.createdAt === "N/A";
+  const isSyncDisabled = isCreatedNA;
+  const isConceptNoteDateDisabled = readOnly || (form.conceptNoteSameAsCreated && !isCreatedNA);
   const meta = STAGE_META[form.currentStage];
 
   return (
@@ -801,40 +808,73 @@ function validateChronology(currentForm: typeof form): Record<string, string> {
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Concept Note Creation Date
                 </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75"
-                  value={form.createdAt}
-                  onChange={(e) => handleDateChange("createdAt", e.target.value)}
-                />
+                {isCreatedNA ? (
+                  <input
+                    type="text"
+                    disabled
+                    value="N/A"
+                    className="w-full bg-slate-100 dark:bg-zinc-800/50 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-500 dark:text-zinc-400 font-mono font-bold cursor-not-allowed"
+                  />
+                ) : (
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75"
+                    value={form.createdAt}
+                    onChange={(e) => handleDateChange("createdAt", e.target.value)}
+                  />
+                )}
+                {!readOnly && (
+                  <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      className="accent-violet-600 rounded"
+                      checked={isCreatedNA}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          set("createdAt", "N/A");
+                          // Disable sync if checked
+                          set("conceptNoteSameAsCreated", false);
+                          // Ensure concept note date is not forced to N/A
+                          if (form.conceptNoteDate === "N/A") {
+                            set("conceptNoteDate", "");
+                          }
+                        } else {
+                          set("createdAt", "");
+                        }
+                      }}
+                    />
+                    <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Not Applicable</span>
+                  </label>
+                )}
               </div>
               <div data-field="conceptNoteDate">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Concept Note to KSL Date
+                  Concept Note to KonaSL / Jira Creation Date
                 </label>
                 <input
                   type="date"
-                  disabled={readOnly || form.conceptNoteSameAsCreated}
+                  disabled={isConceptNoteDateDisabled}
                   min="1900-01-01"
                   max="2099-12-31"
                   className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
                     errors.conceptNoteDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
                   }`}
-                  value={form.conceptNoteDate}
+                  value={form.conceptNoteDate === "N/A" ? "" : form.conceptNoteDate}
                   onChange={(e) => handleDateChange("conceptNoteDate", e.target.value)}
                 />
                 {errors.conceptNoteDate && (
                   <p className="text-red-500 text-xs mt-1 font-medium">{errors.conceptNoteDate}</p>
                 )}
                 {!readOnly && (
-                  <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer">
+                  <label className={`flex items-center gap-1.5 mt-1.5 select-none ${isSyncDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
                     <input
                       type="checkbox"
+                      disabled={isSyncDisabled}
                       className="accent-violet-600 rounded"
-                      checked={form.conceptNoteSameAsCreated}
+                      checked={form.conceptNoteSameAsCreated && !isCreatedNA}
                       onChange={(e) =>
                         set("conceptNoteSameAsCreated", e.target.checked)
                       }
