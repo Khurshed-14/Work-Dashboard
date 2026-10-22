@@ -40,6 +40,11 @@ interface MonthColumn {
   endPct: number;
   widthPct: number;
   centerPct: number;
+  isStartVisible: boolean;
+  startLabel: string;
+  midPct: number;
+  midLabel: string;
+  isMidVisible: boolean;
 }
 
 const MONTH_NAMES = [
@@ -49,7 +54,7 @@ const MONTH_NAMES = [
 
 function parseLocalDate(str: string): Date {
   const [y, m, d] = str.split("-").map(Number);
-  return new Date(y, m - 1, d || 1);
+  return new Date(y, m - 1, d || 1, 0, 0, 0, 0);
 }
 
 function formatDateShort(d: Date): string {
@@ -61,10 +66,9 @@ function formatDateShort(d: Date): string {
 
 function getToday(): Date {
   const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
 }
 
-// Exact colors matching STAGE_META in types.ts (Hex format without # for pptxgenjs)
 const STAGE_HEX_MAP: Record<Stage, { border: string; bg: string; text: string; label: string }> = {
   Concept: {
     border: "92400E",
@@ -144,6 +148,7 @@ const ORDERED_STAGES: Stage[] = [
   "QA Start",
   "QA Completion",
   "UAT",
+  "Projected to Go Live",
   "Live",
 ];
 
@@ -225,8 +230,8 @@ export default function MultiGanttView({
     });
 
     if (allTimestamps.length === 0) {
-      const fallbackStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-      const fallbackEnd = new Date(today.getFullYear(), today.getMonth() + 2, 0, 23, 59, 59, 999);
+      const fallbackStart = new Date(today.getFullYear(), today.getMonth() - 1, 1, 0, 0, 0, 0);
+      const fallbackEnd = new Date(today.getFullYear(), today.getMonth() + 2, 0, 0, 0, 0, 0);
       const duration = fallbackEnd.getTime() - fallbackStart.getTime();
 
       return {
@@ -244,37 +249,60 @@ export default function MultiGanttView({
     const actualMin = new Date(minTs);
     const actualMax = new Date(maxTs);
 
-    // Snap timeline bounds to full calendar month edges so every month is a complete column
-    const startMonth = new Date(actualMin.getFullYear(), actualMin.getMonth(), 1, 0, 0, 0, 0);
-    const endMonth = new Date(actualMax.getFullYear(), actualMax.getMonth() + 1, 0, 23, 59, 59, 999);
-    const totalDuration = Math.max(endMonth.getTime() - startMonth.getTime(), 86400000);
+    const monthStartOfEarliest = new Date(actualMin.getFullYear(), actualMin.getMonth(), 1, 0, 0, 0, 0).getTime();
+    const rawSpan = Math.max(maxTs - monthStartOfEarliest, 86400000);
+    const paddingMs = Math.max(86400000 * 3, Math.round(rawSpan * 0.04));
+
+    const timelineMinTs = monthStartOfEarliest - paddingMs;
+    const timelineMaxTs = maxTs + paddingMs;
+
+    const timelineMin = new Date(timelineMinTs);
+    const timelineMax = new Date(timelineMaxTs);
+    const totalDuration = timelineMax.getTime() - timelineMin.getTime();
+
+    const startMonth = new Date(timelineMin.getFullYear(), timelineMin.getMonth(), 1, 0, 0, 0, 0);
+    const endMonth = new Date(timelineMax.getFullYear(), timelineMax.getMonth(), 1, 0, 0, 0, 0);
 
     const cols: MonthColumn[] = [];
-    let cur = new Date(startMonth.getFullYear(), startMonth.getMonth(), 1);
+    let cur = new Date(startMonth.getTime());
 
     while (cur.getTime() <= endMonth.getTime()) {
-      const mStart = new Date(cur.getFullYear(), cur.getMonth(), 1, 0, 0, 0, 0);
-      const mEnd = new Date(cur.getFullYear(), cur.getMonth() + 1, 0, 23, 59, 59, 999);
+      const y = cur.getFullYear();
+      const m = cur.getMonth();
 
-      const startPct = Math.max(0, ((mStart.getTime() - startMonth.getTime()) / totalDuration) * 100);
-      const endPct = Math.min(100, ((mEnd.getTime() - startMonth.getTime()) / totalDuration) * 100);
-      const widthPct = Math.max(0, endPct - startPct);
-      const centerPct = startPct + widthPct / 2;
+      const mStart = new Date(y, m, 1, 0, 0, 0, 0);
+      const mEnd = new Date(y, m + 1, 0, 0, 0, 0, 0);
+      const mMid = new Date(y, m, 15, 0, 0, 0, 0);
+
+      const startPct = ((mStart.getTime() - timelineMin.getTime()) / totalDuration) * 100;
+      const endPct = ((mEnd.getTime() - timelineMin.getTime()) / totalDuration) * 100;
+      const widthPct = Math.max(0, Math.min(100, endPct) - Math.max(0, startPct));
+      const centerPct = (Math.max(0, startPct) + Math.min(100, endPct)) / 2;
+
+      const midPct = ((mMid.getTime() - timelineMin.getTime()) / totalDuration) * 100;
+
+      const isStartVisible = startPct >= 0 && startPct <= 100;
+      const isMidVisible = midPct >= 0 && midPct <= 100;
 
       cols.push({
-        label: `${MONTH_NAMES[cur.getMonth()]} '${String(cur.getFullYear()).slice(-2)}`,
-        startPct,
-        endPct,
+        label: `${MONTH_NAMES[m]} '${String(y).slice(-2)}`,
+        startPct: Math.max(0, Math.min(100, startPct)),
+        endPct: Math.max(0, Math.min(100, endPct)),
         widthPct,
         centerPct,
+        isStartVisible,
+        startLabel: `${MONTH_NAMES[m]} 01`,
+        midPct: Math.max(0, Math.min(100, midPct)),
+        midLabel: `${MONTH_NAMES[m]} 15`,
+        isMidVisible,
       });
 
       cur.setMonth(cur.getMonth() + 1);
     }
 
     return {
-      minDate: startMonth,
-      maxDate: endMonth,
+      minDate: timelineMin,
+      maxDate: timelineMax,
       actualMinDate: actualMin,
       actualMaxDate: actualMax,
       totalDurationMs: totalDuration,
@@ -347,6 +375,14 @@ export default function MultiGanttView({
     });
   }, [activeTickets, minDate, totalDurationMs, today]);
 
+  const presentStages = useMemo(() => {
+    const stageSet = new Set<Stage>();
+    ticketRows.forEach(({ segments }) => {
+      segments.forEach((seg) => stageSet.add(seg.stage));
+    });
+    return ORDERED_STAGES.filter((s) => stageSet.has(s));
+  }, [ticketRows]);
+
   const filteredModalTickets = useMemo(() => {
     const q = modalSearch.toLowerCase().trim();
     if (!q) return tickets;
@@ -358,7 +394,6 @@ export default function MultiGanttView({
     );
   }, [tickets, modalSearch]);
 
-  // Export 100% Native & Fully Editable PowerPoint (.pptx) Elements
   async function handleExportEditablePPTX() {
     if (activeTickets.length === 0) return;
     setIsExporting(true);
@@ -367,7 +402,6 @@ export default function MultiGanttView({
       const isDark = document.documentElement.classList.contains("dark");
       const ppt = new pptxgen();
 
-      // Standard PowerPoint 16:9 layout (10.0" x 5.625")
       ppt.defineLayout({ name: "STANDARD_16_9", width: 10.0, height: 5.625 });
       ppt.layout = "STANDARD_16_9";
 
@@ -376,17 +410,18 @@ export default function MultiGanttView({
       const cardBorderColor = isDark ? "27272A" : "E2E8F0";
       const textPrimary = isDark ? "FFFFFF" : "0F172A";
       const textSecondary = isDark ? "71717A" : "64748B";
-      const gridLineColor = isDark ? "1C1C21" : "E2E8F0";
+      const gridLineColor = isDark ? "3F3F46" : "CBD5E1";
+      const midLineColor = isDark ? "52525B" : "94A3B8";
       const rowTrackBg = isDark ? "121215" : "F8FAFC";
 
       slide.background = { color: bgColor };
 
-      // Outer Card Container Frame (Fitted natively to standard 16:9)
       const cardX = 0.25;
       const cardY = 0.2;
       const cardW = 9.5;
       const cardH = 5.225;
 
+      // 1. Outer Container Frame
       slide.addShape(ppt.ShapeType.roundRect, {
         x: cardX,
         y: cardY,
@@ -397,7 +432,7 @@ export default function MultiGanttView({
         line: { color: cardBorderColor, width: 1 },
       });
 
-      // Header Title & Date Range
+      // 2. Header Title & Date Range
       slide.addText(
         [
           {
@@ -418,13 +453,12 @@ export default function MultiGanttView({
         }
       );
 
-      // Coordinate Layout Calculations
       const leftColX = cardX + 0.2;
       const leftColW = 2.1;
       const timelineX = cardX + 2.4;
       const timelineW = cardW - 2.65;
-      const scaleHeaderY = cardY + 0.62;
-      const scaleHeaderH = 0.22;
+      const scaleHeaderY = cardY + 0.58;
+      const scaleHeaderH = 0.28;
       const rowsStartY = scaleHeaderY + scaleHeaderH + 0.06;
 
       const legendH = 0.28;
@@ -433,41 +467,178 @@ export default function MultiGanttView({
       const rowHeight = Math.min(0.52, availableHeightForRows / rowCount);
       const totalTimelineBottomY = rowsStartY + rowCount * rowHeight;
 
-      // Render Month Columns & Vertical Gridlines in PPT
-      monthColumns.forEach((col, idx) => {
-        const colX = timelineX + (col.startPct / 100) * timelineW;
-        const colW = (col.widthPct / 100) * timelineW;
+      // 3. Scale Header Text (Month, Day 01, Day 15 Labels)
+      monthColumns.forEach((col) => {
+        const startX = timelineX + (col.startPct / 100) * timelineW;
+        const midX = timelineX + (col.midPct / 100) * timelineW;
 
-        // Month Header Label (Always centered in its distinct month column)
-        const fontSize = monthColumns.length > 12 ? 6.5 : monthColumns.length > 6 ? 7 : 7.5;
-        slide.addText(col.label, {
-          x: colX,
-          y: scaleHeaderY,
-          w: colW,
-          h: scaleHeaderH,
-          fontSize,
-          fontFace: "Arial",
-          bold: true,
-          color: textSecondary,
-          align: "center",
-          valign: "middle",
-          margin: 0,
-          wrap: false,
-        });
+        if (col.widthPct > 8) {
+          slide.addText(col.label, {
+            x: startX,
+            y: scaleHeaderY,
+            w: (col.widthPct / 100) * timelineW,
+            h: scaleHeaderH * 0.55,
+            fontSize: 7,
+            fontFace: "Arial",
+            bold: true,
+            color: textSecondary,
+            align: "center",
+            valign: "middle",
+            margin: 0,
+            wrap: false,
+          });
+        }
 
-        // Vertical Guide Line at start of month
-        if (idx > 0) {
-          slide.addShape(ppt.ShapeType.line, {
-            x: colX,
-            y: rowsStartY,
-            w: 0,
-            h: totalTimelineBottomY - rowsStartY,
-            line: { color: gridLineColor, width: 1 },
+        if (col.isStartVisible) {
+          slide.addText(col.startLabel, {
+            x: startX - 0.35,
+            y: scaleHeaderY + scaleHeaderH * 0.52,
+            w: 0.7,
+            h: scaleHeaderH * 0.45,
+            fontSize: 6,
+            fontFace: "Arial",
+            color: isDark ? "71717A" : "64748B",
+            align: "center",
+            valign: "middle",
+            margin: 0,
+            wrap: false,
+          });
+        }
+
+        if (col.isMidVisible) {
+          slide.addText(col.midLabel, {
+            x: midX - 0.35,
+            y: scaleHeaderY + scaleHeaderH * 0.52,
+            w: 0.7,
+            h: scaleHeaderH * 0.45,
+            fontSize: 6,
+            fontFace: "Arial",
+            color: isDark ? "52525B" : "94A3B8",
+            align: "center",
+            valign: "middle",
+            margin: 0,
+            wrap: false,
           });
         }
       });
 
-      // Right boundary line for timeline grid
+      // 4. Ticket Rows & Segment Boxes
+      ticketRows.forEach(({ ticket, segments }, idx) => {
+        const currentY = rowsStartY + idx * rowHeight;
+        const barHeight = Math.min(0.24, rowHeight - 0.12);
+        const barY = currentY + (rowHeight - barHeight) / 2;
+
+        // Ticket ID and Title with tight spacing, aligned directly beneath the ID
+        slide.addText(
+          [
+            {
+              text: ticket.ticketId,
+              options: {
+                fontSize: 8.5,
+                bold: true,
+                color: "EA580C",
+                breakLine: true,
+                paraSpaceAfter: 1,
+                paraSpaceBefore: 0,
+                lineSpacingMultiple: 0.95,
+              },
+            },
+            {
+              text: ticket.title || "Untitled",
+              options: {
+                fontSize: 6.8,
+                color: isDark ? "D4D4D8" : "334155",
+                paraSpaceBefore: 0,
+                paraSpaceAfter: 0,
+                lineSpacingMultiple: 0.95,
+              },
+            },
+          ],
+          {
+            x: leftColX,
+            y: barY - 0.02,
+            w: leftColW,
+            h: barHeight + 0.16,
+            valign: "top",
+            margin: 0,
+            wrap: true,
+          }
+        );
+
+        // Track Background
+        slide.addShape(ppt.ShapeType.roundRect, {
+          x: timelineX,
+          y: currentY + 0.03,
+          w: timelineW,
+          h: rowHeight - 0.06,
+          rectRadius: 0.04,
+          fill: { color: rowTrackBg },
+          line: { color: cardBorderColor, width: 1 },
+        });
+
+        // Stage Segments with Adaptive Label Scaling
+        segments.forEach((seg) => {
+          const segX = timelineX + (seg.leftPct / 100) * timelineW;
+          const segW = Math.max((seg.widthPct / 100) * timelineW, 0.18);
+          const style = STAGE_HEX_MAP[seg.stage] || STAGE_HEX_MAP.Concept;
+
+          slide.addShape(ppt.ShapeType.roundRect, {
+            x: segX,
+            y: barY,
+            w: segW,
+            h: barHeight,
+            rectRadius: 0.04,
+            fill: { color: style.bg },
+            line: { color: style.border, width: 1.1 },
+          });
+
+          const adaptiveFontSize = Math.max(
+            4.2,
+            Math.min(6.5, segW < 0.35 ? 4.5 : segW < 0.6 ? 5.2 : 6.5)
+          );
+
+          slide.addText(seg.label, {
+            x: segX + 0.01,
+            y: barY,
+            w: Math.max(segW - 0.02, 0.16),
+            h: barHeight,
+            fontSize: adaptiveFontSize,
+            bold: true,
+            color: style.text,
+            align: "center",
+            valign: "middle",
+            margin: 0,
+            wrap: false,
+          });
+        });
+      });
+
+      // 5. Date Lines and Today Marker Rendered on TOP (Front Layer)
+      monthColumns.forEach((col) => {
+        const startX = timelineX + (col.startPct / 100) * timelineW;
+        const midX = timelineX + (col.midPct / 100) * timelineW;
+
+        if (col.isStartVisible) {
+          slide.addShape(ppt.ShapeType.line, {
+            x: startX,
+            y: rowsStartY,
+            w: 0,
+            h: totalTimelineBottomY - rowsStartY,
+            line: { color: gridLineColor, width: 1.1 },
+          });
+        }
+
+        if (col.isMidVisible) {
+          slide.addShape(ppt.ShapeType.line, {
+            x: midX,
+            y: rowsStartY,
+            w: 0,
+            h: totalTimelineBottomY - rowsStartY,
+            line: { color: midLineColor, width: 1.1, dashType: "dash" },
+          });
+        }
+      });
+
       slide.addShape(ppt.ShapeType.line, {
         x: timelineX + timelineW,
         y: rowsStartY,
@@ -476,7 +647,6 @@ export default function MultiGanttView({
         line: { color: gridLineColor, width: 1 },
       });
 
-      // Vertical Today Line & Badge
       if (isTodayVisible) {
         const todayX = timelineX + (todayPct / 100) * timelineW;
 
@@ -485,7 +655,7 @@ export default function MultiGanttView({
           y: scaleHeaderY + 0.05,
           w: 0,
           h: totalTimelineBottomY - (scaleHeaderY + 0.05),
-          line: { color: "F43F5E", width: 1.5 },
+          line: { color: "F43F5E", width: 1.75 },
         });
 
         slide.addShape(ppt.ShapeType.roundRect, {
@@ -513,96 +683,14 @@ export default function MultiGanttView({
         });
       }
 
-      // Render Each Ticket Row as Native Shapes & Text Boxes
-      ticketRows.forEach(({ ticket, segments }, idx) => {
-        const currentY = rowsStartY + idx * rowHeight;
-        const barHeight = Math.min(0.24, rowHeight - 0.12);
-        const barY = currentY + (rowHeight - barHeight) / 2;
-
-        // Left Identifier (Ticket ID & Title)
-        slide.addText(
-          [
-            {
-              text: `${ticket.ticketId}\n`,
-              options: {
-                fontSize: 8.5,
-                bold: true,
-                color: "EA580C",
-                breakLine: true,
-              },
-            },
-            {
-              text: ticket.title || "Untitled",
-              options: {
-                fontSize: 6.8,
-                color: isDark ? "D4D4D8" : "334155",
-              },
-            },
-          ],
-          {
-            x: leftColX,
-            y: currentY + 0.02,
-            w: leftColW,
-            h: rowHeight - 0.04,
-            valign: "middle",
-            margin: 0,
-            wrap: true,
-          }
-        );
-
-        // Row Track Background
-        slide.addShape(ppt.ShapeType.roundRect, {
-          x: timelineX,
-          y: currentY + 0.03,
-          w: timelineW,
-          h: rowHeight - 0.06,
-          rectRadius: 0.04,
-          fill: { color: rowTrackBg },
-          line: { color: gridLineColor, width: 1 },
-        });
-
-        // Stage Segments (Native Rounded Rectangles with Inner Text)
-        segments.forEach((seg) => {
-          const segX = timelineX + (seg.leftPct / 100) * timelineW;
-          const segW = Math.max((seg.widthPct / 100) * timelineW, 0.18);
-          const style = STAGE_HEX_MAP[seg.stage] || STAGE_HEX_MAP.Concept;
-
-          slide.addShape(ppt.ShapeType.roundRect, {
-            x: segX,
-            y: barY,
-            w: segW,
-            h: barHeight,
-            rectRadius: 0.04,
-            fill: { color: style.bg },
-            line: { color: style.border, width: 1.1 },
-          });
-
-          if (segW >= 0.4) {
-            slide.addText(seg.label, {
-              x: segX,
-              y: barY,
-              w: segW,
-              h: barHeight,
-              fontSize: 6.5,
-              bold: true,
-              color: style.text,
-              align: "center",
-              valign: "middle",
-              margin: 0,
-              wrap: false,
-            });
-          }
-        });
-      });
-
-      // Bottom Legend
+      // 6. Legend
       const legendY = totalTimelineBottomY + 0.12;
       let legendCurX = cardX + 0.2;
 
-      slide.addText("Workflow Stages:", {
+      slide.addText("Active Stages:", {
         x: legendCurX,
         y: legendY,
-        w: 1.1,
+        w: 1.0,
         h: 0.2,
         fontSize: 7.5,
         bold: true,
@@ -611,9 +699,9 @@ export default function MultiGanttView({
         margin: 0,
       });
 
-      legendCurX += 1.15;
+      legendCurX += 1.05;
 
-      ORDERED_STAGES.forEach((stageKey) => {
+      presentStages.forEach((stageKey) => {
         const style = STAGE_HEX_MAP[stageKey];
         const displayLabel = stageKey === "Commercial Approval" ? "Commercial" : style.label;
         const itemWidth = 0.12 + 0.04 + displayLabel.length * 0.05 + 0.16;
@@ -715,7 +803,6 @@ export default function MultiGanttView({
         </div>
       </div>
 
-      {/* Main Canvas Viewport */}
       {selectedIds.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400 dark:text-zinc-500 text-sm">
           <div className="w-12 h-12 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 flex items-center justify-center text-xl mb-3 shadow-xs">
@@ -737,7 +824,6 @@ export default function MultiGanttView({
       ) : (
         <div className="flex-1 overflow-auto p-4 sm:p-6">
           <div className="min-w-[1020px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-2xl p-5 shadow-sm relative">
-            {/* Header info */}
             <div className="mb-4 pb-2 border-b border-slate-100 dark:border-white/6 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -749,65 +835,94 @@ export default function MultiGanttView({
               </div>
             </div>
 
-            {/* Date Scale Header — Columns with Month Names Centered */}
-            <div className="relative h-7 pl-64 sm:pl-80 pr-4 mb-2 border-b border-slate-100 dark:border-white/6 pb-1">
-              <div className="relative w-full h-full">
+            {/* Date Scale Header */}
+            <div className="flex items-center px-2 mb-2 border-b border-slate-100 dark:border-white/6 pb-1">
+              <div className="w-64 sm:w-80 flex-shrink-0 pr-4" />
+              <div className="relative flex-1 mr-4 h-10">
                 {monthColumns.map((col, idx) => (
-                  <div
-                    key={idx}
-                    className="absolute text-[11px] font-mono font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wide text-center truncate px-1"
-                    style={{ left: `${col.startPct}%`, width: `${col.widthPct}%` }}
-                    title={col.label}
-                  >
-                    {col.label}
+                  <div key={idx}>
+                    {col.widthPct > 8 && (
+                      <div
+                        className="absolute top-0 text-[11px] font-mono font-bold text-slate-600 dark:text-zinc-300 uppercase tracking-wide text-center truncate px-1"
+                        style={{ left: `${col.startPct}%`, width: `${col.widthPct}%` }}
+                        title={col.label}
+                      >
+                        {col.label}
+                      </div>
+                    )}
+
+                    {col.isStartVisible && (
+                      <div
+                        className="absolute bottom-0 -translate-x-1/2 text-[9.5px] font-mono font-medium text-slate-600 dark:text-zinc-300 tracking-tight whitespace-nowrap bg-slate-100/90 dark:bg-zinc-800/90 border border-slate-200/80 dark:border-white/10 px-1.5 py-0.5 rounded shadow-2xs z-10"
+                        style={{ left: `${col.startPct}%` }}
+                        title={col.startLabel}
+                      >
+                        {col.startLabel}
+                      </div>
+                    )}
+
+                    {col.isMidVisible && (
+                      <div
+                        className="absolute bottom-0 -translate-x-1/2 text-[9.5px] font-mono font-medium text-slate-600 dark:text-zinc-300 tracking-tight whitespace-nowrap bg-slate-100/90 dark:bg-zinc-800/90 border border-slate-200/80 dark:border-white/10 px-1.5 py-0.5 rounded shadow-2xs z-10"
+                        style={{ left: `${col.midPct}%` }}
+                        title={col.midLabel}
+                      >
+                        {col.midLabel}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Ticket Rows */}
+            {/* Ticket Rows and Guidelines */}
             <div className="relative space-y-3.5 py-2">
-              {/* Vertical Month Guidelines */}
-              <div className="absolute inset-y-0 left-64 sm:left-80 right-4 pointer-events-none">
-                {monthColumns.map((col, idx) => (
-                  <div key={idx}>
-                    {idx > 0 && (
-                      <div
-                        className="absolute top-0 bottom-0 w-px bg-slate-200/80 dark:bg-zinc-800"
-                        style={{ left: `${col.startPct}%` }}
-                      />
-                    )}
-                  </div>
-                ))}
-                {/* Right edge boundary line */}
-                <div className="absolute top-0 bottom-0 right-0 w-px bg-slate-200/80 dark:bg-zinc-800" />
+              <div className="absolute inset-y-0 left-0 right-0 px-2 pointer-events-none flex z-10">
+                <div className="w-64 sm:w-80 flex-shrink-0 pr-4" />
+                <div className="relative flex-1 mr-4">
+                  {monthColumns.map((col, idx) => (
+                    <div key={idx}>
+                      {col.isStartVisible && (
+                        <div
+                          className="absolute top-0 bottom-0 w-px bg-slate-300/90 dark:bg-zinc-700/90"
+                          style={{ left: `${col.startPct}%` }}
+                        />
+                      )}
 
-                {/* Today Line */}
-                {isTodayVisible && (
-                  <div
-                    className="absolute top-0 bottom-0 w-0.5 bg-rose-500 z-20 shadow-sm"
-                    style={{ left: `${todayPct}%` }}
-                    title={`Today: ${formatDateShort(today)}`}
-                  >
-                    <div className="absolute -top-3.5 -translate-x-1/2 bg-rose-500 text-white text-[9px] font-bold px-1.5 py-0.2 rounded shadow-xs">
-                      Today
+                      {col.isMidVisible && (
+                        <div
+                          className="absolute top-0 bottom-0 w-px border-l border-dashed border-slate-400 dark:border-zinc-600"
+                          style={{ left: `${col.midPct}%` }}
+                        />
+                      )}
                     </div>
-                  </div>
-                )}
+                  ))}
+
+                  {isTodayVisible && (
+                    <div
+                      className="absolute top-0 bottom-0 w-0.5 bg-rose-500 shadow-sm"
+                      style={{ left: `${todayPct}%` }}
+                      title={`Today: ${formatDateShort(today)}`}
+                    >
+                      <div className="absolute -top-3.5 -translate-x-1/2 bg-rose-500 text-white text-[9px] font-bold px-1.5 py-0.2 rounded shadow-xs">
+                        Today
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {ticketRows.map(({ ticket, segments }) => {
                 return (
                   <div
                     key={ticket.id}
-                    className="relative flex items-center group rounded-xl hover:bg-slate-50 dark:hover:bg-zinc-800/40 p-2 transition-colors min-h-[3.75rem]"
+                    className="relative flex items-center group rounded-xl hover:bg-slate-50 dark:hover:bg-zinc-800/40 px-2 py-1.5 transition-colors min-h-[3.75rem]"
                   >
-                    {/* Left Sticky Ticket Identifier with Full Wrapped Title */}
                     <div
                       onClick={() => onOpenTicket(ticket)}
-                      className="w-64 sm:w-80 flex-shrink-0 pr-4 z-10 cursor-pointer"
+                      className="w-64 sm:w-80 flex-shrink-0 pr-4 z-20 cursor-pointer"
                     >
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center justify-between mb-0.5">
                         <span className="font-mono text-xs sm:text-sm font-bold text-orange-600 dark:text-orange-400 group-hover:underline">
                           {ticket.ticketId}
                         </span>
@@ -823,12 +938,11 @@ export default function MultiGanttView({
                           Gantt
                         </button>
                       </div>
-                      <p className="text-xs text-slate-700 dark:text-zinc-300 font-medium leading-snug break-words whitespace-normal">
+                      <p className="text-xs text-slate-700 dark:text-zinc-300 font-medium leading-snug break-words whitespace-normal mt-0">
                         {ticket.title}
                       </p>
                     </div>
 
-                    {/* Single-Row Segmented Status Block */}
                     <div className="relative flex-1 h-9 mr-4 bg-slate-100/60 dark:bg-zinc-950/60 rounded-xl overflow-hidden border border-slate-200/50 dark:border-white/5">
                       {segments.length === 0 ? (
                         <div className="h-full flex items-center px-3 text-[11px] text-slate-400 italic">
@@ -839,7 +953,7 @@ export default function MultiGanttView({
                           return (
                             <div
                               key={idx}
-                              className={`absolute top-1 bottom-1 rounded-lg border-2 ${seg.borderClass} ${seg.bgClass} flex items-center justify-center px-1.5 transition-all hover:brightness-110 hover:z-20 cursor-pointer shadow-xs select-none`}
+                              className={`absolute top-1 bottom-1 rounded-lg border-2 ${seg.borderClass} ${seg.bgClass} flex items-center justify-center px-1 transition-all hover:brightness-110 hover:z-30 cursor-pointer shadow-xs select-none`}
                               style={{
                                 left: `${seg.leftPct}%`,
                                 width: `${seg.widthPct}%`,
@@ -847,13 +961,11 @@ export default function MultiGanttView({
                               title={`${ticket.ticketId} — ${seg.stage} (${seg.startDateStr} → ${seg.endDateStr}) : ${seg.durationDays}d`}
                               onClick={() => onOpenTicket(ticket)}
                             >
-                              {seg.widthPct >= 3.5 && (
-                                <span
-                                  className={`text-[10px] font-bold font-mono truncate px-1 ${seg.textClass} drop-shadow-xs`}
-                                >
-                                  {seg.label}
-                                </span>
-                              )}
+                              <span
+                                className={`text-[10px] font-bold font-mono truncate px-0.5 ${seg.textClass} drop-shadow-xs`}
+                              >
+                                {seg.label}
+                              </span>
                             </div>
                           );
                         })
@@ -867,22 +979,26 @@ export default function MultiGanttView({
             {/* Bottom Legend */}
             <div className="mt-6 pt-3 border-t border-slate-100 dark:border-white/8 flex items-center justify-between flex-wrap gap-3 text-xs text-slate-500 dark:text-zinc-400">
               <span className="font-semibold text-slate-700 dark:text-zinc-300">
-                Workflow Stages
+                Workflow Stages ({presentStages.length})
               </span>
 
               <div className="flex items-center gap-3.5 text-[11px] flex-wrap">
-                {ORDERED_STAGES.map((stageKey) => {
-                  const meta = STAGE_META[stageKey];
-                  const borderClass = meta.dotColor.replace("bg-", "border-");
-                  return (
-                    <div key={stageKey} className="flex items-center gap-1.5">
-                      <span className={`w-3 h-3 rounded border-2 ${borderClass} ${meta.badgeBg}`} />
-                      <span className="font-medium text-slate-700 dark:text-zinc-300">
-                        {stageKey === "Commercial Approval" ? "Commercial" : stageKey}
-                      </span>
-                    </div>
-                  );
-                })}
+                {presentStages.length === 0 ? (
+                  <span className="italic text-slate-400">No active stages</span>
+                ) : (
+                  presentStages.map((stageKey) => {
+                    const meta = STAGE_META[stageKey];
+                    const borderClass = meta.dotColor.replace("bg-", "border-");
+                    return (
+                      <div key={stageKey} className="flex items-center gap-1.5">
+                        <span className={`w-3 h-3 rounded border-2 ${borderClass} ${meta.badgeBg}`} />
+                        <span className="font-medium text-slate-700 dark:text-zinc-300">
+                          {stageKey === "Commercial Approval" ? "Commercial" : stageKey}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -1012,4 +1128,4 @@ export default function MultiGanttView({
       )}
     </div>
   );
-} 
+}
