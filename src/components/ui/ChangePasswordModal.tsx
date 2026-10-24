@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "./supabaseClient";
+import { supabase } from "@/api/supabaseClient";
 
 interface Props {
   onClose: () => void;
@@ -109,7 +109,7 @@ export default function ChangePasswordModal({ onClose }: Props) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default"
+        className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default animate-in zoom-in-95"
       >
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-4">
           <div className="flex items-center gap-2.5">

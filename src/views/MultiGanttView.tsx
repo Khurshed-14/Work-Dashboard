@@ -1,6 +1,7 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, type CSSProperties } from "react";
 import pptxgen from "pptxgenjs";
-import { Ticket, STAGE_META, Stage } from "./types";
+import { Ticket, STAGE_META, Stage } from "@/types/types";
+import { useScrollRevealGroup } from "@/hooks/useScrollRevealGroup";
 
 interface Props {
   tickets: Ticket[];
@@ -157,6 +158,7 @@ export default function MultiGanttView({
   onOpenTicket,
   onOpenSoloGantt,
 }: Props) {
+  const revealRef = useScrollRevealGroup<HTMLDivElement>();
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
     return tickets
       .filter((t) => t.conceptNoteDate || t.brdCreationDate || t.kslReleaseDate || t.goLiveDate)
@@ -742,7 +744,7 @@ export default function MultiGanttView({
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
+    <div ref={revealRef} className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-slate-50 dark:bg-zinc-950">
       {/* Top Action Header */}
       <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900 px-4 sm:px-6 py-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -822,7 +824,7 @@ export default function MultiGanttView({
           </button>
         </div>
       ) : (
-        <div className="flex-1 overflow-auto p-4 sm:p-6">
+        <div className="flex-1 min-h-0 overflow-auto p-4 sm:p-6">
           <div className="min-w-[1020px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-2xl p-5 shadow-sm relative">
             <div className="mb-4 pb-2 border-b border-slate-100 dark:border-white/6 flex items-center justify-between">
               <div>
@@ -912,10 +914,12 @@ export default function MultiGanttView({
                 </div>
               </div>
 
-              {ticketRows.map(({ ticket, segments }) => {
+              {ticketRows.map(({ ticket, segments }, i) => {
                 return (
                   <div
                     key={ticket.id}
+                    data-reveal
+                    style={{ "--reveal-delay": `${Math.min(i, 10) * 28}ms` } as CSSProperties}
                     className="relative flex items-center group rounded-xl hover:bg-slate-50 dark:hover:bg-zinc-800/40 px-2 py-1.5 transition-colors min-h-[3.75rem]"
                   >
                     <div
@@ -953,10 +957,11 @@ export default function MultiGanttView({
                           return (
                             <div
                               key={idx}
-                              className={`absolute top-1 bottom-1 rounded-lg border-2 ${seg.borderClass} ${seg.bgClass} flex items-center justify-center px-1 transition-all hover:brightness-110 hover:z-30 cursor-pointer shadow-xs select-none`}
+                              className={`absolute top-1 bottom-1 rounded-lg border-2 ${seg.borderClass} ${seg.bgClass} flex items-center justify-center px-1 transition-all hover:brightness-110 hover:z-30 cursor-pointer shadow-xs select-none animate-bar`}
                               style={{
                                 left: `${seg.leftPct}%`,
                                 width: `${seg.widthPct}%`,
+                                animationDelay: `${Math.min(idx, 10) * 60}ms`,
                               }}
                               title={`${ticket.ticketId} — ${seg.stage} (${seg.startDateStr} → ${seg.endDateStr}) : ${seg.durationDays}d`}
                               onClick={() => onOpenTicket(ticket)}
@@ -1013,7 +1018,7 @@ export default function MultiGanttView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 overflow-hidden cursor-default max-h-[88dvh] flex flex-col"
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 overflow-hidden cursor-default max-h-[88dvh] flex flex-col animate-in zoom-in-95"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 flex-shrink-0">
               <div>

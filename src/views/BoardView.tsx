@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type CSSProperties } from "react";
 import {
   Ticket,
   Stage,
@@ -7,8 +7,9 @@ import {
   CommercialStatus,
   COMMERCIAL_STATUSES,
   CommercialEntry,
-} from "./types";
-import { formatDateShort, newId } from "./utils";
+} from "@/types/types";
+import { formatDateShort, newId } from "@/features/tickets/utils/utils";
+import { useScrollRevealGroup } from "@/hooks/useScrollRevealGroup";
 
 interface Props {
   tickets: Ticket[];
@@ -30,6 +31,7 @@ function BoardCard({
   t,
   meta,
   readOnly,
+  index,
   onOpen,
   onOpenGantt,
   onDragStart,
@@ -37,6 +39,7 @@ function BoardCard({
   t: Ticket;
   meta: typeof STAGE_META[keyof typeof STAGE_META];
   readOnly?: boolean;
+  index: number;
   onOpen: () => void;
   onOpenGantt: () => void;
   onDragStart: (e: React.DragEvent) => void;
@@ -45,6 +48,8 @@ function BoardCard({
 
   return (
     <div
+      data-reveal
+      style={{ "--reveal-delay": `${Math.min(index, 8) * 30}ms` } as CSSProperties}
       draggable={!readOnly}
       onDragStart={!readOnly ? onDragStart : undefined}
       onClick={onOpen}
@@ -150,6 +155,7 @@ interface PendingMove {
 }
 
 export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket }: Props) {
+  const revealRef = useScrollRevealGroup<HTMLDivElement>();
   const [draggedTicketId, setDraggedTicketId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<Stage | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
@@ -431,7 +437,7 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
   }
 
   return (
-    <div className="flex-1 w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
+    <div ref={revealRef} className="flex-1 w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
       <div className="flex gap-2 sm:gap-2.5 h-full px-2 sm:px-3 py-2 sm:py-3 w-full overflow-x-auto overflow-y-hidden pb-2 snap-x snap-mandatory sm:snap-none">
         {STAGES.map((stage) => {
           const meta = STAGE_META[stage];
@@ -462,18 +468,19 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
                 </span>
               </div>
 
-              <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5 sm:p-2 space-y-1.5">
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-1.5 sm:p-2 space-y-1.5">
                 {cards.length === 0 && (
                   <div className="text-center py-8 text-slate-400 dark:text-zinc-500 text-[11px] font-medium">
                     No tickets
                   </div>
                 )}
-                {cards.map((t) => (
+                {cards.map((t, i) => (
                   <BoardCard
                     key={t.id}
                     t={t}
                     meta={meta}
                     readOnly={readOnly}
+                    index={i}
                     onOpen={() => onOpen(t)}
                     onOpenGantt={() => onOpenGantt(t)}
                     onDragStart={(e) => handleDragStart(e, t.id)}
@@ -488,11 +495,11 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       {!readOnly && pendingMove && (
         <div
           onClick={() => setPendingMove(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer animate-in fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-5 overflow-hidden cursor-default max-h-[88dvh] flex flex-col"
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-5 overflow-hidden cursor-default max-h-[88dvh] flex flex-col animate-in zoom-in-95"
           >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2 flex-shrink-0">
               {pendingMove.error ? (

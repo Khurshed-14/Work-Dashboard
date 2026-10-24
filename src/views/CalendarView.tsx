@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
-import { Ticket, STAGE_META } from "./types";
-import { formatDateShort } from "./utils";
+import { useState, useEffect, type CSSProperties } from "react";
+import { Ticket, STAGE_META } from "@/types/types";
+import { formatDateShort } from "@/features/tickets/utils/utils";
+import { useScrollRevealGroup } from "@/hooks/useScrollRevealGroup";
 
 interface Props {
   tickets: Ticket[];
@@ -21,6 +22,7 @@ function parseLocalDate(dateStr: string): Date {
 }
 
 export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
+  const revealRef = useScrollRevealGroup<HTMLDivElement>();
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
@@ -87,7 +89,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
     .sort((a, b) => a.goLiveDate.localeCompare(b.goLiveDate));
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-5 bg-slate-50 dark:bg-zinc-950">
+    <div ref={revealRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-5 bg-slate-50 dark:bg-zinc-950">
       <div className="flex gap-6 flex-col xl:flex-row">
         {/* Calendar */}
         <div className="flex-1 min-w-0">
@@ -153,6 +155,8 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
               return (
                 <div
                   key={idx}
+                  data-reveal="fade"
+                  style={{ "--reveal-delay": `${Math.min(idx, 24) * 8}ms` } as CSSProperties}
                   onClick={() => {
                     if (hasTickets) {
                       setSelectedDateTickets({ dateStr: dateKey, tickets: dayTickets });
@@ -232,7 +236,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
             <p className="text-xs text-slate-400 dark:text-zinc-500">None scheduled in the next 90 days.</p>
           ) : (
             <div className="space-y-2.5">
-              {soon.map((t) => {
+              {soon.map((t, i) => {
                 const meta = STAGE_META[t.currentStage];
                 const d = parseLocalDate(t.goLiveDate);
                 const diff = Math.round((d.getTime() - today.getTime()) / 86400000);
@@ -246,6 +250,8 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
                 return (
                   <div
                     key={t.id}
+                    data-reveal
+                    style={{ "--reveal-delay": `${Math.min(i, 10) * 40}ms` } as CSSProperties}
                     onClick={() => onOpen(t)}
                     className="w-full text-left bg-white dark:bg-zinc-900 hover:bg-slate-100/80 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 shadow-xs dark:shadow-none transition-colors group cursor-pointer relative"
                   >
@@ -395,7 +401,7 @@ export default function CalendarView({ tickets, onOpen, onOpenGantt }: Props) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default max-h-[85vh] flex flex-col"
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6 overflow-hidden cursor-default max-h-[85vh] flex flex-col animate-in zoom-in-95"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-4 flex-shrink-0">
               <div className="flex items-center gap-2.5">

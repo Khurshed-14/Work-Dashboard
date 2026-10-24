@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import type { HtmlTagDescriptor, Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
@@ -20,7 +21,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './srx'),
+        '@': path.resolve(__dirname, './src'),
       },
     },
     server: {

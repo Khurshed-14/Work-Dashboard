@@ -11,8 +11,8 @@ import {
   COMMERCIAL_STATUS_META,
   DEFAULT_FUNCTIONAL_OWNERS,
   RESPONSIBLE_PARTIES,
-} from "./types";
-import { deriveStage, deriveResponsibleParty, formatDate, newId } from "./utils";
+} from "@/types/types";
+import { deriveStage, deriveResponsibleParty, formatDate, newId } from "@/features/tickets/utils/utils";
 
 interface Props {
   ticket: Ticket | null;
@@ -580,11 +580,11 @@ export default function TicketModal({
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer animate-in fade-in"
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden transition-colors cursor-default relative"
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden transition-colors cursor-default relative animate-in zoom-in-95"
       >
         {/* Modal header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">

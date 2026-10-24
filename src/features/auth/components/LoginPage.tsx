@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { supabase } from "./supabaseClient";
+import { supabase } from "@/api/supabaseClient";
 
 interface Props {
   onLogin: () => void;
@@ -65,7 +65,7 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
 
       {/* Left panel — branding & metrics */}
       <div
-        className="hidden lg:flex lg:w-[480px] xl:w-[560px] flex-col justify-between p-12 flex-shrink-0 relative overflow-hidden"
+        className="hidden lg:flex lg:w-[480px] xl:w-[560px] flex-col justify-between p-12 flex-shrink-0 relative overflow-hidden animate-in slide-in-from-left-sm"
         style={{
           background:
             "linear-gradient(150deg, #18181b 0%, #431407 60%, #1c0a00 100%)",
@@ -126,7 +126,10 @@ export default function LoginPage({ onLogin, theme, onToggleTheme }: Props) {
 
       {/* Right panel — form */}
       <div className="flex-1 flex items-center justify-center px-6 py-12 bg-white dark:bg-zinc-950">
-        <div className="w-full max-w-sm">
+        <div
+          className="w-full max-w-sm animate-in rise-in"
+          style={{ animationDelay: "90ms" }}
+        >
           <div className="flex items-center gap-2.5 mb-10 lg:hidden">
             <div className="w-8 h-8 rounded-lg bg-orange-600 flex items-center justify-center shadow-sm shadow-orange-600/30">
               <svg width="14" height="14" viewBox="0 0 12 12" fill="none">

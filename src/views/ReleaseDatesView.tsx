@@ -1,6 +1,7 @@
-import { useState, useMemo } from "react";
-import { Ticket, STAGE_META } from "./types";
-import { formatDateShort, formatDate } from "./utils";
+import { useState, useMemo, type CSSProperties } from "react";
+import { Ticket, STAGE_META } from "@/types/types";
+import { formatDateShort, formatDate } from "@/features/tickets/utils/utils";
+import { useScrollRevealGroup } from "@/hooks/useScrollRevealGroup";
 
 interface Props {
   tickets: Ticket[];
@@ -22,6 +23,7 @@ function parseLocalDate(dateStr: string): Date {
 }
 
 export default function ReleaseDatesView({ tickets, onOpen, onOpenGantt }: Props) {
+  const revealRef = useScrollRevealGroup<HTMLDivElement>();
   const todayStr = getTodayString();
   const today = new Date(todayStr + "T00:00:00");
   const [search, setSearch] = useState("");
@@ -69,7 +71,7 @@ export default function ReleaseDatesView({ tickets, onOpen, onOpenGantt }: Props
   }, [past, search]);
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-6 bg-slate-50 dark:bg-zinc-950">
+    <div ref={revealRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-6 bg-slate-50 dark:bg-zinc-950">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
@@ -139,7 +141,7 @@ export default function ReleaseDatesView({ tickets, onOpen, onOpenGantt }: Props
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-              {filteredUpcoming.map((t) => {
+              {filteredUpcoming.map((t, i) => {
                 const meta = STAGE_META[t.currentStage];
                 const relDate = parseLocalDate(t.kslReleaseDate!);
                 const diffDays = Math.round((relDate.getTime() - today.getTime()) / 86400000);
@@ -160,6 +162,8 @@ export default function ReleaseDatesView({ tickets, onOpen, onOpenGantt }: Props
                 return (
                   <div
                     key={t.id}
+                    data-reveal
+                    style={{ "--reveal-delay": `${Math.min(i, 12) * 35}ms` } as CSSProperties}
                     onClick={() => onOpen(t)}
                     className="w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-fuchsia-400/50 dark:hover:border-fuchsia-500/40 transition-all cursor-pointer group flex flex-col justify-between"
                   >
@@ -224,11 +228,13 @@ export default function ReleaseDatesView({ tickets, onOpen, onOpenGantt }: Props
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {filteredPast.map((t) => {
+              {filteredPast.map((t, i) => {
                 const meta = STAGE_META[t.currentStage];
                 return (
                   <div
                     key={t.id}
+                    data-reveal
+                    style={{ "--reveal-delay": `${Math.min(i, 12) * 30}ms` } as CSSProperties}
                     onClick={() => onOpen(t)}
                     className="w-full text-left bg-white/70 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-white/5 rounded-xl p-3 hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer group"
                   >

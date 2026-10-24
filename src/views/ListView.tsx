@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, type CSSProperties } from "react";
 import {
   Ticket,
   Stage,
@@ -7,20 +7,24 @@ import {
   STAGE_META,
   COMMERCIAL_STATUS_META,
   COMMERCIAL_STATUSES,
-  DEFAULT_FUNCTIONAL_OWNERS,
-} from "./types";
-import { formatDateShort } from "./utils";
+  RESPONSIBLE_PARTIES,
+} from "@/types/types";
+import { formatDateShort } from "@/features/tickets/utils/utils";
+import { useScrollRevealGroup } from "@/hooks/useScrollRevealGroup";
 
 interface Props {
   tickets: Ticket[];
+  readOnly?: boolean;
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
   onUpdateTicket: (ticket: Ticket) => void;
+  onDeleteAll?: () => void;
 }
 
 type SortKey =
   | "ticketId"
   | "title"
+  | "isRoadmapActivity"
   | "responsibleParty"
   | "functionalOwner"
   | "currentStage"
@@ -43,6 +47,7 @@ type FilterField =
   | "responsibleParty"
   | "functionalOwner"
   | "notes"
+  | "isRoadmapActivity"
   | "commercialStatus"
   | "createdAt"
   | "conceptNoteDate"
@@ -63,6 +68,7 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "responsibleParty", label: "Responsible Party", type: "select" },
   { key: "functionalOwner", label: "Functional Owner", type: "text" },
   { key: "notes", label: "Remarks", type: "text" },
+  { key: "isRoadmapActivity", label: "Roadmap Activity", type: "select" },
   { key: "commercialStatus", label: "Commercial Status", type: "select" },
   { key: "createdAt", label: "Concept Note Creation Date", type: "date" },
   { key: "conceptNoteDate", label: "Concept Note to KSL Date", type: "date" },
@@ -100,7 +106,8 @@ function DateCell({
   );
 }
 
-export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTicket }: Props) {
+export default function ListView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket, onDeleteAll }: Props) {
+  const revealRef = useScrollRevealGroup<HTMLDivElement>();
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
@@ -149,6 +156,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
 
   function toggleRoadmap(e: React.MouseEvent, t: Ticket) {
     e.stopPropagation();
+    if (readOnly) return;
     onUpdateTicket({
       ...t,
       isRoadmapActivity: !t.isRoadmapActivity,
@@ -156,12 +164,16 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
   }
 
   function openRemarksModal(t: Ticket) {
+    if (readOnly) {
+      onOpen(t);
+      return;
+    }
     setEditingRemarksTicket(t);
     setRemarksDraft(t.notes || "");
   }
 
   function saveRemarks() {
-    if (!editingRemarksTicket) return;
+    if (!editingRemarksTicket || readOnly) return;
     onUpdateTicket({
       ...editingRemarksTicket,
       notes: remarksDraft.trim() || undefined,
@@ -174,12 +186,8 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
     [filterField]
   );
 
-  const roadmapOnly = useMemo(() => {
-    return tickets.filter((t) => Boolean(t.isRoadmapActivity));
-  }, [tickets]);
-
   const filtered = useMemo(() => {
-    let list = [...roadmapOnly];
+    let list = [...tickets];
 
     if (stageFilter !== "All") {
       list = list.filter((t) => t.currentStage === stageFilter);
@@ -205,8 +213,14 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
         list = list.filter((t) => Boolean(t.notes && t.notes.toLowerCase().includes(q)));
       }
     } else if (selectedFieldConfig.type === "select" && selectQuery) {
-      if (filterField === "responsibleParty") {
-        list = list.filter((t) => (t.responsibleParty || "Nagad") === selectQuery);
+      if (filterField === "isRoadmapActivity") {
+        const boolVal = selectQuery === "yes";
+        list = list.filter((t) => Boolean(t.isRoadmapActivity) === boolVal);
+      } else if (filterField === "responsibleParty") {
+        list = list.filter((t) => {
+          const party = t.responsibleParty || "Unassigned";
+          return party === selectQuery;
+        });
       } else if (filterField === "commercialStatus") {
         list = list.filter((t) => {
           const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
@@ -232,6 +246,12 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
     }
 
     return list.sort((a, b) => {
+      if (sortKey === "isRoadmapActivity") {
+        const av = a.isRoadmapActivity ? 1 : 0;
+        const bv = b.isRoadmapActivity ? 1 : 0;
+        return sortAsc ? av - bv : bv - av;
+      }
+
       let av = "";
       let bv = "";
 
@@ -250,7 +270,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
       return sortAsc ? cmp : -cmp;
     });
   }, [
-    roadmapOnly,
+    tickets,
     sortKey,
     sortAsc,
     stageFilter,
@@ -265,27 +285,27 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
   const stageCounts = useMemo(
     () =>
       STAGES.reduce<Record<string, number>>((acc, s) => {
-        acc[s] = roadmapOnly.filter((t) => t.currentStage === s).length;
+        acc[s] = tickets.filter((t) => t.currentStage === s).length;
         return acc;
       }, {}),
-    [roadmapOnly]
+    [tickets]
   );
 
   function SortTh({ col, label, width }: { col: SortKey; label: string; width: string }) {
     const active = sortKey === col;
     return (
-      <th className={`text-left py-3 px-3 whitespace-nowrap font-medium ${width}`}>
+      <th className={`text-left py-2.5 sm:py-3 px-3 align-bottom font-medium ${width}`}>
         <button
           onClick={() => toggleSort(col)}
-          className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition-colors group cursor-pointer ${
+          className={`w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider transition-colors group cursor-pointer text-left leading-snug pb-0.5 ${
             active
               ? "text-violet-600 dark:text-violet-400"
               : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
           }`}
         >
-          <span>{label}</span>
+          <span className="break-words flex-1 min-w-0">{label}</span>
           <span
-            className={`text-[10px] transition-opacity ${
+            className={`text-[10px] mb-0.5 flex-shrink-0 transition-opacity ${
               active ? "opacity-100" : "opacity-0 group-hover:opacity-50"
             }`}
           >
@@ -299,18 +319,17 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
   const isFilteringActive = Boolean(textQuery || selectQuery || dateFrom || dateTo);
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-zinc-950">
+    <div ref={revealRef} className="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50 dark:bg-zinc-950">
       {/* Filter and control bar */}
-      <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-6 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Dynamic Field Filter */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Filter by:</span>
+      <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-3 sm:px-6 py-2.5 sm:py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap flex-1 min-w-0">
+            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400 whitespace-nowrap">Filter:</span>
 
             <select
               value={filterField}
               onChange={(e) => handleFieldChange(e.target.value as FilterField)}
-              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:border-violet-500 transition-colors"
+              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:border-violet-500 transition-colors"
             >
               {FILTER_FIELD_OPTIONS.map((f) => (
                 <option key={f.key} value={f.key}>
@@ -320,12 +339,12 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
             </select>
 
             {selectedFieldConfig.type === "text" && (
-              <div className="relative">
+              <div className="relative flex-1 sm:flex-initial">
                 <input
                   value={textQuery}
                   onChange={(e) => setTextQuery(e.target.value)}
                   placeholder={`Search ${selectedFieldConfig.label.toLowerCase()}…`}
-                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-3 pr-7 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors w-48 sm:w-60"
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-2.5 pr-6 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors w-full sm:w-48 md:w-56"
                 />
                 {textQuery && (
                   <button
@@ -342,11 +361,26 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
               <select
                 value={selectQuery}
                 onChange={(e) => setSelectQuery(e.target.value)}
-                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
               >
                 <option value="">All Parties</option>
-                <option value="Nagad">Nagad</option>
-                <option value="KonaSL">KonaSL</option>
+                {RESPONSIBLE_PARTIES.map((party) => (
+                  <option key={party} value={party}>
+                    {party}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {selectedFieldConfig.type === "select" && filterField === "isRoadmapActivity" && (
+              <select
+                value={selectQuery}
+                onChange={(e) => setSelectQuery(e.target.value)}
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+              >
+                <option value="">All</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
               </select>
             )}
 
@@ -354,7 +388,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
               <select
                 value={selectQuery}
                 onChange={(e) => setSelectQuery(e.target.value)}
-                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
               >
                 <option value="">All Statuses</option>
                 {COMMERCIAL_STATUSES.map((st) => (
@@ -366,7 +400,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
             )}
 
             {selectedFieldConfig.type === "date" && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <input
                   type="date"
                   value={dateFrom}
@@ -390,22 +424,22 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                 onClick={clearAllFilters}
                 className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors font-medium cursor-pointer"
               >
-                Clear Filter
+                Clear
               </button>
             )}
           </div>
 
-          {/* Stage pills */}
-          <div className="flex items-center gap-1 flex-wrap">
+          {/* Stage pills (horizontal scrollable on phones) */}
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5">
             <button
               onClick={() => setStageFilter("All")}
-              className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+              className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors flex-shrink-0 cursor-pointer ${
                 stageFilter === "All"
                   ? "bg-slate-900 text-white dark:bg-zinc-700 dark:text-white"
                   : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
               }`}
             >
-              All <span className="opacity-60 ml-0.5">{roadmapOnly.length}</span>
+              All <span className="opacity-60 ml-0.5">{tickets.length}</span>
             </button>
             {STAGES.map((s) => {
               const meta = STAGE_META[s];
@@ -414,7 +448,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                 <button
                   key={s}
                   onClick={() => setStageFilter(s)}
-                  className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
+                  className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors flex-shrink-0 cursor-pointer ${
                     active
                       ? `${meta.badgeBg}${meta.badgeText}`
                       : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
@@ -425,7 +459,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                       active ? meta.dotColor : "bg-slate-400 dark:bg-zinc-700"
                     }`}
                   />
-                  {s}
+                  <span>{s}</span>
                   {stageCounts[s] > 0 && (
                     <span className={active ? "opacity-75" : "text-slate-500 dark:text-zinc-400"}>
                       {stageCounts[s]}
@@ -438,73 +472,97 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
         </div>
       </div>
 
-      {/* Count Header */}
-      <div className="flex-shrink-0 px-6 pt-3 pb-1">
+      {/* Record Count Header */}
+      <div className="flex-shrink-0 px-4 sm:px-6 pt-2 sm:pt-3 pb-1 flex items-center justify-between">
         <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
-          {filtered.length} roadmap {filtered.length === 1 ? "activity" : "activities"}
+          {filtered.length} record{filtered.length !== 1 ? "s" : ""}
           {stageFilter !== "All" || isFilteringActive ? " — filtered" : ""}
         </span>
+
+        {!readOnly && onDeleteAll && tickets.length > 0 && (
+          <button
+            onClick={onDeleteAll}
+            title="Permanently delete all records"
+            className="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors border border-rose-200 dark:border-rose-900/50 flex items-center gap-1.5 cursor-pointer"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+              <line x1="10" y1="11" x2="10" y2="17" />
+              <line x1="14" y1="11" x2="14" y2="17" />
+            </svg>
+            <span>Delete All Records</span>
+          </button>
+        )}
       </div>
 
-      {/* Main Table */}
+      {/* Main Table: Sticky ID (left-0) and Sticky Title (left-32) */}
       {filtered.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-sm p-6 text-center">
-          <p className="font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-            {roadmapOnly.length === 0
-              ? "No Roadmap Activities Selected"
-              : "No records match the current filters"}
-          </p>
-          <p className="text-xs max-w-sm">
-            {roadmapOnly.length === 0
-              ? "Check the Roadmap column box on any ticket in the Records view to pin it here."
-              : "Try clearing date or stage filters."}
-          </p>
+        <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-sm">
+          No records match the current filters.
         </div>
       ) : (
-        <div className="flex-1 overflow-auto px-6 pb-6">
-          <table className="w-full text-sm border-collapse table-fixed min-w-[2380px]">
-            <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-10">
+        <div className="flex-1 min-h-0 overflow-auto pb-6">
+          <table className="w-full text-xs sm:text-sm border-collapse table-fixed min-w-[2260px]">
+            <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-20">
               <tr className="border-b border-slate-200 dark:border-white/8">
-                <th className="text-left py-3 px-3 w-24 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    Roadmap
+                {/* 1. Locked Ticket ID Column (flush left edge) */}
+                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 w-32 align-bottom">
+                  <button
+                    onClick={() => toggleSort("ticketId")}
+                    className="w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors pb-0.5"
+                  >
+                    <span>ID</span>
+                    {sortKey === "ticketId" && <span className="mb-0.5">{sortAsc ? "↑" : "↓"}</span>}
+                  </button>
+                </th>
+
+                {/* 2. Locked Title Column (adjacent to ID, with border & shadow to block horizontal scrolling bleed) */}
+                <th className="sticky left-32 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-64 align-bottom shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
+                  <button
+                    onClick={() => toggleSort("title")}
+                    className="w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors pb-0.5"
+                  >
+                    <span>Title</span>
+                    {sortKey === "title" && <span className="mb-0.5">{sortAsc ? "↑" : "↓"}</span>}
+                  </button>
+                </th>
+
+                <SortTh col="isRoadmapActivity" label="Roadmap" width="w-24" />
+                <SortTh col="responsibleParty" label="Currently Responsible" width="w-32" />
+                <SortTh col="functionalOwner" label="Functional Owner" width="w-48" />
+                <SortTh col="currentStage" label="Stage" width="w-40" />
+                <SortTh col="createdAt" label="Concept Creation" width="w-36" />
+                <SortTh col="conceptNoteDate" label="Concept to KSL" width="w-36" />
+                <SortTh col="brdCreationDate" label="BRD Creation" width="w-32" />
+                <SortTh col="brdApprovalDate" label="BRD Approval" width="w-32" />
+                <th className="text-left py-2.5 sm:py-3 px-3 w-36 align-bottom">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
+                    Commercial Status
                   </span>
                 </th>
-                <SortTh col="ticketId" label="ID" width="w-28" />
-                <SortTh col="title" label="Title" width="w-64" />
-                <SortTh col="responsibleParty" label="Responsible" width="w-32" />
-                <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
-                <SortTh col="currentStage" label="Stage" width="w-44" />
-                <SortTh col="createdAt" label="CN Creation" width="w-32" />
-                <SortTh col="conceptNoteDate" label="CN to KSL" width="w-32" />
-                <SortTh col="brdCreationDate" label="BRD Draft" width="w-28" />
-                <SortTh col="brdApprovalDate" label="BRD Appr." width="w-28" />
-                <th className="text-left py-3 px-3 w-36 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                    Commercial
-                  </span>
-                </th>
-                <SortTh col="kslReleaseDate" label="Release KSL" width="w-28" />
+                <SortTh col="kslReleaseDate" label="Release from KSL" width="w-32" />
                 <SortTh col="stagingDate" label="Staging" width="w-28" />
                 <SortTh col="qaStartDate" label="QA Start" width="w-28" />
                 <SortTh col="qaDate" label="QA Completion" width="w-32" />
                 <SortTh col="uatDate" label="UAT" width="w-28" />
-                <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-36" />
-                <SortTh col="goLiveDate" label="Live" width="w-28" />
-                <th className="text-left py-3 px-3 w-48 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-32" />
+                <SortTh col="goLiveDate" label="Go-Live" width="w-28" />
+                <th className="text-left py-2.5 sm:py-3 px-3 w-48 align-bottom">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
                     Remarks
                   </span>
                 </th>
-                <th className="text-right py-3 px-3 w-24 whitespace-nowrap">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <th className="text-right py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 w-28 align-bottom">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
                     Actions
                   </span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((t) => {
+              {filtered.map((t, i) => {
                 const meta = STAGE_META[t.currentStage];
                 const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
 
@@ -517,15 +575,34 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                 return (
                   <tr
                     key={t.id}
+                    data-reveal="fade"
+                    style={{ "--reveal-delay": `${Math.min(i, 12) * 18}ms` } as CSSProperties}
                     onClick={() => onOpen(t)}
                     className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
                   >
-                    <td className="py-3 px-3 align-middle w-24" onClick={(e) => e.stopPropagation()}>
+                    {/* 1. Locked ID: Solid background matching container */}
+                    <td className="sticky left-0 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 align-middle w-32 whitespace-nowrap">
+                      <span className="font-mono text-xs text-slate-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-semibold transition-colors">
+                        {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
+                      </span>
+                    </td>
+
+                    {/* 2. Locked Title: Solid background, right shadow & divider */}
+                    <td className="sticky left-32 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 px-3 align-middle w-64 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
+                        {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
+                      </span>
+                    </td>
+
+                    {/* 3. Roadmap Checkbox */}
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-24" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
+                        disabled={readOnly}
                         onClick={(e) => toggleRoadmap(e, t)}
-                        title="Remove from Roadmap"
-                        className="flex items-center gap-1.5 group/chk text-left transition-colors cursor-pointer"
+                        className={`flex items-center gap-1.5 group/chk text-left transition-colors ${
+                          readOnly ? "cursor-default" : "cursor-pointer"
+                        }`}
                       >
                         <div
                           className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${
@@ -553,59 +630,48 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                               : "text-slate-400 dark:text-zinc-500"
                           }`}
                         >
-                          Yes
+                          {t.isRoadmapActivity ? "Yes" : "No"}
                         </span>
                       </button>
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap">
-                      <span className="font-mono text-xs text-slate-600 dark:text-zinc-400 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-medium transition-colors">
-                        {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 align-middle w-64">
-                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
-                        {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
-                      </span>
-                    </td>
-
-                    {/* Responsible Party Cell */}
-                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
                           t.responsibleParty === "KonaSL"
                             ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
-                            : "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+                            : t.responsibleParty === "Nagad"
+                            ? "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+                            : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-white/10"
                         }`}
                       >
-                        {t.responsibleParty || "Nagad"}
+                        {t.responsibleParty || "Unassigned"}
                       </span>
                     </td>
 
-                    {/* Functional Owner Cell */}
-                    <td className="py-3 px-3 align-middle w-56 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-48 whitespace-nowrap">
                       <span className="text-xs font-medium text-slate-700 dark:text-zinc-300 truncate block">
                         {t.functionalOwner || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                       </span>
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-44 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-40 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg}${meta.badgeText}`}
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
                       >
                         <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
                         {t.currentStage}
                       </span>
                     </td>
-                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
-                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
-                    <td className="py-3 px-3 align-middle w-36 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap">
                       {lastComm ? (
                         <div className="flex flex-col gap-0.5">
                           <span
-                            className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${COMMERCIAL_STATUS_META[lastComm.status].bg}${COMMERCIAL_STATUS_META[lastComm.status].text}`}
+                            className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${COMMERCIAL_STATUS_META[lastComm.status].bg} ${COMMERCIAL_STATUS_META[lastComm.status].text}`}
                           >
                             {lastComm.status === "Returned for Revision" ? "Returned" : lastComm.status}
                           </span>
@@ -617,19 +683,19 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                         <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>
                       )}
                     </td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.qaStartDate} /></td>
-                    <td className="py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.qaDate} /></td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.uatDate} /></td>
-                    <td className="py-3 px-3 align-middle w-36 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.qaStartDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.qaDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.uatDate} /></td>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap">
                       <DateCell value={projectedDate} colorScheme="cyan" />
                     </td>
-                    <td className="py-3 px-3 align-middle w-28 whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap">
                       <DateCell value={liveDate} colorScheme="emerald" />
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 sm:py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => openRemarksModal(t)}
@@ -640,7 +706,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                       </button>
                     </td>
 
-                    <td className="py-3 px-3 align-middle w-24 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 align-middle w-28 text-right" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => onOpenGantt(t)}
@@ -667,11 +733,11 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
       {editingRemarksTicket && (
         <div
           onClick={() => setEditingRemarksTicket(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer animate-in fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 overflow-hidden cursor-default"
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-5 overflow-hidden cursor-default animate-in zoom-in-95"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3">
               <div className="flex items-center gap-2">
@@ -679,7 +745,7 @@ export default function RoadmapView({ tickets, onOpen, onOpenGantt, onUpdateTick
                   {editingRemarksTicket.ticketId}
                 </span>
                 <span className="text-slate-400 dark:text-zinc-600">·</span>
-                <h3 className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate max-w-[280px]">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate max-w-[240px] sm:max-w-[280px]">
                   {editingRemarksTicket.title}
                 </h3>
               </div>

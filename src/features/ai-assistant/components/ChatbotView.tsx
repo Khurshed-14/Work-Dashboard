@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Ticket, STAGE_META } from "./types";
-import { formatDateShort } from "./utils";
-import { runAgenticTicketQuery } from "./geminiAgentService";
+import { useState, type CSSProperties } from "react";
+import { Ticket, STAGE_META } from "@/types/types";
+import { formatDateShort } from "@/features/tickets/utils/utils";
+import { runAgenticTicketQuery } from "@/features/ai-assistant/services/geminiAgentService";
+import { useScrollRevealGroup } from "@/hooks/useScrollRevealGroup";
 
 interface Props {
   tickets: Ticket[];
@@ -23,6 +24,7 @@ export default function ChatbotView({
   onOpen,
   onOpenGantt,
 }: Props) {
+  const revealRef = useScrollRevealGroup<HTMLDivElement>();
   const [queryInput, setQueryInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [queriedTickets, setQueriedTickets] = useState<Ticket[] | null>(null);
@@ -58,7 +60,7 @@ export default function ChatbotView({
   const displayedTickets = queriedTickets || [];
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
+    <div ref={revealRef} className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-slate-50 dark:bg-zinc-950">
       {/* Top AI Search Header */}
       <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900/60 p-4 sm:p-5 shadow-xs">
         <div className="max-w-5xl mx-auto space-y-3">
@@ -189,7 +191,7 @@ export default function ChatbotView({
         </div>
 
         {/* Card or List Content */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-6">
           {queriedTickets === null ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-8 text-slate-400 dark:text-zinc-600">
               <div className="w-12 h-12 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 flex items-center justify-center text-xl mb-3 shadow-xs">
@@ -216,12 +218,14 @@ export default function ChatbotView({
             </div>
           ) : viewMode === "card" ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
-              {displayedTickets.map((t) => {
+              {displayedTickets.map((t, i) => {
                 const meta = STAGE_META[t.currentStage];
 
                 return (
                   <div
                     key={t.id}
+                    data-reveal
+                    style={{ "--reveal-delay": `${Math.min(i, 10) * 40}ms` } as CSSProperties}
                     onClick={() => onOpen(t)}
                     className="w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-slate-300 dark:hover:border-white/20 transition-all cursor-pointer group"
                   >
@@ -283,11 +287,13 @@ export default function ChatbotView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                  {displayedTickets.map((t) => {
+                  {displayedTickets.map((t, i) => {
                     const meta = STAGE_META[t.currentStage];
                     return (
                       <tr
                         key={t.id}
+                        data-reveal="fade"
+                        style={{ "--reveal-delay": `${Math.min(i, 12) * 18}ms` } as CSSProperties}
                         onClick={() => onOpen(t)}
                         className="hover:bg-slate-50 dark:hover:bg-zinc-800/50 cursor-pointer transition-colors"
                       >

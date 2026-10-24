@@ -1,4 +1,4 @@
-import { Stage, Ticket, ResponsibleParty } from "./types";
+import { Stage, Ticket, ResponsibleParty } from "@/types/types";
 
 const MONTHS_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",

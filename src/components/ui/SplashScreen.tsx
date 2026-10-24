@@ -57,7 +57,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
         preload="auto"
         onEnded={handleVideoEnded}
         onError={handleVideoError}
-        className="max-w-full max-h-full object-contain scale-75 transition-transform duration-700 ease-out pointer-events-none"
+        className="max-w-full max-h-full object-contain scale-75 transition-transform duration-700 ease-out pointer-events-none animate-in fade-in duration-700"
       />
     </div>
   );

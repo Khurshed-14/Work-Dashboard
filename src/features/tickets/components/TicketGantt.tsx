@@ -1,4 +1,4 @@
-import { Ticket } from "./types";
+import { Ticket } from "@/types/types";
 
 interface Props {
   ticket: Ticket;
@@ -239,12 +239,12 @@ export default function TicketGantt({ ticket }: Props) {
                   {/* Range / Phase Bar */}
                   {nextDate && nextDate.getTime() > curDate.getTime() && (
                     <div
-                      className={`absolute h-5 rounded-md transition-all flex items-center justify-center overflow-hidden px-1 ${
+                      className={`absolute h-5 rounded-md transition-all flex items-center justify-center overflow-hidden px-1 animate-bar ${
                         isCurrentStageOngoing
                           ? "bg-gradient-to-r from-sky-500/30 to-amber-500/40 border border-dashed border-amber-400/60"
                           : `${m.barColor} opacity-35 dark:opacity-40 group-hover:opacity-60`
                       }`}
-                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                      style={{ left: `${leftPct}%`, width: `${widthPct}%`, animationDelay: `${Math.min(i, 10) * 45}ms` }}
                       title={
                         isCurrentStageOngoing
                           ? `${m.label} (in progress) → Today: ${phaseDays} days elapsed`

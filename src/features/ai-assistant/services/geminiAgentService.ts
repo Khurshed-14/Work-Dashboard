@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
-import { supabase } from "./supabaseClient";
-import { fromRow, TicketRow } from "./ticketService";
-import { Ticket } from "./types";
+import { Ticket } from "@/types/types";
+import { supabase } from "@/api/supabaseClient";
+import { fromRow, TicketRow } from "@/features/tickets/services/ticketService";
 
 const apiKey = import.meta.env.VITE_GEMINI_API_KEY || "";
 const ai = new GoogleGenAI({ apiKey });
