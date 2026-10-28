@@ -1,4 +1,4 @@
-import { Stage, Ticket, ResponsibleParty } from "./types";
+import { Stage, Ticket, ResponsibleParty, RemarkEntry } from "./types";
 
 const MONTHS_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -33,6 +33,45 @@ export function daysSince(dateStr: string): number {
   if (!dateStr) return 0;
   const d = new Date(dateStr + "T00:00:00");
   return Math.floor((Date.now() - d.getTime()) / 86400000);
+}
+
+// ---------------- Remarks Serialization & Parsing ---------------- //
+export function parseRemarks(notesStr?: string): RemarkEntry[] {
+  if (!notesStr || !notesStr.trim()) return [];
+
+  const segments = notesStr.split("|");
+  const entries: RemarkEntry[] = [];
+
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i].trim();
+    if (!seg) continue;
+    
+    // Check for [YYYY-MM-DD] format (or any [date]) prefix
+    const match = seg.match(/^\[(.*?)\]\s*(.*)$/s);
+    if (match) {
+      entries.push({
+        id: `rem_${Date.now()}_${i}`,
+        date: match[1].trim(),
+        text: match[2].trim(),
+      });
+    } else {
+      // Backward compatibility for existing plain text remarks
+      entries.push({
+        id: `rem_${Date.now()}_${i}`,
+        date: "",
+        text: seg,
+      });
+    }
+  }
+
+  return entries;
+}
+
+export function serializeRemarks(entries: RemarkEntry[]): string {
+  return entries
+    .filter((e) => e.text.trim())
+    .map((e) => (e.date ? `[${e.date}] ${e.text.trim()}` : e.text.trim()))
+    .join(" | ");
 }
 
 export function deriveStage(
@@ -195,4 +234,4 @@ export function milestonesComplete(ticket: Ticket): number {
   return count;
 }
 
-export const TOTAL_MILESTONES = 10; 
+export const TOTAL_MILESTONES = 10;

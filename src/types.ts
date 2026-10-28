@@ -41,6 +41,13 @@ export interface CommercialEntry {
   note?: string;
 }
 
+// ---------------- Remarks Entry ---------------- //
+export interface RemarkEntry {
+  id: string;
+  date: string;
+  text: string;
+}
+
 // ---------------- Responsible Party & Functional Owner ---------------- //
 export type ResponsibleParty = "Nagad" | "KonaSL" | "Unassigned";
 

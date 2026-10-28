@@ -3,13 +3,14 @@ import {
   Ticket,
   Stage,
   ResponsibleParty,
+  RemarkEntry,
   STAGES,
   STAGE_META,
   COMMERCIAL_STATUS_META,
   COMMERCIAL_STATUSES,
   RESPONSIBLE_PARTIES,
 } from "./types";
-import { formatDateShort } from "./utils";
+import { formatDate, formatDateShort, parseRemarks, serializeRemarks, newId } from "./utils";
 
 interface Props {
   tickets: Ticket[];
@@ -82,6 +83,14 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "goLiveDate", label: "Go-Live Date (Live)", type: "date" },
 ];
 
+function getTodayString(): string {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function DateCell({
   value,
   colorScheme,
@@ -116,8 +125,17 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
+  // Remarks Pop-out State
   const [editingRemarksTicket, setEditingRemarksTicket] = useState<Ticket | null>(null);
-  const [remarksDraft, setRemarksDraft] = useState("");
+  const [modalRemarkEntries, setModalRemarkEntries] = useState<RemarkEntry[]>([]);
+  const [addingRemark, setAddingRemark] = useState(false);
+  const [newRemarkDate, setNewRemarkDate] = useState<string>(getTodayString);
+  const [newRemarkText, setNewRemarkText] = useState("");
+  const [editingRemarkId, setEditingRemarkId] = useState<string | null>(null);
+  const [editRemarkDraft, setEditRemarkDraft] = useState<{ date: string; text: string }>({
+    date: "",
+    text: "",
+  });
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -162,21 +180,67 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   }
 
   function openRemarksModal(t: Ticket) {
-    if (readOnly) {
-      onOpen(t);
-      return;
-    }
     setEditingRemarksTicket(t);
-    setRemarksDraft(t.notes || "");
+    setModalRemarkEntries(parseRemarks(t.notes || ""));
+    setAddingRemark(false);
+    setEditingRemarkId(null);
+    setNewRemarkDate(getTodayString());
+    setNewRemarkText("");
   }
 
-  function saveRemarks() {
-    if (!editingRemarksTicket || readOnly) return;
+  function handleAddRemark() {
+    if (readOnly || !newRemarkText.trim() || !editingRemarksTicket) return;
+    const updated = [
+      ...modalRemarkEntries,
+      {
+        id: newId(),
+        date: newRemarkDate || getTodayString(),
+        text: newRemarkText.trim(),
+      },
+    ];
+    setModalRemarkEntries(updated);
+    setNewRemarkText("");
+    setAddingRemark(false);
+
     onUpdateTicket({
       ...editingRemarksTicket,
-      notes: remarksDraft.trim() || undefined,
+      notes: serializeRemarks(updated),
     });
-    setEditingRemarksTicket(null);
+  }
+
+  function handleStartEditRemark(entry: RemarkEntry) {
+    if (readOnly) return;
+    setEditingRemarkId(entry.id);
+    setEditRemarkDraft({ date: entry.date, text: entry.text });
+    setAddingRemark(false);
+  }
+
+  function handleSaveEditRemark() {
+    if (readOnly || !editingRemarkId || !editRemarkDraft.text.trim() || !editingRemarksTicket) return;
+    const updated = modalRemarkEntries.map((r) =>
+      r.id === editingRemarkId
+        ? { ...r, date: editRemarkDraft.date, text: editRemarkDraft.text.trim() }
+        : r
+    );
+    setModalRemarkEntries(updated);
+    setEditingRemarkId(null);
+
+    onUpdateTicket({
+      ...editingRemarksTicket,
+      notes: serializeRemarks(updated),
+    });
+  }
+
+  function handleRemoveRemark(id: string) {
+    if (readOnly || !editingRemarksTicket) return;
+    const updated = modalRemarkEntries.filter((r) => r.id !== id);
+    setModalRemarkEntries(updated);
+    if (editingRemarkId === id) setEditingRemarkId(null);
+
+    onUpdateTicket({
+      ...editingRemarksTicket,
+      notes: serializeRemarks(updated),
+    });
   }
 
   const selectedFieldConfig = useMemo(
@@ -427,7 +491,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
             )}
           </div>
 
-          {/* Stage pills (horizontal scrollable on phones) */}
+          {/* Stage pills */}
           <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5">
             <button
               onClick={() => setStageFilter("All")}
@@ -495,7 +559,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         )}
       </div>
 
-      {/* Main Table: Sticky ID (left-0) and Sticky Title (left-32) */}
+      {/* Main Table */}
       {filtered.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-sm">
           No records match the current filters.
@@ -505,7 +569,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
           <table className="w-full text-xs sm:text-sm border-collapse table-fixed min-w-[2260px]">
             <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-20">
               <tr className="border-b border-slate-200 dark:border-white/8">
-                {/* 1. Locked Ticket ID Column (flush left edge) */}
                 <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 w-32 align-bottom">
                   <button
                     onClick={() => toggleSort("ticketId")}
@@ -516,7 +579,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                   </button>
                 </th>
 
-                {/* 2. Locked Title Column (adjacent to ID, with border & shadow to block horizontal scrolling bleed) */}
                 <th className="sticky left-32 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-64 align-bottom shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
                   <button
                     onClick={() => toggleSort("title")}
@@ -570,27 +632,27 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                 const projectedDate = isProjected ? t.goLiveDate : "";
                 const liveDate = isLive ? t.goLiveDate : "";
 
+                const parsedList = parseRemarks(t.notes || "");
+                const latestRemark = parsedList[parsedList.length - 1];
+
                 return (
                   <tr
                     key={t.id}
                     onClick={() => onOpen(t)}
                     className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
                   >
-                    {/* 1. Locked ID: Solid background matching container */}
                     <td className="sticky left-0 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 align-middle w-32 whitespace-nowrap">
                       <span className="font-mono text-xs text-slate-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-semibold transition-colors">
                         {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                       </span>
                     </td>
 
-                    {/* 2. Locked Title: Solid background, right shadow & divider */}
                     <td className="sticky left-32 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 px-3 align-middle w-64 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
                       <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
                         {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
                       </span>
                     </td>
 
-                    {/* 3. Roadmap Checkbox */}
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-24" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
@@ -691,14 +753,29 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                       <DateCell value={liveDate} colorScheme="emerald" />
                     </td>
 
+                    {/* Remarks column with count badge and latest note preview */}
                     <td className="py-2.5 sm:py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
                         onClick={() => openRemarksModal(t)}
-                        title="Click to view and edit remarks"
-                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate underline decoration-dotted decoration-slate-300 dark:decoration-zinc-700 hover:decoration-slate-500 transition-colors w-full cursor-pointer"
+                        title="Click to view and edit date-stamped remarks"
+                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate transition-colors w-full cursor-pointer group/rem"
                       >
-                        {t.notes || <span className="italic text-slate-300 dark:text-zinc-600">+ Add remarks</span>}
+                        {latestRemark ? (
+                          <div className="flex items-center gap-1.5 truncate">
+                            <span className="px-1.5 py-0.2 rounded-md bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 font-bold font-mono text-[9px] flex-shrink-0">
+                              {parsedList.length}
+                            </span>
+                            <span className="truncate group-hover/rem:underline">
+                              {latestRemark.date ? `[${formatDateShort(latestRemark.date)}] ` : ""}
+                              {latestRemark.text}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="italic text-slate-300 dark:text-zinc-600 group-hover/rem:underline">
+                            + Add remarks
+                          </span>
+                        )}
                       </button>
                     </td>
 
@@ -725,62 +802,213 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       )}
 
-      {/* Editable Remarks Modal */}
+      {/* ---------------- Blurry Pop-out Remarks Modal ---------------- */}
       {editingRemarksTicket && (
         <div
           onClick={() => setEditingRemarksTicket(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
+          className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm cursor-pointer animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-5 overflow-hidden cursor-default"
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6 cursor-default animate-in zoom-in-95 duration-150 flex flex-col max-h-[85dvh]"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400">
-                  {editingRemarksTicket.ticketId}
-                </span>
-                <span className="text-slate-400 dark:text-zinc-600">·</span>
-                <h3 className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate max-w-[240px] sm:max-w-[280px]">
-                  {editingRemarksTicket.title}
-                </h3>
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 sm:mb-4 flex-shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold text-sm">
+                  ✎
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Remarks History
+                  </h3>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                    {editingRemarksTicket.ticketId} · {modalRemarkEntries.length} recorded
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingRemarksTicket(null)}
-                className="w-6 h-6 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 flex items-center justify-center text-sm font-semibold transition-colors cursor-pointer"
+                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors text-lg cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-1 mb-4">
-              <label className="text-[10.5px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider">
-                Edit Remarks
-              </label>
-              <textarea
-                rows={5}
-                value={remarksDraft}
-                onChange={(e) => setRemarksDraft(e.target.value)}
-                placeholder="Enter remarks or notes for this ticket…"
-                className="w-full bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-xs text-slate-800 dark:text-zinc-100 placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors resize-none leading-relaxed"
-              />
+            {/* Scrollable List and Form */}
+            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+              {!readOnly && !addingRemark && !editingRemarkId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingRemark(true);
+                    setNewRemarkDate(getTodayString());
+                    setNewRemarkText("");
+                  }}
+                  className="w-full py-2 px-3 border border-dashed border-orange-400/60 hover:border-orange-500 bg-orange-50/40 hover:bg-orange-50 dark:bg-orange-950/20 dark:hover:bg-orange-950/30 text-orange-700 dark:text-orange-300 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <span>+ Add New Date-Stamped Remark</span>
+                </button>
+              )}
+
+              {/* Add form */}
+              {!readOnly && addingRemark && (
+                <div className="bg-slate-50 dark:bg-zinc-800/80 border border-orange-500/40 rounded-xl p-3.5 space-y-2.5 animate-in fade-in duration-150">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
+                      New Remark
+                    </label>
+                    <input
+                      type="date"
+                      min="1900-01-01"
+                      max="2099-12-31"
+                      className="bg-white dark:bg-zinc-900 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-orange-500"
+                      value={newRemarkDate}
+                      onChange={(e) => setNewRemarkDate(e.target.value)}
+                    />
+                  </div>
+                  <textarea
+                    rows={3}
+                    autoFocus
+                    placeholder="Add meeting notes, blocker context, or operational updates…"
+                    className="w-full bg-white dark:bg-zinc-900 border border-slate-300 dark:border-white/10 rounded-lg p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-hidden focus:border-orange-500 resize-none leading-relaxed"
+                    value={newRemarkText}
+                    onChange={(e) => setNewRemarkText(e.target.value)}
+                  />
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingRemark(false);
+                        setNewRemarkText("");
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!newRemarkText.trim()}
+                      onClick={handleAddRemark}
+                      className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer shadow-xs"
+                    >
+                      Add Remark
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Items */}
+              {modalRemarkEntries.length > 0 ? (
+                <div className="space-y-2.5">
+                  {modalRemarkEntries.map((entry, idx) => {
+                    const isEditing = editingRemarkId === entry.id;
+
+                    return (
+                      <div key={entry.id} className="flex items-start gap-2.5 sm:gap-3 relative group">
+                        {idx < modalRemarkEntries.length - 1 && (
+                          <div className="absolute left-2.5 top-6 bottom-0 w-px bg-slate-200 dark:bg-white/8" />
+                        )}
+                        <div className="w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold mt-0.5 bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800/40">
+                          <span>{idx + 1}</span>
+                        </div>
+
+                        {isEditing ? (
+                          <div className="flex-1 bg-slate-50 dark:bg-zinc-800/90 border border-orange-500/40 rounded-xl p-3 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400">
+                                Remark Date
+                              </label>
+                              <input
+                                type="date"
+                                min="1900-01-01"
+                                max="2099-12-31"
+                                className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-orange-500"
+                                value={editRemarkDraft.date}
+                                onChange={(e) =>
+                                  setEditRemarkDraft((prev) => ({ ...prev, date: e.target.value }))
+                                }
+                              />
+                            </div>
+                            <textarea
+                              rows={3}
+                              className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg p-2.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-orange-500 resize-none leading-relaxed"
+                              value={editRemarkDraft.text}
+                              onChange={(e) =>
+                                setEditRemarkDraft((prev) => ({ ...prev, text: e.target.value }))
+                              }
+                            />
+                            <div className="flex gap-2 pt-1 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setEditingRemarkId(null)}
+                                className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleSaveEditRemark}
+                                disabled={!editRemarkDraft.text.trim()}
+                                className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-xl p-3">
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400">
+                                {entry.date ? formatDate(entry.date) : "No date"}
+                              </span>
+                              {!readOnly && (
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditRemark(entry)}
+                                    className="text-slate-400 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 text-xs font-medium transition-colors cursor-pointer"
+                                  >
+                                    edit
+                                  </button>
+                                  <span className="text-slate-300 dark:text-zinc-600">·</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveRemark(entry.id)}
+                                    className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors cursor-pointer"
+                                  >
+                                    remove
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-700 dark:text-zinc-200 whitespace-pre-wrap leading-relaxed">
+                              {entry.text}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                !addingRemark && (
+                  <div className="text-center py-10 text-slate-400 dark:text-zinc-500 text-xs">
+                    No remarks recorded yet. Click above to add your first remark.
+                  </div>
+                )
+              )}
             </div>
 
-            <div className="flex justify-end gap-2">
+            {/* Modal Footer */}
+            <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-white/8 mt-3 flex-shrink-0">
               <button
                 type="button"
                 onClick={() => setEditingRemarksTicket(null)}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-xs font-semibold text-white transition-all shadow-sm shadow-orange-600/30 cursor-pointer"
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={saveRemarks}
-                className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
-              >
-                Save Remarks
+                Done
               </button>
             </div>
           </div>

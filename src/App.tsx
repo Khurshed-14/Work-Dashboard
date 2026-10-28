@@ -278,6 +278,7 @@ export default function App() {
   const [editingTicket, setEditingTicket] = useState<Ticket | null | undefined>(undefined);
   const [ganttTicket, setGanttTicket] = useState<Ticket | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [showClearRoadmapConfirm, setShowClearRoadmapConfirm] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
 
@@ -370,6 +371,8 @@ export default function App() {
       if (e.key === "Escape") {
         if (showNavDrawer) {
           setShowNavDrawer(false);
+        } else if (showClearRoadmapConfirm) {
+          setShowClearRoadmapConfirm(false);
         } else if (showClearConfirm) {
           setShowClearConfirm(false);
         } else if (showExportModal) {
@@ -385,7 +388,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showNavDrawer, showClearConfirm, showExportModal, showChangePassword, ganttTicket, duePrompt]);
+  }, [showNavDrawer, showClearRoadmapConfirm, showClearConfirm, showExportModal, showChangePassword, ganttTicket, duePrompt]);
 
   useEffect(() => {
     if (!loggedIn || isLoading || isViewer || duePrompt) return;
@@ -621,6 +624,27 @@ export default function App() {
     }
   }
 
+  // ---------------- Clear All Roadmap Activity (Executed via Styled Modal) ---------------- //
+  async function handleConfirmClearRoadmap() {
+    if (isViewer) return;
+    const roadmapTickets = tickets.filter((t) => Boolean(t.isRoadmapActivity));
+    setShowClearRoadmapConfirm(false);
+    if (roadmapTickets.length === 0) return;
+
+    const updatedTickets = tickets.map((t) =>
+      t.isRoadmapActivity ? { ...t, isRoadmapActivity: false } : t
+    );
+
+    setTickets(updatedTickets);
+
+    try {
+      const toUpdate = roadmapTickets.map((t) => ({ ...t, isRoadmapActivity: false }));
+      await upsertTicketsBatch(toUpdate);
+    } catch (err: any) {
+      alert(`Failed to clear roadmap tickets in Supabase: ${err.message}`);
+    }
+  }
+
   function openExportModal() {
     if (tickets.length === 0) {
       alert("No tickets available to export.");
@@ -822,7 +846,6 @@ export default function App() {
             const isRoadmapActivity = String(r["Roadmap Activity"] || r["Roadmap"]).toLowerCase() === "yes";
             const isStageOverridden = String(r["Stage Override"]).toLowerCase() === "yes";
 
-            // Flexible column header lookups for Functional Owner & Responsible Party
             const functionalOwner = String(
               r["Requirement Functional Owner"] ??
               r["Functional Owner"] ??
@@ -978,13 +1001,12 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-[100dvh] w-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
-      {/* Animated Splash Screen for page refresh and user login */}
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
 
       {/* Top bar with mobile-responsive collapse */}
       <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 z-20">
         <div className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 h-13">
-          {/* Left section: Hamburger Menu, Branding & Active View */}
+          {/* Left section */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setShowNavDrawer(true)}
@@ -1040,7 +1062,7 @@ export default function App() {
             </button>
           </div>
 
-          {/* Right section: Search, Roadmap toggle, Theme, Export, Import & New Ticket */}
+          {/* Right section: Search, Uncheck All Button (Left to Roadmap Only), Roadmap toggle, Theme, Export, Import & New Ticket */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {tab !== "calendar" &&
               tab !== "records" &&
@@ -1063,6 +1085,23 @@ export default function App() {
                   />
                 </div>
               )}
+
+            {/* Clear All from Roadmap Button (placed LEFT to Roadmap Only) */}
+            {!isViewer && (roadmapOnlyFilter || tab === "roadmap") && roadmapCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowClearRoadmapConfirm(true)}
+                title="Remove all tickets from Roadmap"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-900/50 transition-colors shadow-2xs cursor-pointer"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+                <span className="hidden sm:inline">Uncheck All Roadmap</span>
+                <span className="sm:hidden">Uncheck All</span>
+              </button>
+            )}
 
             {/* Roadmap Only Toggle */}
             {tab !== "roadmap" && tab !== "releases" && tab !== "multigantt" && tab !== "chat" && (
@@ -1384,9 +1423,11 @@ export default function App() {
       ) : tab === "roadmap" ? (
         <RoadmapView
           tickets={tickets}
+          readOnly={isViewer}
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
+          onClearRoadmapAll={() => setShowClearRoadmapConfirm(true)}
         />
       ) : tab === "releases" ? (
         <ReleaseDatesView
@@ -1455,7 +1496,7 @@ export default function App() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 sm:mb-4 flex-shrink-0">
               <div className="flex items-center gap-2.5 sm:gap-3">
-                <div className="w-9 sm:w-10 h-9 sm:h-10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
+                <div className="w-9 sm:w-10 h-9 sm:10 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center text-lg flex-shrink-0">
                   📥
                 </div>
                 <div>
@@ -1700,7 +1741,7 @@ export default function App() {
         <ChangePasswordModal onClose={() => setShowChangePassword(false)} />
       )}
 
-      {/* Delete All Confirmation Modal */}
+      {/* Delete All Records Confirmation Modal */}
       {!isViewer && showClearConfirm && (
         <div 
           onClick={() => setShowClearConfirm(false)}
@@ -1746,6 +1787,52 @@ export default function App() {
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-[0.98] cursor-pointer"
               >
                 Yes, Delete All Records
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clear All from Roadmap Confirmation Modal */}
+      {!isViewer && showClearRoadmapConfirm && (
+        <div 
+          onClick={() => setShowClearRoadmapConfirm(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-150 cursor-pointer"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden cursor-default animate-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 flex items-center justify-center text-rose-600 dark:text-rose-400 flex-shrink-0 text-lg">
+                ⚑
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Clear All from Roadmap?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  {roadmapCount} ticket{roadmapCount !== 1 ? "s" : ""} selected
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
+              Are you sure you want to remove all <b className="text-rose-600 dark:text-rose-400 font-bold">{roadmapCount} tickets</b> from the Roadmap? The tickets themselves will remain safely in the system, but their Roadmap status will be cleared.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                onClick={() => setShowClearRoadmapConfirm(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmClearRoadmap}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-[0.98] cursor-pointer"
+              >
+                Yes, Clear Roadmap
               </button>
             </div>
           </div>
