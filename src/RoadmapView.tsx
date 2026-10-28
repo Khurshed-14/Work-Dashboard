@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Ticket,
   Stage,
@@ -124,6 +124,12 @@ export default function RoadmapView({
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
 
   const [filterField, setFilterField] = useState<FilterField>("all");
+  const [showFieldDropdown, setShowFieldDropdown] = useState(false);
+  const [showStageDropdown, setShowStageDropdown] = useState(false);
+
+  const fieldDropdownRef = useRef<HTMLDivElement>(null);
+  const stageDropdownRef = useRef<HTMLDivElement>(null);
+
   const [textQuery, setTextQuery] = useState("");
   const [selectQuery, setSelectQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -141,15 +147,35 @@ export default function RoadmapView({
     text: "",
   });
 
+  // Close custom dropdowns on click outside
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (fieldDropdownRef.current && !fieldDropdownRef.current.contains(e.target as Node)) {
+        setShowFieldDropdown(false);
+      }
+      if (stageDropdownRef.current && !stageDropdownRef.current.contains(e.target as Node)) {
+        setShowStageDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && editingRemarksTicket) {
-        setEditingRemarksTicket(null);
+      if (e.key === "Escape") {
+        if (showFieldDropdown) {
+          setShowFieldDropdown(false);
+        } else if (showStageDropdown) {
+          setShowStageDropdown(false);
+        } else if (editingRemarksTicket) {
+          setEditingRemarksTicket(null);
+        }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [editingRemarksTicket]);
+  }, [editingRemarksTicket, showFieldDropdown, showStageDropdown]);
 
   function handleFieldChange(newField: FilterField) {
     setFilterField(newField);
@@ -164,6 +190,7 @@ export default function RoadmapView({
     setSelectQuery("");
     setDateFrom("");
     setDateTo("");
+    setStageFilter("All");
   }
 
   function toggleSort(key: SortKey) {
@@ -236,7 +263,7 @@ export default function RoadmapView({
   }
 
   function handleRemoveRemark(id: string) {
-    if (readOnly || !editingRemarksTicket) return;
+    if (!editingRemarksTicket) return;
     const updated = modalRemarkEntries.filter((r) => r.id !== id);
     setModalRemarkEntries(updated);
     if (editingRemarkId === id) setEditingRemarkId(null);
@@ -374,7 +401,7 @@ export default function RoadmapView({
     );
   }
 
-  const isFilteringActive = Boolean(textQuery || selectQuery || dateFrom || dateTo);
+  const isFilteringActive = Boolean(textQuery || selectQuery || dateFrom || dateTo || stageFilter !== "All");
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 dark:bg-zinc-950">
@@ -382,20 +409,60 @@ export default function RoadmapView({
       <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-6 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Dynamic Field Filter */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Filter by:</span>
+          <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+            {/* Custom Rounded Primary Field Filter */}
+            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400 whitespace-nowrap">Filter by:</span>
 
-            <select
-              value={filterField}
-              onChange={(e) => handleFieldChange(e.target.value as FilterField)}
-              className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:border-violet-500 transition-colors"
-            >
-              {FILTER_FIELD_OPTIONS.map((f) => (
-                <option key={f.key} value={f.key}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+            <div className="relative" ref={fieldDropdownRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowFieldDropdown((prev) => !prev);
+                  setShowStageDropdown(false);
+                }}
+                className="flex items-center gap-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white font-medium transition-colors shadow-2xs cursor-pointer select-none"
+              >
+                <span className="truncate max-w-[160px]">{selectedFieldConfig.label}</span>
+                <svg
+                  width="10"
+                  height="10"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  className={`text-slate-400 transition-transform ${showFieldDropdown ? "rotate-180" : ""}`}
+                >
+                  <path d="M3 4.5L6 7.5L9 4.5" />
+                </svg>
+              </button>
+
+              {showFieldDropdown && (
+                <div className="absolute left-0 mt-1.5 w-60 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl py-1.5 z-40 animate-in fade-in zoom-in-95 duration-100 max-h-64 overflow-y-auto">
+                  {FILTER_FIELD_OPTIONS.map((f) => {
+                    const isSelected = filterField === f.key;
+                    return (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => {
+                          handleFieldChange(f.key);
+                          setShowFieldDropdown(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 font-bold"
+                            : "text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800/80 font-medium"
+                        }`}
+                      >
+                        <span className="truncate">{f.label}</span>
+                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-orange-600 dark:bg-orange-400 ml-2" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {selectedFieldConfig.type === "text" && (
               <div className="relative">
@@ -403,7 +470,7 @@ export default function RoadmapView({
                   value={textQuery}
                   onChange={(e) => setTextQuery(e.target.value)}
                   placeholder={`Search ${selectedFieldConfig.label.toLowerCase()}…`}
-                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-3 pr-7 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors w-48 sm:w-60"
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-xl pl-3 pr-7 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors w-48 sm:w-60"
                 />
                 {textQuery && (
                   <button
@@ -420,7 +487,7 @@ export default function RoadmapView({
               <select
                 value={selectQuery}
                 onChange={(e) => setSelectQuery(e.target.value)}
-                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 transition-colors"
               >
                 <option value="">All Parties</option>
                 <option value="Nagad">Nagad</option>
@@ -432,7 +499,7 @@ export default function RoadmapView({
               <select
                 value={selectQuery}
                 onChange={(e) => setSelectQuery(e.target.value)}
-                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500 transition-colors"
+                className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 transition-colors"
               >
                 <option value="">All Statuses</option>
                 {COMMERCIAL_STATUSES.map((st) => (
@@ -449,7 +516,7 @@ export default function RoadmapView({
                   type="date"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-zinc-300 focus:outline-none focus:border-violet-500 transition-colors"
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-xl px-2.5 py-1 text-xs text-slate-800 dark:text-zinc-300 focus:outline-none focus:border-orange-500 transition-colors"
                   title="From Date"
                 />
                 <span className="text-slate-400 text-xs">→</span>
@@ -457,11 +524,99 @@ export default function RoadmapView({
                   type="date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg px-2 py-1 text-xs text-slate-800 dark:text-zinc-300 focus:outline-none focus:border-violet-500 transition-colors"
+                  className="bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-xl px-2.5 py-1 text-xs text-slate-800 dark:text-zinc-300 focus:outline-none focus:border-orange-500 transition-colors"
                   title="To Date"
                 />
               </div>
             )}
+
+            {/* Custom Rounded Stage Dropdown */}
+            <div className="h-4 w-px bg-slate-200 dark:bg-zinc-800 mx-1 hidden sm:block" />
+
+            <div className="relative" ref={stageDropdownRef}>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400 whitespace-nowrap">Stage:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowStageDropdown((prev) => !prev);
+                    setShowFieldDropdown(false);
+                  }}
+                  className="flex items-center gap-2 bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/8 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-white font-medium transition-colors shadow-2xs cursor-pointer select-none"
+                >
+                  <span className="truncate max-w-[150px]">
+                    {stageFilter === "All"
+                      ? `All Stages (${roadmapOnly.length})`
+                      : `${stageFilter} (${stageCounts[stageFilter] || 0})`}
+                  </span>
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    className={`text-slate-400 transition-transform ${showStageDropdown ? "rotate-180" : ""}`}
+                  >
+                    <path d="M3 4.5L6 7.5L9 4.5" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Floating rounded menu */}
+              {showStageDropdown && (
+                <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-56 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl py-1.5 z-40 animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStageFilter("All");
+                      setShowStageDropdown(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                      stageFilter === "All"
+                        ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 font-bold"
+                        : "text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800/80 font-medium"
+                    }`}
+                  >
+                    <span>All Stages</span>
+                    <span className="font-mono text-[10.5px] opacity-75">{roadmapOnly.length}</span>
+                  </button>
+
+                  <div className="my-1 border-t border-slate-100 dark:border-white/5" />
+
+                  <div className="max-h-60 overflow-y-auto">
+                    {STAGES.map((s) => {
+                      const count = stageCounts[s] || 0;
+                      const isSelected = stageFilter === s;
+                      const meta = STAGE_META[s];
+
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => {
+                            setStageFilter(s);
+                            setShowStageDropdown(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                            isSelected
+                              ? "bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 font-bold"
+                              : "text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800/80 font-medium"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 truncate pr-2">
+                            <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${meta.dotColor}`} />
+                            <span className="truncate">{s}</span>
+                          </div>
+                          <span className="font-mono text-[10.5px] opacity-75 flex-shrink-0">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {isFilteringActive && (
               <button
@@ -469,65 +624,6 @@ export default function RoadmapView({
                 className="text-xs text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors font-medium cursor-pointer"
               >
                 Clear Filter
-              </button>
-            )}
-          </div>
-
-          {/* Stage pills & Clear All Roadmap Button */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1 flex-wrap">
-              <button
-                onClick={() => setStageFilter("All")}
-                className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-                  stageFilter === "All"
-                    ? "bg-slate-900 text-white dark:bg-zinc-700 dark:text-white"
-                    : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
-                }`}
-              >
-                All <span className="opacity-60 ml-0.5">{roadmapOnly.length}</span>
-              </button>
-              {STAGES.map((s) => {
-                const meta = STAGE_META[s];
-                const active = stageFilter === s;
-                return (
-                  <button
-                    key={s}
-                    onClick={() => setStageFilter(s)}
-                    className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-                      active
-                        ? `${meta.badgeBg}${meta.badgeText}`
-                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 bg-slate-100 dark:bg-transparent"
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        active ? meta.dotColor : "bg-slate-400 dark:bg-zinc-700"
-                      }`}
-                    />
-                    {s}
-                    {stageCounts[s] > 0 && (
-                      <span className={active ? "opacity-75" : "text-slate-500 dark:text-zinc-400"}>
-                        {stageCounts[s]}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Uncheck / Clear All Roadmap Button */}
-            {!readOnly && onClearRoadmapAll && roadmapOnly.length > 0 && (
-              <button
-                type="button"
-                onClick={onClearRoadmapAll}
-                title="Remove all tickets from Roadmap"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-900/50 transition-colors shadow-2xs cursor-pointer ml-1"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-                <span>Clear All from Roadmap</span>
               </button>
             )}
           </div>
@@ -729,7 +825,7 @@ export default function RoadmapView({
                       <DateCell value={liveDate} colorScheme="emerald" />
                     </td>
 
-                    {/* Remarks column with count badge and latest note preview */}
+                    {/* Remarks column */}
                     <td className="py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
                       <button
                         type="button"
@@ -814,7 +910,7 @@ export default function RoadmapView({
 
             {/* Scrollable List and Form */}
             <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-              {!readOnly && !addingRemark && !editingRemarkId && (
+              {!addingRemark && !editingRemarkId && (
                 <button
                   type="button"
                   onClick={() => {
@@ -829,7 +925,7 @@ export default function RoadmapView({
               )}
 
               {/* Add form */}
-              {!readOnly && addingRemark && (
+              {addingRemark && (
                 <div className="bg-slate-50 dark:bg-zinc-800/80 border border-orange-500/40 rounded-xl p-3.5 space-y-2.5 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between">
                     <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
@@ -939,25 +1035,23 @@ export default function RoadmapView({
                               <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400">
                                 {entry.date ? formatDate(entry.date) : "No date"}
                               </span>
-                              {!readOnly && (
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartEditRemark(entry)}
-                                    className="text-slate-400 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 text-xs font-medium transition-colors cursor-pointer"
-                                  >
-                                    edit
-                                  </button>
-                                  <span className="text-slate-300 dark:text-zinc-600">·</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveRemark(entry.id)}
-                                    className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors cursor-pointer"
-                                  >
-                                    remove
-                                  </button>
-                                </div>
-                              )}
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditRemark(entry)}
+                                  className="text-slate-400 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 text-xs font-medium transition-colors cursor-pointer"
+                                >
+                                  edit
+                                </button>
+                                <span className="text-slate-300 dark:text-zinc-600">·</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveRemark(entry.id)}
+                                  className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors cursor-pointer"
+                                >
+                                  remove
+                                </button>
+                              </div>
                             </div>
                             <p className="text-xs text-slate-700 dark:text-zinc-200 whitespace-pre-wrap leading-relaxed">
                               {entry.text}
