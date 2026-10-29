@@ -34,6 +34,7 @@ interface Props {
   ticket: Ticket | null;
   existingTickets?: Ticket[];
   readOnly?: boolean;
+  showJiraHistory?: boolean;
   onSave: (t: Ticket) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
@@ -51,7 +52,6 @@ function getTodayString(): string {
   return `${year}-${month}-${day}`;
 }
 
-// Formats date like Jira standard: 17/Oct/26 5:37 PM
 function formatJiraDateTime(dateStr: string): string {
   if (!dateStr) return "—";
   const d = new Date(dateStr);
@@ -70,9 +70,6 @@ function formatJiraDateTime(dateStr: string): string {
   return `${day}/${month}/${yr} ${hours}:${minutes} ${ampm}`;
 }
 
-/**
- * Parses text strings and renders clickable links for URLs, Jira keys, or file attachments
- */
 function RenderJiraValue({
   text,
   attachmentId,
@@ -82,10 +79,8 @@ function RenderJiraValue({
 }) {
   if (!text) return <span className="text-slate-400 dark:text-zinc-600">—</span>;
 
-  // Clean filename: strips Jira's bracketed ID suffix like "filename.png [23284]"
   const cleanFilename = text.replace(/\s*\[\d+\]$/, "").trim();
 
-  // If this represents an attachment file modification
   if (attachmentId) {
     const downloadUrl = `${JIRA_DIRECT_BASE_URL}/secure/attachment/${attachmentId}/${encodeURIComponent(cleanFilename)}`;
     return (
@@ -101,7 +96,6 @@ function RenderJiraValue({
     );
   }
 
-  // Regex for URLs and Jira ticket identifiers (e.g. NGN-1234)
   const tokens = cleanFilename.split(/(https?:\/\/[^\s]+|[A-Z]+-\d+)/g);
 
   return (
@@ -202,12 +196,15 @@ export default function TicketModal({
   ticket,
   existingTickets = [],
   readOnly = false,
+  showJiraHistory = false,
   onSave,
   onDelete,
   onClose,
 }: Props) {
   const isNew = !ticket;
   const [isOpen, setIsOpen] = useState(false);
+
+  const SHOW_JIRA_HISTORY_COLUMN = showJiraHistory;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsOpen(true));
@@ -254,12 +251,11 @@ export default function TicketModal({
     };
   });
 
-  // Jira State & Tabs
   const [jiraData, setJiraData] = useState<JiraIssueDetails | null>(null);
   const [jiraLoading, setJiraLoading] = useState(false);
   const [jiraError, setJiraError] = useState("");
   const [jiraTab, setJiraTab] = useState<JiraTab>("all");
-  const [sortAscending, setSortAscending] = useState(false); // Default: newest first
+  const [sortAscending, setSortAscending] = useState(true);
 
   const normalizedKey = useMemo(() => normalizeJiraKey(form.ticketId), [form.ticketId]);
 
@@ -285,15 +281,14 @@ export default function TicketModal({
   }
 
   useEffect(() => {
-    if (normalizedKey && normalizedKey.includes("-")) {
+    if (SHOW_JIRA_HISTORY_COLUMN && normalizedKey && normalizedKey.includes("-")) {
       loadJiraDetails(normalizedKey);
     } else {
       setJiraData(null);
       setJiraError("");
     }
-  }, [normalizedKey]);
+  }, [normalizedKey, SHOW_JIRA_HISTORY_COLUMN]);
 
-  // Combined Activity Stream for All / Comments / Work Log / History
   const activityItems = useMemo(() => {
     if (!jiraData) return [];
 
@@ -316,7 +311,6 @@ export default function TicketModal({
     });
   }, [jiraData, jiraTab, sortAscending]);
 
-  // Remarks State
   const [remarkEntries, setRemarkEntries] = useState<RemarkEntry[]>(() =>
     parseRemarks(ticket?.notes || "")
   );
@@ -855,7 +849,9 @@ export default function TicketModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-6xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden cursor-default relative transition-all duration-200 ease-out ${
+        className={`w-full ${
+          SHOW_JIRA_HISTORY_COLUMN ? "max-w-6xl" : "max-w-3xl"
+        } bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden cursor-default relative transition-all duration-200 ease-out ${
           isOpen ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-95 translate-y-2"
         }`}
       >
@@ -896,10 +892,9 @@ export default function TicketModal({
           </button>
         </div>
 
-        {/* 2-Column Split: Form (Left) & Jira Activity Panel (Right) */}
+        {/* Modal Layout */}
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-white/8 min-h-0">
-          
-          {/* LEFT: Standard Ticket Form */}
+          {/* Main Ticket Form */}
           <div ref={bodyContainerRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5">
             {/* Identity & Ownership */}
             <section>
@@ -1285,7 +1280,7 @@ export default function TicketModal({
                             <div className="flex gap-2 pt-1 justify-end">
                               <button
                                 onClick={() => setEditingEntryId(null)}
-                                className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-zinc-700 text-xs font-semibold cursor-pointer"
+                                className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -1637,207 +1632,201 @@ export default function TicketModal({
             </section>
           </div>
 
-          {/* RIGHT: Authentic Jira Activity & Changelog Layout */}
-          <div className="w-full lg:w-[480px] xl:w-[540px] flex flex-col bg-slate-50/40 dark:bg-zinc-950/40 overflow-hidden flex-shrink-0">
-            {/* Header: Key & Link */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-zinc-900/40 flex-shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                <h4 className="text-xs font-bold text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
-                  Jira Activity
-                </h4>
+          {/* RIGHT: Jira Activity Changelog (Rendered conditionally via showJiraHistory prop from Supabase) */}
+          {SHOW_JIRA_HISTORY_COLUMN && (
+            <div className="w-full lg:w-[480px] xl:w-[540px] flex flex-col bg-slate-50/40 dark:bg-zinc-950/40 overflow-hidden flex-shrink-0">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-zinc-900/40 flex-shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
+                    Jira Activity
+                  </h4>
+                </div>
+
+                {normalizedKey && (
+                  <a
+                    href={`${JIRA_DIRECT_BASE_URL}/browse/${normalizedKey}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                    title="Open issue directly on Jira"
+                  >
+                    <span>{normalizedKey}</span>
+                    <span className="text-[10px]">↗</span>
+                  </a>
+                )}
               </div>
 
-              {normalizedKey && (
-                <a
-                  href={`${JIRA_DIRECT_BASE_URL}/browse/${normalizedKey}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-                  title="Open issue directly on Jira"
-                >
-                  <span>{normalizedKey}</span>
-                  <span className="text-[10px]">↗</span>
-                </a>
-              )}
-            </div>
-
-            {/* Jira Activity Navigation Bar */}
-            <div className="flex items-center justify-between px-3 border-b border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/80 flex-shrink-0">
-              <div className="flex items-center gap-1">
-                {(
-                  [
-                    { key: "all", label: "All" },
-                    { key: "comments", label: "Comments" },
-                    { key: "worklog", label: "Work Log" },
-                    { key: "history", label: "History" },
-                  ] as const
-                ).map(({ key, label }) => {
-                  const isActive = jiraTab === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setJiraTab(key)}
-                      className={`px-3 py-2 text-xs font-semibold transition-all relative cursor-pointer ${
-                        isActive
-                          ? "text-blue-600 dark:text-blue-400"
-                          : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
-                      }`}
-                    >
-                      {label}
-                      {isActive && (
-                        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Ascending / Descending order toggle */}
-              <button
-                type="button"
-                onClick={() => setSortAscending((prev) => !prev)}
-                title={sortAscending ? "Oldest first (click to show newest first)" : "Newest first (click to show oldest first)"}
-                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors cursor-pointer text-xs"
-              >
-                {sortAscending ? "↑" : "↓"}
-              </button>
-            </div>
-
-            {/* Jira Activity Stream Container */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {jiraLoading ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-xs text-center py-10">
-                  <svg className="animate-spin w-5 h-5 mb-2 text-blue-600" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
-                    <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
-                  </svg>
-                  <span>Loading Jira activity stream…</span>
-                </div>
-              ) : jiraError ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
-                  <div className="text-amber-500 text-lg mb-1.5">⚠️</div>
-                  <p className="text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                    Failed to fetch Jira activity
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400 max-w-xs mb-3">
-                    {jiraError}
-                  </p>
-                  {normalizedKey && (
-                    <button
-                      type="button"
-                      onClick={() => loadJiraDetails(normalizedKey)}
-                      className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 cursor-pointer"
-                    >
-                      Retry
-                    </button>
-                  )}
-                </div>
-              ) : activityItems.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-xs text-center py-12">
-                  <span>No {jiraTab === "all" ? "activity" : jiraTab} recorded on this Jira ticket.</span>
-                </div>
-              ) : (
-                <div className="space-y-4 divide-y divide-slate-200/80 dark:divide-white/8">
-                  {activityItems.map((item, idx) => {
-                    if (item.type === "history") {
-                      return (
-                        <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
-                          {/* User header stamp: Avatar Name made changes - 17/Oct/26 5:37 PM */}
-                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
-                            <JiraUserLink author={item.author} />
-                            <span>made changes - {formatJiraDateTime(item.created)}</span>
-                          </div>
-
-                          {/* Authentic Jira Changelog Table: Field | Original Value | New Value */}
-                          <div className="w-full border border-slate-200/70 dark:border-white/10 rounded-lg overflow-hidden bg-white dark:bg-zinc-900/60 shadow-2xs">
-                            <table className="w-full text-xs text-left border-collapse table-fixed">
-                              <thead className="bg-slate-100/75 dark:bg-zinc-800/80 border-b border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-zinc-300">
-                                <tr>
-                                  <th className="py-1.5 px-3 w-1/4">Field</th>
-                                  <th className="py-1.5 px-3 w-[37.5%]">Original Value</th>
-                                  <th className="py-1.5 px-3 w-[37.5%]">New Value</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                                {item.items.map((change, cIdx) => {
-                                  const isAttachment = change.field.toLowerCase() === "attachment";
-                                  return (
-                                    <tr key={cIdx} className="hover:bg-slate-50 dark:hover:bg-zinc-800/40 transition-colors">
-                                      <td className="py-2 px-3 align-top font-semibold text-slate-700 dark:text-zinc-300 capitalize truncate">
-                                        {change.field}
-                                      </td>
-                                      <td className="py-2 px-3 align-top text-slate-600 dark:text-zinc-400 text-[11px]">
-                                        <RenderJiraValue
-                                          text={change.fromString}
-                                          attachmentId={isAttachment ? change.from : undefined}
-                                        />
-                                      </td>
-                                      <td className="py-2 px-3 align-top text-slate-800 dark:text-zinc-200 text-[11px]">
-                                        <RenderJiraValue
-                                          text={change.toString}
-                                          attachmentId={isAttachment ? change.to : undefined}
-                                        />
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    if (item.type === "comment") {
-                      return (
-                        <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
-                          {/* Comment header */}
-                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
-                            <JiraUserLink author={item.author} />
-                            <span>commented - {formatJiraDateTime(item.created)}</span>
-                          </div>
-
-                          {/* Comment bubble */}
-                          <div className="p-3 bg-white dark:bg-zinc-900/80 border border-slate-200/70 dark:border-white/10 rounded-xl text-xs text-slate-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap shadow-2xs">
-                            <RenderJiraValue text={item.body} />
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    if (item.type === "worklog") {
-                      return (
-                        <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
-                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
-                            <JiraUserLink author={item.author} />
-                            <span>logged work - {formatJiraDateTime(item.created)}</span>
-                          </div>
-
-                          <div className="p-3 bg-white dark:bg-zinc-900/80 border border-slate-200/70 dark:border-white/10 rounded-xl text-xs text-slate-800 dark:text-zinc-200 shadow-2xs space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-slate-500 font-semibold">Time Spent:</span>
-                              <span className="font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded">
-                                {item.timeSpent}
-                              </span>
-                            </div>
-                            {item.comment && (
-                              <p className="text-slate-600 dark:text-zinc-400 pt-1 text-[11px] whitespace-pre-wrap">
-                                <RenderJiraValue text={item.comment} />
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    return null;
+              <div className="flex items-center justify-between px-3 border-b border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/80 flex-shrink-0">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { key: "all", label: "All" },
+                      { key: "comments", label: "Comments" },
+                      { key: "worklog", label: "Work Log" },
+                      { key: "history", label: "History" },
+                    ] as const
+                  ).map(({ key, label }) => {
+                    const isActive = jiraTab === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setJiraTab(key)}
+                        className={`px-3 py-2 text-xs font-semibold transition-all relative cursor-pointer ${
+                          isActive
+                            ? "text-blue-600 dark:text-blue-400"
+                            : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
+                        }`}
+                      >
+                        {label}
+                        {isActive && (
+                          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full" />
+                        )}
+                      </button>
+                    );
                   })}
                 </div>
-              )}
+
+                <button
+                  type="button"
+                  onClick={() => setSortAscending((prev) => !prev)}
+                  title={sortAscending ? "Oldest first (click to show newest first)" : "Newest first (click to show oldest first)"}
+                  className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors cursor-pointer text-xs"
+                >
+                  {sortAscending ? "↑" : "↓"}
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {jiraLoading ? (
+                  <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-xs text-center py-10">
+                    <svg className="animate-spin w-5 h-5 mb-2 text-blue-600" viewBox="0 0 24 24" fill="none">
+                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+                      <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+                    </svg>
+                    <span>Loading Jira activity stream…</span>
+                  </div>
+                ) : jiraError ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
+                    <div className="text-amber-500 text-lg mb-1.5">⚠️</div>
+                    <p className="text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                      Failed to fetch Jira activity
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 max-w-xs mb-3">
+                      {jiraError}
+                    </p>
+                    {normalizedKey && (
+                      <button
+                        type="button"
+                        onClick={() => loadJiraDetails(normalizedKey)}
+                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                ) : activityItems.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-xs text-center py-12">
+                    <span>No {jiraTab === "all" ? "activity" : jiraTab} recorded on this Jira ticket.</span>
+                  </div>
+                ) : (
+                  <div className="space-y-4 divide-y divide-slate-200/80 dark:divide-white/8">
+                    {activityItems.map((item, idx) => {
+                      if (item.type === "history") {
+                        return (
+                          <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
+                            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
+                              <JiraUserLink author={item.author} />
+                              <span>made changes - {formatJiraDateTime(item.created)}</span>
+                            </div>
+
+                            <div className="w-full border border-slate-200/70 dark:border-white/10 rounded-lg overflow-hidden bg-white dark:bg-zinc-900/60 shadow-2xs">
+                              <table className="w-full text-xs text-left border-collapse table-fixed">
+                                <thead className="bg-slate-100/75 dark:bg-zinc-800/80 border-b border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-zinc-300">
+                                  <tr>
+                                    <th className="py-1.5 px-3 w-1/4">Field</th>
+                                    <th className="py-1.5 px-3 w-[37.5%]">Original Value</th>
+                                    <th className="py-1.5 px-3 w-[37.5%]">New Value</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                                  {item.items.map((change, cIdx) => {
+                                    const isAttachment = change.field.toLowerCase() === "attachment";
+                                    return (
+                                      <tr key={cIdx} className="hover:bg-slate-50 dark:hover:bg-zinc-800/40 transition-colors">
+                                        <td className="py-2 px-3 align-top font-semibold text-slate-700 dark:text-zinc-300 capitalize truncate">
+                                          {change.field}
+                                        </td>
+                                        <td className="py-2 px-3 align-top text-slate-600 dark:text-zinc-400 text-[11px]">
+                                          <RenderJiraValue
+                                            text={change.fromString}
+                                            attachmentId={isAttachment ? change.from : undefined}
+                                          />
+                                        </td>
+                                        <td className="py-2 px-3 align-top text-slate-800 dark:text-zinc-200 text-[11px]">
+                                          <RenderJiraValue
+                                            text={change.toString}
+                                            attachmentId={isAttachment ? change.to : undefined}
+                                          />
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (item.type === "comment") {
+                        return (
+                          <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
+                            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
+                              <JiraUserLink author={item.author} />
+                              <span>commented - {formatJiraDateTime(item.created)}</span>
+                            </div>
+
+                            <div className="p-3 bg-white dark:bg-zinc-900/80 border border-slate-200/70 dark:border-white/10 rounded-xl text-xs text-slate-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap shadow-2xs">
+                              <RenderJiraValue text={item.body} />
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (item.type === "worklog") {
+                        return (
+                          <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
+                            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
+                              <JiraUserLink author={item.author} />
+                              <span>logged work - {formatJiraDateTime(item.created)}</span>
+                            </div>
+
+                            <div className="p-3 bg-white dark:bg-zinc-900/80 border border-slate-200/70 dark:border-white/10 rounded-xl text-xs text-slate-800 dark:text-zinc-200 shadow-2xs space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="text-slate-500 font-semibold">Time Spent:</span>
+                                <span className="font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded">
+                                  {item.timeSpent}
+                                </span>
+                              </div>
+                              {item.comment && (
+                                <p className="text-slate-600 dark:text-zinc-400 pt-1 text-[11px] whitespace-pre-wrap">
+                                  <RenderJiraValue text={item.comment} />
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return null;
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Modal Footer */}

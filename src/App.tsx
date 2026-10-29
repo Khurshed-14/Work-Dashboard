@@ -25,6 +25,7 @@ import {
   subscribeToTickets,
 } from "./ticketService";
 import { fetchRecentJiraTickets, normalizeJiraKey } from "./jiraService";
+import { fetchAppConfig, subscribeToAppConfig, AppConfig } from "./configService";
 
 const THEME_KEY = "ngn-theme";
 
@@ -68,7 +69,6 @@ export function parseExcelDate(val: any): string {
     return "N/A";
   }
 
-  // ISO format: YYYY-MM-DD or YYYY/MM/DD
   const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (isoMatch) {
     const y = isoMatch[1];
@@ -77,7 +77,6 @@ export function parseExcelDate(val: any): string {
     return `${y}-${m}-${d}`;
   }
 
-  // Numeric Excel serial number
   if (typeof val === "number" || (!isNaN(Number(s)) && !s.includes("-") && !s.includes("/"))) {
     const num = Number(val);
     try {
@@ -101,7 +100,6 @@ export function parseExcelDate(val: any): string {
     }
   }
 
-  // Named month format (e.g. 25-Sep-26, 25 September 2026)
   const nameMonthMatch = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3,})[-/ ](\d{2,4})/);
   if (nameMonthMatch) {
     const day = String(nameMonthMatch[1]).padStart(2, "0");
@@ -114,7 +112,6 @@ export function parseExcelDate(val: any): string {
     return `${yr}-${month}-${day}`;
   }
 
-  // Slash/Dash Delimited: DD/MM/YYYY or MM/DD/YYYY
   const slashMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
   if (slashMatch) {
     const p1 = Number(slashMatch[1]);
@@ -271,6 +268,12 @@ export default function App() {
   const [showNavDrawer, setShowNavDrawer] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
 
+  // Dynamic configuration driven directly from Supabase app_config table
+  const [appConfig, setAppConfig] = useState<AppConfig>({
+    enable_jira_fetch: false,
+    show_jira_history: false,
+  });
+
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSyncingJira, setIsSyncingJira] = useState(false);
@@ -331,13 +334,21 @@ export default function App() {
   useEffect(() => {
     if (!loggedIn) return;
 
+    // Load initial app settings from Supabase table app_config
+    fetchAppConfig().then(setAppConfig);
+
+    // Subscribe to live Realtime triggers on app_config
+    const configChannel = subscribeToAppConfig((updated) => {
+      setAppConfig((prev) => ({ ...prev, ...updated }));
+    });
+
     setIsLoading(true);
     fetchTickets()
       .then((data) => setTickets(data))
       .catch((err) => alert(`Error loading tickets from Supabase: ${err.message}`));
     setIsLoading(false);
 
-    const channel = subscribeToTickets(
+    const ticketChannel = subscribeToTickets(
       (newTicket) => {
         setTickets((prev) => {
           if (prev.some((t) => t.id === newTicket.id)) return prev;
@@ -355,7 +366,8 @@ export default function App() {
     );
 
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(configChannel);
+      supabase.removeChannel(ticketChannel);
     };
   }, [loggedIn]);
 
@@ -642,7 +654,6 @@ export default function App() {
     }
   }
 
-  // Clear All from Roadmap Activity
   async function handleConfirmClearRoadmap() {
     if (isViewer) return;
     const roadmapTickets = tickets.filter((t) => Boolean(t.isRoadmapActivity));
@@ -663,7 +674,6 @@ export default function App() {
     }
   }
 
-  // Fetch recent 20 tickets strictly using GET, deduplicating spaces/hyphens
   async function handleSyncRecentJira() {
     if (isViewer || isSyncingJira) return;
     setIsSyncingJira(true);
@@ -676,7 +686,6 @@ export default function App() {
         return;
       }
 
-      // Map existing tickets by canonical normalized ID (e.g. 'NGN - 918' -> 'NGN-918')
       const existingNormalizedMap = new Map<string, Ticket>();
       tickets.forEach((t) => {
         existingNormalizedMap.set(normalizeJiraKey(t.ticketId), t);
@@ -691,7 +700,6 @@ export default function App() {
         const existing = existingNormalizedMap.get(canonicalKey);
 
         if (existing) {
-          // Update conceptNoteDate if it was empty, without modifying createdAt
           let changed = false;
           const updated: Ticket = { ...existing };
 
@@ -713,7 +721,6 @@ export default function App() {
             updatedCount++;
           }
         } else {
-          // Brand new ticket: only set conceptNoteDate, leave createdAt empty
           const initStage = deriveStage({
             conceptNoteDate: issue.createdDate,
             brdCreationDate: "",
@@ -735,8 +742,8 @@ export default function App() {
             id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             ticketId: canonicalKey,
             title: issue.title,
-            createdAt: "", // Empty: does NOT populate Concept Note Creation Date
-            conceptNoteDate: issue.createdDate, // Only populated here
+            createdAt: "",
+            conceptNoteDate: issue.createdDate,
             conceptNoteSameAsCreated: false,
             brdCreationDate: "",
             brdApprovalDate: "",
@@ -763,10 +770,8 @@ export default function App() {
       });
 
       if (toUpsert.length > 0) {
-        // Persist to Supabase
         await upsertTicketsBatch(toUpsert);
 
-        // Open modal popup with summary
         setJiraSyncResult({
           added: addedCount,
           updated: updatedCount,
@@ -1276,8 +1281,8 @@ export default function App() {
               </button>
             )}
 
-            {/* Fetch Recent 20 from Jira Button */}
-            {!isViewer && (
+            {/* Fetch Recent 20 from Jira Button (Dynamically toggled by Supabase app_config.enable_jira_fetch) */}
+            {appConfig.enable_jira_fetch && !isViewer && (
               <button
                 type="button"
                 onClick={handleSyncRecentJira}
@@ -1293,7 +1298,7 @@ export default function App() {
                 ) : (
                   <span className="font-bold text-[11px]">J</span>
                 )}
-                <span className="hidden sm:inline">Fetch from Jira</span>
+                <span className="hidden sm:inline">Fetch 20 from Jira</span>
                 <span className="sm:hidden">Jira</span>
               </button>
             )}
@@ -1616,12 +1621,13 @@ export default function App() {
         />
       )}
 
-      {/* Ticket modal */}
+      {/* Ticket modal (receives showJiraHistory controlled dynamically by appConfig.show_jira_history) */}
       {editingTicket !== undefined && (
         <TicketModal
           ticket={editingTicket}
           existingTickets={tickets}
           readOnly={isViewer}
+          showJiraHistory={appConfig.show_jira_history}
           onSave={handleSave}
           onDelete={handleDelete}
           onClose={() => setEditingTicket(undefined)}
