@@ -74,6 +74,22 @@ export default function TicketModal({
 }: Props) {
   const isNew = !ticket;
 
+  // Mount animation controller
+  const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => {
+    // Trigger open animation right after mount
+    const frame = requestAnimationFrame(() => setIsOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  function handleAnimatedClose() {
+    setIsOpen(false);
+    setTimeout(() => {
+      onClose();
+    }, 200);
+  }
+
   const [form, setForm] = useState<Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity">>(() => {
     if (ticket) {
       return {
@@ -107,7 +123,7 @@ export default function TicketModal({
     };
   });
 
-  // ---------------- Remarks Multi-field State ---------------- //
+  // Remarks Multi-field State
   const [remarkEntries, setRemarkEntries] = useState<RemarkEntry[]>(() =>
     parseRemarks(ticket?.notes || "")
   );
@@ -174,15 +190,14 @@ export default function TicketModal({
         } else if (showAddOwnerModal) {
           setShowAddOwnerModal(false);
         } else {
-          onClose();
+          handleAnimatedClose();
         }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showRemarksPopout, duplicateModalInfo, showAddOwnerModal, onClose]);
+  }, [showRemarksPopout, duplicateModalInfo, showAddOwnerModal]);
 
-  // Synchronize remarks log into form.notes string
   useEffect(() => {
     set("notes", serializeRemarks(remarkEntries));
   }, [remarkEntries]);
@@ -307,7 +322,6 @@ export default function TicketModal({
     setShowAddOwnerModal(false);
   }
 
-  // ---------------- Remarks Handlers ---------------- //
   function handleAddRemark() {
     if (readOnly || !newRemarkText.trim()) return;
     const entry: RemarkEntry = {
@@ -642,12 +656,16 @@ export default function TicketModal({
 
   return (
     <div 
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer"
+      onClick={handleAnimatedClose}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer transition-opacity duration-200 ease-out ${
+        isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
+      }`}
     >
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden transition-colors cursor-default relative"
+        className={`w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden cursor-default relative transition-all duration-200 ease-out ${
+          isOpen ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-95 translate-y-2"
+        }`}
       >
         {/* Modal header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
@@ -679,7 +697,7 @@ export default function TicketModal({
             )}
           </div>
           <button
-            onClick={onClose}
+            onClick={handleAnimatedClose}
             className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/8 text-slate-400 dark:text-zinc-500 hover:text-slate-800 dark:hover:text-white transition-colors text-lg flex-shrink-0 cursor-pointer"
           >
             ×
@@ -1425,6 +1443,7 @@ export default function TicketModal({
           </section>
 
           {/* Remarks Section Card Trigger */}
+          {/* Remarks Section Card Trigger */}
           <section>
             <div className="flex items-center justify-between mb-2 sm:mb-2.5">
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
@@ -1451,29 +1470,29 @@ export default function TicketModal({
               title="Click to open Remarks popup"
             >
               {remarkEntries.length > 0 ? (
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 pr-24">
                   {remarkEntries.slice(0, 2).map((r) => (
-                    <div key={r.id} className="flex items-start gap-2">
-                      <span className="font-mono text-[10.5px] font-bold text-orange-600 dark:text-orange-400 whitespace-nowrap">
+                    <div key={r.id} className="flex items-start gap-2 min-w-0">
+                      <span className="font-mono text-[10.5px] font-bold text-orange-600 dark:text-orange-400 whitespace-nowrap flex-shrink-0">
                         {r.date ? `[${formatDate(r.date)}]` : "•"}
                       </span>
-                      <p className="text-xs text-slate-700 dark:text-zinc-300 line-clamp-1 truncate flex-1">
+                      <p className="text-xs text-slate-700 dark:text-zinc-300 truncate flex-1 min-w-0">
                         {r.text}
                       </p>
                     </div>
                   ))}
                   {remarkEntries.length > 2 && (
-                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold block pt-0.5">
+                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold block pt-0.5 truncate">
                       +{remarkEntries.length - 2} more remarks (click to open all)
                     </span>
                   )}
                 </div>
               ) : (
-                <span className="italic text-slate-400 dark:text-zinc-500 text-xs">
+                <span className="italic text-slate-400 dark:text-zinc-500 text-xs pr-24 block">
                   No remarks yet. Click to open popup and add date-stamped notes…
                 </span>
               )}
-              <div className="absolute right-3 bottom-2.5 text-[10px] text-slate-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 font-medium flex items-center gap-1 transition-colors">
+              <div className="absolute right-3 bottom-2.5 text-[10px] text-slate-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 font-medium flex items-center gap-1 transition-colors pointer-events-none bg-slate-50/80 dark:bg-zinc-800/80 pl-1.5 py-0.5 rounded">
                 <span>Open popup</span>
                 <span>↗</span>
               </div>
@@ -1517,7 +1536,7 @@ export default function TicketModal({
               </div>
               <div className="flex gap-2">
                 <button
-                  onClick={onClose}
+                  onClick={handleAnimatedClose}
                   className="px-3.5 sm:px-4 py-2 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
                 >
                   {readOnly ? "Close" : "Cancel"}
@@ -1535,17 +1554,16 @@ export default function TicketModal({
           )}
         </div>
 
-        {/* ---------------- Blurry Pop-out Remarks Modal ---------------- */}
+        {/* Remarks Popout Modal */}
         {showRemarksPopout && (
           <div
             onClick={() => setShowRemarksPopout(false)}
-            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm cursor-pointer animate-in fade-in duration-150"
+            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm cursor-pointer"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6 cursor-default animate-in zoom-in-95 duration-150 flex flex-col max-h-[85dvh]"
+              className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6 cursor-default flex flex-col max-h-[85dvh]"
             >
-              {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 sm:mb-4 flex-shrink-0">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold text-sm">
@@ -1569,7 +1587,6 @@ export default function TicketModal({
                 </button>
               </div>
 
-              {/* Scrollable list of remarks & active editors */}
               <div className="flex-1 overflow-y-auto space-y-3 pr-1">
                 {!readOnly && !addingRemark && !editingRemarkId && (
                   <button
@@ -1585,9 +1602,8 @@ export default function TicketModal({
                   </button>
                 )}
 
-                {/* Form to add new remark */}
                 {!readOnly && addingRemark && (
-                  <div className="bg-slate-50 dark:bg-zinc-800/80 border border-orange-500/40 rounded-xl p-3.5 space-y-2.5 animate-in fade-in duration-150">
+                  <div className="bg-slate-50 dark:bg-zinc-800/80 border border-orange-500/40 rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
                         New Remark
@@ -1632,7 +1648,6 @@ export default function TicketModal({
                   </div>
                 )}
 
-                {/* Entry List */}
                 {remarkEntries.length > 0 ? (
                   <div className="space-y-2.5">
                     {remarkEntries.map((entry, idx) => {
@@ -1734,7 +1749,6 @@ export default function TicketModal({
                 )}
               </div>
 
-              {/* Footer */}
               <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-white/8 mt-3 flex-shrink-0">
                 <button
                   type="button"
@@ -1752,11 +1766,11 @@ export default function TicketModal({
         {showAddOwnerModal && (
           <div
             onClick={() => setShowAddOwnerModal(false)}
-            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 cursor-default animate-in zoom-in-95 duration-150"
+              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 cursor-default"
             >
               <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-1">
                 Add Functional Owner Option
@@ -1798,11 +1812,11 @@ export default function TicketModal({
         {duplicateModalInfo && (
           <div
             onClick={() => setDuplicateModalInfo(null)}
-            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+            className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs cursor-pointer"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 text-center cursor-default animate-in zoom-in-95 duration-150"
+              className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 text-center cursor-default"
             >
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 text-xl sm:text-2xl">
                 ⚠️
