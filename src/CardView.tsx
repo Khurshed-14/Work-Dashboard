@@ -8,6 +8,7 @@ interface Props {
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
   onDeleteAll?: () => void;
+  onExportMonth?: (tickets: Ticket[]) => void;
 }
 
 const MONTH_NAMES = [
@@ -99,12 +100,12 @@ function getConceptNoteMonthMeta(dateStr?: string): { key: string; label: string
 
 function CompactTicketCard({
   t,
-  scrollContainerRef,
+  scrollContainer,
   onOpen,
   onOpenGantt,
 }: {
   t: Ticket;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  scrollContainer: HTMLDivElement | null;
   onOpen: () => void;
   onOpenGantt: (t: Ticket) => void;
 }) {
@@ -113,24 +114,24 @@ function CompactTicketCard({
 
   useEffect(() => {
     const node = cardRef.current;
-    if (!node) return;
+    if (!node || !scrollContainer) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
         setInView(entry.isIntersecting);
       },
       {
-        root: scrollContainerRef.current,
-        threshold: 0.08,
-        rootMargin: "0px 0px -40px 0px",
+        root: scrollContainer,
+        threshold: 0.05,
+        rootMargin: "0px 0px -30px 0px",
       }
     );
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [scrollContainerRef]);
+  }, [scrollContainer]);
 
-  const meta = STAGE_META[t.currentStage]
+  const meta = STAGE_META[t.currentStage];
   const age =
     t.conceptNoteDate && t.conceptNoteDate !== "N/A"
       ? daysSince(t.conceptNoteDate)
@@ -144,11 +145,11 @@ function CompactTicketCard({
       ref={cardRef}
       onClick={onOpen}
       style={{
-        transition: "opacity 350ms cubic-bezier(0.16, 1, 0.3, 1), transform 350ms cubic-bezier(0.16, 1, 0.3, 1)",
+        transition: "opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 380ms cubic-bezier(0.16, 1, 0.3, 1)",
         willChange: "opacity, transform",
       }}
       className={`w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-xl overflow-hidden shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-white/20 cursor-pointer group flex flex-col justify-between ${
-        inView ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-4 scale-[0.98] pointer-events-none"
+        inView ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-5 scale-[0.97] pointer-events-none"
       }`}
     >
       <div className={`h-1 ${meta.dotColor}`} />
@@ -241,10 +242,11 @@ export default function CardView({
   onOpen,
   onOpenGantt,
   onDeleteAll,
+  onExportMonth,
 }: Props) {
   const [selectedStage, setSelectedStage] = useState<Stage | "All">("All");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
 
   const stageCounts = useMemo(() => {
     return STAGES.reduce<Record<string, number>>((acc, s) => {
@@ -275,11 +277,22 @@ export default function CardView({
       return b.localeCompare(a);
     });
 
-    return sortedKeys.map((key) => ({
-      key,
-      label: map.get(key)!.label,
-      tickets: map.get(key)!.tickets,
-    }));
+    return sortedKeys.map((key) => {
+      const sortedTickets = [...map.get(key)!.tickets].sort((a, b) => {
+        const dateA = a.conceptNoteDate && a.conceptNoteDate !== "N/A" ? a.conceptNoteDate : a.createdAt || "";
+        const dateB = b.conceptNoteDate && b.conceptNoteDate !== "N/A" ? b.conceptNoteDate : b.createdAt || "";
+        const dateCompare = dateB.localeCompare(dateA);
+        if (dateCompare !== 0) return dateCompare;
+
+        return b.ticketId.localeCompare(a.ticketId, undefined, { numeric: true });
+      });
+
+      return {
+        key,
+        label: map.get(key)!.label,
+        tickets: sortedTickets,
+      };
+    });
   }, [stageFilteredTickets]);
 
   return (
@@ -336,7 +349,7 @@ export default function CardView({
         </div>
 
         {/* Scrollable Month-Grouped Cards View */}
-        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
+        <div ref={setScrollContainerNode} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
           {stageFilteredTickets.length === 0 ? (
             <div className="h-full flex items-center justify-center text-slate-400 dark:text-zinc-600 text-xs sm:text-sm">
               No tickets found for this stage.
@@ -352,9 +365,37 @@ export default function CardView({
                         {label}
                       </h2>
                     </div>
-                    <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-full">
-                      {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
-                    </span>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-full">
+                        {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
+                      </span>
+
+                      {onExportMonth && (
+                        <button
+                          type="button"
+                          onClick={() => onExportMonth(groupTickets)}
+                          title={`Export ${label} tickets to Excel`}
+                          className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-850 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                        >
+                          <svg
+                            width="11"
+                            height="11"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                          </svg>
+                          <span>Export</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Cards Grid */}
@@ -363,7 +404,7 @@ export default function CardView({
                       <CompactTicketCard
                         key={t.id}
                         t={t}
-                        scrollContainerRef={scrollContainerRef}
+                        scrollContainer={scrollContainerNode}
                         onOpen={() => onOpen(t)}
                         onOpenGantt={() => onOpenGantt(t)}
                       />
@@ -376,42 +417,25 @@ export default function CardView({
         </div>
       </div>
 
-      {/* Folded Slim Indicator Strip */}
-      {!isSidebarOpen && (
-        <aside
-          onClick={() => setIsSidebarOpen(true)}
-          title="Click to open Stage Filter"
-          className="w-10 border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900/70 hover:bg-slate-50 dark:hover:bg-zinc-850 flex flex-col items-center justify-between py-4 h-full flex-shrink-0 z-10 transition-colors cursor-pointer select-none group"
-        >
-          {/* Top funnel icon */}
-          <div className="w-6 h-6 flex items-center justify-center text-slate-400 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-            </svg>
-          </div>
-
-          {/* Vertical rotated text label */}
-          <div className="flex-1 flex items-center justify-center py-4">
-            <div className="flex items-center gap-1.5 [writing-mode:vertical-rl] rotate-180 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 group-hover:text-slate-900 dark:group-hover:text-white transition-colors whitespace-nowrap">
-              <span>Filter by Stage</span>
-              {selectedStage !== "All" && (
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-600" />
-              )}
-            </div>
-          </div>
-        </aside>
-      )}
-
-      {/* Smoothly Animated Right Sidebar with protruding toggle tab */}
+      {/* Continuously Mounted Right Sidebar with Pure CSS Width & Content Animations */}
       <aside
-        className={`relative flex-shrink-0 h-full border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900/90 z-20 transition-[width] duration-300 ease-in-out select-none ${
-          isSidebarOpen ? "w-52 sm:w-60" : "w-0 border-l-0 overflow-hidden"
+        style={{
+          transition: "width 300ms cubic-bezier(0.16, 1, 0.3, 1)",
+        }}
+        className={`relative flex-shrink-0 h-full border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900/90 z-20 select-none ${
+          isSidebarOpen ? "w-52 sm:w-60" : "w-10 hover:bg-slate-50 dark:hover:bg-zinc-850 cursor-pointer"
         }`}
+        onClick={() => {
+          if (!isSidebarOpen) setIsSidebarOpen(true);
+        }}
       >
-        {/* Toggle Ear Tab Button */}
+        {/* Protruding Ear Tab Button with rotating chevron */}
         <button
           type="button"
-          onClick={() => setIsSidebarOpen((prev) => !prev)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsSidebarOpen((prev) => !prev);
+          }}
           title={isSidebarOpen ? "Fold stage filter" : "Unfold stage filter"}
           className="absolute top-1/2 -left-6 -translate-y-1/2 z-30 w-6 h-12 rounded-l-xl flex items-center justify-center bg-white dark:bg-zinc-900 border-y border-l border-slate-300 dark:border-white/15 text-slate-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 shadow-md hover:shadow-lg transition-colors cursor-pointer"
         >
@@ -424,17 +448,50 @@ export default function CardView({
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className={`transition-transform duration-300 ease-in-out ${
-              isSidebarOpen ? "rotate-0" : "rotate-180"
-            }`}
+            style={{
+              transition: "transform 300ms cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+            className={isSidebarOpen ? "rotate-0" : "rotate-180"}
           >
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
 
-        {/* Content wrapper */}
-        <div className="w-52 sm:w-60 h-full flex flex-col">
-          <div className="p-3 border-b border-slate-100 dark:border-white/8 flex items-center justify-between">
+        {/* 1. Folded Strip View (Smoothly fades in/out based on isSidebarOpen) */}
+        <div
+          style={{
+            transition: "opacity 200ms ease-out",
+          }}
+          className={`absolute inset-0 flex flex-col items-center justify-between py-4 select-none ${
+            isSidebarOpen ? "opacity-0 pointer-events-none" : "opacity-100"
+          }`}
+        >
+          <div className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+          </div>
+
+          <div className="flex-1 flex items-center justify-center py-4">
+            <div className="flex items-center gap-1.5 [writing-mode:vertical-rl] rotate-180 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap">
+              <span>Filter by Stage</span>
+              {selectedStage !== "All" && (
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-600" />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Expanded Sidebar Content (Fixed 240px inner wrapper with fade & slide transition) */}
+        <div
+          style={{
+            transition: "opacity 250ms ease-out, transform 250ms ease-out",
+          }}
+          className={`w-52 sm:w-60 h-full flex flex-col overflow-hidden ${
+            isSidebarOpen ? "opacity-100 translate-x-0" : "opacity-0 translate-x-2 pointer-events-none"
+          }`}
+        >
+          <div className="p-3 border-b border-slate-100 dark:border-white/8 flex items-center justify-between flex-shrink-0">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
                 Stages
@@ -444,6 +501,7 @@ export default function CardView({
 
             {selectedStage !== "All" && (
               <button
+                type="button"
                 onClick={() => setSelectedStage("All")}
                 className="text-[10px] text-orange-600 dark:text-orange-400 font-semibold hover:underline cursor-pointer"
               >
@@ -455,6 +513,7 @@ export default function CardView({
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {/* All Stages */}
             <button
+              type="button"
               onClick={() => setSelectedStage("All")}
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer ${
                 selectedStage === "All"
@@ -484,6 +543,7 @@ export default function CardView({
 
               return (
                 <button
+                  type="button"
                   key={s}
                   onClick={() => setSelectedStage(s)}
                   className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${

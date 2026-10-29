@@ -24,6 +24,7 @@ import {
   clearAllTickets,
   subscribeToTickets,
 } from "./ticketService";
+import { fetchRecentJiraTickets, normalizeJiraKey } from "./jiraService";
 
 const THEME_KEY = "ngn-theme";
 
@@ -272,6 +273,12 @@ export default function App() {
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSyncingJira, setIsSyncingJira] = useState(false);
+  const [jiraSyncResult, setJiraSyncResult] = useState<{
+    added: number;
+    updated: number;
+  } | null>(null);
+
   const [tab, setTab] = useState<Tab>("home");
   const [search, setSearch] = useState("");
   const [roadmapOnlyFilter, setRoadmapOnlyFilter] = useState(false);
@@ -369,7 +376,9 @@ export default function App() {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        if (showNavDrawer) {
+        if (jiraSyncResult) {
+          window.location.reload();
+        } else if (showNavDrawer) {
           setShowNavDrawer(false);
         } else if (showClearRoadmapConfirm) {
           setShowClearRoadmapConfirm(false);
@@ -388,7 +397,16 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showNavDrawer, showClearRoadmapConfirm, showClearConfirm, showExportModal, showChangePassword, ganttTicket, duePrompt]);
+  }, [
+    jiraSyncResult,
+    showNavDrawer,
+    showClearRoadmapConfirm,
+    showClearConfirm,
+    showExportModal,
+    showChangePassword,
+    ganttTicket,
+    duePrompt,
+  ]);
 
   useEffect(() => {
     if (!loggedIn || isLoading || isViewer || duePrompt) return;
@@ -624,7 +642,7 @@ export default function App() {
     }
   }
 
-  // ---------------- Clear All Roadmap Activity (Executed via Styled Modal) ---------------- //
+  // Clear All from Roadmap Activity
   async function handleConfirmClearRoadmap() {
     if (isViewer) return;
     const roadmapTickets = tickets.filter((t) => Boolean(t.isRoadmapActivity));
@@ -645,6 +663,127 @@ export default function App() {
     }
   }
 
+  // Fetch recent 20 tickets strictly using GET, deduplicating spaces/hyphens
+  async function handleSyncRecentJira() {
+    if (isViewer || isSyncingJira) return;
+    setIsSyncingJira(true);
+
+    try {
+      const jiraIssues = await fetchRecentJiraTickets(20);
+      if (!jiraIssues.length) {
+        alert("No Jira issues returned.");
+        setIsSyncingJira(false);
+        return;
+      }
+
+      // Map existing tickets by canonical normalized ID (e.g. 'NGN - 918' -> 'NGN-918')
+      const existingNormalizedMap = new Map<string, Ticket>();
+      tickets.forEach((t) => {
+        existingNormalizedMap.set(normalizeJiraKey(t.ticketId), t);
+      });
+
+      let addedCount = 0;
+      let updatedCount = 0;
+      const toUpsert: Ticket[] = [];
+
+      jiraIssues.forEach((issue) => {
+        const canonicalKey = normalizeJiraKey(issue.ticketId);
+        const existing = existingNormalizedMap.get(canonicalKey);
+
+        if (existing) {
+          // Update conceptNoteDate if it was empty, without modifying createdAt
+          let changed = false;
+          const updated: Ticket = { ...existing };
+
+          if ((!existing.conceptNoteDate || existing.conceptNoteDate === "N/A") && issue.createdDate) {
+            updated.conceptNoteDate = issue.createdDate;
+            changed = true;
+          }
+
+          if (changed) {
+            if (!updated.stageOverride) {
+              updated.currentStage = deriveStage(updated);
+            }
+            if (!updated.responsiblePartyOverride) {
+              updated.responsibleParty =
+                (deriveResponsibleParty(updated.currentStage, updated) as ResponsibleParty) || "Unassigned";
+            }
+            toUpsert.push(updated);
+            existingNormalizedMap.set(canonicalKey, updated);
+            updatedCount++;
+          }
+        } else {
+          // Brand new ticket: only set conceptNoteDate, leave createdAt empty
+          const initStage = deriveStage({
+            conceptNoteDate: issue.createdDate,
+            brdCreationDate: "",
+            brdApprovalDate: "",
+            commercialApprovalLog: [],
+            kslReleaseDate: "",
+            stagingDate: "",
+            qaStartDate: "",
+            qaDate: "",
+            uatDate: "",
+            goLiveDate: "",
+          } as any);
+
+          const initParty =
+            (deriveResponsibleParty(initStage, { conceptNoteDate: issue.createdDate }) as ResponsibleParty) ||
+            "Unassigned";
+
+          const newTicket: Ticket = {
+            id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            ticketId: canonicalKey,
+            title: issue.title,
+            createdAt: "", // Empty: does NOT populate Concept Note Creation Date
+            conceptNoteDate: issue.createdDate, // Only populated here
+            conceptNoteSameAsCreated: false,
+            brdCreationDate: "",
+            brdApprovalDate: "",
+            commercialApprovalLog: [],
+            kslReleaseDate: "",
+            stagingDate: "",
+            qaStartDate: "",
+            qaDate: "",
+            uatDate: "",
+            goLiveDate: "",
+            createdTimestamp: Date.now(),
+            currentStage: initStage,
+            stageOverride: false,
+            responsibleParty: initParty,
+            responsiblePartyOverride: false,
+            isRoadmapActivity: false,
+            notes: "",
+          };
+
+          toUpsert.push(newTicket);
+          existingNormalizedMap.set(canonicalKey, newTicket);
+          addedCount++;
+        }
+      });
+
+      if (toUpsert.length > 0) {
+        // Persist to Supabase
+        await upsertTicketsBatch(toUpsert);
+
+        // Open modal popup with summary
+        setJiraSyncResult({
+          added: addedCount,
+          updated: updatedCount,
+        });
+      } else {
+        setJiraSyncResult({
+          added: 0,
+          updated: 0,
+        });
+      }
+    } catch (err: any) {
+      alert(`Jira Sync Failed: ${err.message}`);
+    } finally {
+      setIsSyncingJira(false);
+    }
+  }
+
   function openExportModal() {
     if (tickets.length === 0) {
       alert("No tickets available to export.");
@@ -652,6 +791,15 @@ export default function App() {
     }
     setExportScope("all");
     setExportSelectedTicketIds(tickets.map((t) => t.id));
+    setExportSelectedFieldKeys(EXPORT_AVAILABLE_COLUMNS.map((c) => c.key));
+    setExportTicketSearch("");
+    setShowExportModal(true);
+  }
+
+  function handleExportMonth(monthTickets: Ticket[]) {
+    if (!monthTickets.length) return;
+    setExportScope("selected");
+    setExportSelectedTicketIds(monthTickets.map((t) => t.id));
     setExportSelectedFieldKeys(EXPORT_AVAILABLE_COLUMNS.map((c) => c.key));
     setExportTicketSearch("");
     setShowExportModal(true);
@@ -1062,7 +1210,7 @@ export default function App() {
             </button>
           </div>
 
-          {/* Right section: Search, Uncheck All Button, Roadmap toggle, Theme, Export, Import & New Ticket */}
+          {/* Right section: Search, Uncheck All, Roadmap toggle, Jira Sync, Theme, Export, Import & New Ticket */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {tab !== "calendar" &&
               tab !== "records" &&
@@ -1086,7 +1234,7 @@ export default function App() {
                 </div>
               )}
 
-            {/* Clear All from Roadmap Button (placed LEFT to Roadmap Only) */}
+            {/* Clear All from Roadmap Button */}
             {!isViewer && (roadmapOnlyFilter || tab === "roadmap") && roadmapCount > 0 && (
               <button
                 type="button"
@@ -1125,6 +1273,28 @@ export default function App() {
                 >
                   {roadmapCount}
                 </span>
+              </button>
+            )}
+
+            {/* Fetch Recent 20 from Jira Button */}
+            {!isViewer && (
+              <button
+                type="button"
+                onClick={handleSyncRecentJira}
+                disabled={isSyncingJira}
+                title="Fetch recent 20 tickets from Jira and set Concept Note Date"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900/40 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                {isSyncingJira ? (
+                  <svg className="animate-spin w-3 h-3 text-blue-600" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+                    <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+                  </svg>
+                ) : (
+                  <span className="font-bold text-[11px]">J</span>
+                )}
+                <span className="hidden sm:inline">Fetch from Jira</span>
+                <span className="sm:hidden">Jira</span>
               </button>
             )}
 
@@ -1404,6 +1574,7 @@ export default function App() {
           onOpen={(t) => setEditingTicket(t)} 
           onOpenGantt={(t) => setGanttTicket(t)} 
           onDeleteAll={() => setShowClearConfirm(true)}
+          onExportMonth={handleExportMonth}
         />
       ) : tab === "board" ? (
         <BoardView 
@@ -1928,6 +2099,60 @@ export default function App() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Jira Sync Result Modal */}
+      {jiraSyncResult && (
+        <div
+          onClick={() => window.location.reload()}
+          className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 text-center cursor-default animate-in zoom-in-95 duration-150"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3 text-xl font-bold">
+              J
+            </div>
+            
+            <h4 className="text-base font-bold text-slate-900 dark:text-white mb-1">
+              Jira Sync Complete
+            </h4>
+
+            {jiraSyncResult.added === 0 && jiraSyncResult.updated === 0 ? (
+              <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed mb-5">
+                All recent 20 tickets from Jira are already in sync. No new tickets were added.
+              </p>
+            ) : (
+              <div className="my-4 bg-slate-50 dark:bg-zinc-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-white/5 space-y-2 text-left text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-zinc-400">New tickets added:</span>
+                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                    +{jiraSyncResult.added}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-zinc-400">Existing tickets updated:</span>
+                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                    {jiraSyncResult.updated}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-white/5 text-[11px] text-slate-400 dark:text-zinc-500">
+                  <span>Duplicates prevented:</span>
+                  <span className="font-mono font-semibold">0</span>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-all shadow-sm shadow-blue-600/30 active:scale-[0.98] cursor-pointer"
+            >
+              Refresh Dashboard
+            </button>
           </div>
         </div>
       )}

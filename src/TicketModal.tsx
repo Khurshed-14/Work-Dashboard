@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Ticket,
   Stage,
@@ -21,6 +21,14 @@ import {
   parseRemarks,
   serializeRemarks,
 } from "./utils";
+import {
+  fetchJiraTicketDetails,
+  normalizeJiraKey,
+  JIRA_DIRECT_BASE_URL,
+  JiraIssueDetails,
+  JiraActivityItem,
+  JiraAuthor,
+} from "./jiraService";
 
 interface Props {
   ticket: Ticket | null;
@@ -31,6 +39,8 @@ interface Props {
   onClose: () => void;
 }
 
+type JiraTab = "all" | "comments" | "worklog" | "history";
+
 const CUSTOM_OWNERS_KEY = "ngn_custom_functional_owners";
 
 function getTodayString(): string {
@@ -39,6 +49,130 @@ function getTodayString(): string {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+// Formats date like Jira standard: 17/Oct/26 5:37 PM
+function formatJiraDateTime(dateStr: string): string {
+  if (!dateStr) return "—";
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = months[d.getMonth()];
+  const yr = String(d.getFullYear()).slice(-2);
+
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+
+  return `${day}/${month}/${yr} ${hours}:${minutes} ${ampm}`;
+}
+
+/**
+ * Parses text strings and renders clickable links for URLs, Jira keys, or file attachments
+ */
+function RenderJiraValue({
+  text,
+  attachmentId,
+}: {
+  text: string | null;
+  attachmentId?: string | null;
+}) {
+  if (!text) return <span className="text-slate-400 dark:text-zinc-600">—</span>;
+
+  // Clean filename: strips Jira's bracketed ID suffix like "filename.png [23284]"
+  const cleanFilename = text.replace(/\s*\[\d+\]$/, "").trim();
+
+  // If this represents an attachment file modification
+  if (attachmentId) {
+    const downloadUrl = `${JIRA_DIRECT_BASE_URL}/secure/attachment/${attachmentId}/${encodeURIComponent(cleanFilename)}`;
+    return (
+      <a
+        href={downloadUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-blue-600 dark:text-blue-400 hover:underline font-mono break-all inline-block"
+        title="Download Jira attachment"
+      >
+        {cleanFilename}
+      </a>
+    );
+  }
+
+  // Regex for URLs and Jira ticket identifiers (e.g. NGN-1234)
+  const tokens = cleanFilename.split(/(https?:\/\/[^\s]+|[A-Z]+-\d+)/g);
+
+  return (
+    <span className="break-words">
+      {tokens.map((token, i) => {
+        if (/^https?:\/\//i.test(token)) {
+          return (
+            <a
+              key={i}
+              href={token}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 dark:text-blue-400 hover:underline break-all"
+            >
+              {token}
+            </a>
+          );
+        }
+        if (/^[A-Z]+-\d+$/.test(token)) {
+          return (
+            <a
+              key={i}
+              href={`${JIRA_DIRECT_BASE_URL}/browse/${token}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 dark:text-blue-400 hover:underline font-mono font-medium"
+            >
+              {token}
+            </a>
+          );
+        }
+        return token;
+      })}
+    </span>
+  );
+}
+
+function JiraUserLink({ author }: { author: JiraAuthor }) {
+  const profileUrl = author.name
+    ? `${JIRA_DIRECT_BASE_URL}/secure/ViewProfile.jspa?name=${encodeURIComponent(author.name)}`
+    : undefined;
+
+  return (
+    <div className="flex items-center gap-1.5 min-w-0">
+      {author.avatarUrl ? (
+        <img
+          src={author.avatarUrl}
+          alt={author.displayName}
+          className="w-4 h-4 rounded-full flex-shrink-0 object-cover"
+        />
+      ) : (
+        <span className="w-4 h-4 rounded-full bg-slate-300 dark:bg-zinc-700 text-[9px] flex items-center justify-center font-bold text-slate-700 dark:text-zinc-200 flex-shrink-0">
+          {author.displayName.charAt(0).toUpperCase()}
+        </span>
+      )}
+      {profileUrl ? (
+        <a
+          href={profileUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline truncate"
+        >
+          {author.displayName}
+        </a>
+      ) : (
+        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300 truncate">
+          {author.displayName}
+        </span>
+      )}
+    </div>
+  );
 }
 
 const EMPTY: Omit<Ticket, "id" | "createdTimestamp" | "isRoadmapActivity"> = {
@@ -73,12 +207,9 @@ export default function TicketModal({
   onClose,
 }: Props) {
   const isNew = !ticket;
-
-  // Mount animation controller
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    // Trigger open animation right after mount
     const frame = requestAnimationFrame(() => setIsOpen(true));
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -123,7 +254,69 @@ export default function TicketModal({
     };
   });
 
-  // Remarks Multi-field State
+  // Jira State & Tabs
+  const [jiraData, setJiraData] = useState<JiraIssueDetails | null>(null);
+  const [jiraLoading, setJiraLoading] = useState(false);
+  const [jiraError, setJiraError] = useState("");
+  const [jiraTab, setJiraTab] = useState<JiraTab>("all");
+  const [sortAscending, setSortAscending] = useState(false); // Default: newest first
+
+  const normalizedKey = useMemo(() => normalizeJiraKey(form.ticketId), [form.ticketId]);
+
+  async function loadJiraDetails(keyToQuery: string) {
+    if (!keyToQuery) {
+      setJiraData(null);
+      setJiraError("");
+      return;
+    }
+
+    setJiraLoading(true);
+    setJiraError("");
+
+    try {
+      const data = await fetchJiraTicketDetails(keyToQuery);
+      setJiraData(data);
+    } catch (err: any) {
+      setJiraData(null);
+      setJiraError(err.message || "Could not fetch Jira details.");
+    } finally {
+      setJiraLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (normalizedKey && normalizedKey.includes("-")) {
+      loadJiraDetails(normalizedKey);
+    } else {
+      setJiraData(null);
+      setJiraError("");
+    }
+  }, [normalizedKey]);
+
+  // Combined Activity Stream for All / Comments / Work Log / History
+  const activityItems = useMemo(() => {
+    if (!jiraData) return [];
+
+    let items: JiraActivityItem[] = [];
+
+    if (jiraTab === "all") {
+      items = [...jiraData.history, ...jiraData.comments, ...jiraData.worklogs];
+    } else if (jiraTab === "comments") {
+      items = [...jiraData.comments];
+    } else if (jiraTab === "worklog") {
+      items = [...jiraData.worklogs];
+    } else if (jiraTab === "history") {
+      items = [...jiraData.history];
+    }
+
+    return items.sort((a, b) => {
+      const timeA = new Date(a.created).getTime();
+      const timeB = new Date(b.created).getTime();
+      return sortAscending ? timeA - timeB : timeB - timeA;
+    });
+  }, [jiraData, jiraTab, sortAscending]);
+
+  // Remarks State
   const [remarkEntries, setRemarkEntries] = useState<RemarkEntry[]>(() =>
     parseRemarks(ticket?.notes || "")
   );
@@ -457,7 +650,6 @@ export default function TicketModal({
       const targetEl = container.querySelector<HTMLElement>(`[data-field="${firstErrorKey}"]`);
       if (targetEl) {
         targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
-
         const input = targetEl.querySelector<HTMLInputElement | HTMLSelectElement>("input, select, textarea");
         if (input) {
           input.focus({ preventScroll: true });
@@ -655,20 +847,20 @@ export default function TicketModal({
   const meta = STAGE_META[form.currentStage];
 
   return (
-    <div 
+    <div
       onClick={handleAnimatedClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer transition-opacity duration-200 ease-out ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-xs cursor-pointer transition-opacity duration-200 ease-out ${
         isOpen ? "opacity-100" : "opacity-0 pointer-events-none"
       }`}
     >
-      <div 
+      <div
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden cursor-default relative transition-all duration-200 ease-out ${
+        className={`w-full max-w-6xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden cursor-default relative transition-all duration-200 ease-out ${
           isOpen ? "opacity-100 scale-100 translate-y-0" : "opacity-0 scale-95 translate-y-2"
         }`}
       >
-        {/* Modal header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <span className="text-xs font-mono font-medium text-slate-500 dark:text-zinc-400 truncate">
               {isNew ? "New ticket" : form.ticketId || "Edit ticket"}
@@ -704,804 +896,952 @@ export default function TicketModal({
           </button>
         </div>
 
-        {/* Scrollable body */}
-        <div ref={bodyContainerRef} className="overflow-y-auto flex-1 px-4 sm:px-6 py-4 sm:py-5 space-y-5 sm:space-y-6">
-          {/* Identity & Ownership */}
-          <section>
-            <div className="flex items-center justify-between mb-2.5 sm:mb-3">
-              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                Identity & Ownership
-              </h3>
-              {!readOnly && (
-                <div className="flex bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200 dark:border-white/8">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIdType("ngn");
-                      if (!form.ticketId.startsWith("NGN-")) {
-                        set("ticketId", "NGN-");
-                      }
-                    }}
-                    className={`text-[10px] sm:text-[11px] font-semibold px-2 sm:px-2.5 py-0.5 rounded-md transition-colors ${
-                      idType === "ngn"
-                        ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
-                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
-                    }`}
-                  >
-                    NGN Ticket
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIdType("project")}
-                    className={`text-[10px] sm:text-[11px] font-semibold px-2 sm:px-2.5 py-0.5 rounded-md transition-colors ${
-                      idType === "project"
-                        ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
-                        : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
-                    }`}
-                  >
-                    Separate Project
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-              <div data-field="ticketId">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  {idType === "ngn" ? "Ticket ID" : "Project Identifier"}{" "}
-                  {!readOnly && <span className="text-red-500">*</span>}
-                </label>
-                <input
-                  disabled={readOnly}
-                  maxLength={idType === "ngn" ? 8 : 24}
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors font-mono font-medium uppercase disabled:opacity-75 ${
-                    errors.ticketId ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  placeholder={idType === "ngn" ? "NGN-0001" : "e.g. PROJECT-NAME"}
-                  value={form.ticketId}
-                  onChange={(e) => handleTicketIdChange(e.target.value)}
-                />
-                {errors.ticketId && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.ticketId}</p>
-                )}
-              </div>
-              <div data-field="title">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Title / Summary {!readOnly && <span className="text-red-500">*</span>}
-                </label>
-                <input
-                  disabled={readOnly}
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.title ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  placeholder="Short feature or task name"
-                  value={form.title}
-                  onChange={(e) => set("title", e.target.value)}
-                />
-                {errors.title && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.title}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Requirement Functional Owner & Responsible Party */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/70 dark:bg-zinc-800/40 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                    Requirement Functional Owner
-                  </label>
-                  {!readOnly && (
+        {/* 2-Column Split: Form (Left) & Jira Activity Panel (Right) */}
+        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden divide-y lg:divide-y-0 lg:divide-x divide-slate-100 dark:divide-white/8 min-h-0">
+          
+          {/* LEFT: Standard Ticket Form */}
+          <div ref={bodyContainerRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5">
+            {/* Identity & Ownership */}
+            <section>
+              <div className="flex items-center justify-between mb-2.5">
+                <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                  Identity & Ownership
+                </h3>
+                {!readOnly && (
+                  <div className="flex bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200 dark:border-white/8">
                     <button
                       type="button"
-                      onClick={() => setShowAddOwnerModal(true)}
-                      className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
-                    >
-                      + Add New
-                    </button>
-                  )}
-                </div>
-                <select
-                  disabled={readOnly}
-                  value={form.functionalOwner || ""}
-                  onChange={(e) => set("functionalOwner", e.target.value)}
-                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
-                >
-                  <option value="">-- Unassigned / None --</option>
-                  {allOwners.map((owner) => (
-                    <option key={owner} value={owner}>
-                      {owner}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                    Current Responsible Party
-                  </label>
-                  {!readOnly && (
-                    <span
-                      className={`text-[10px] font-semibold flex items-center gap-1 ${
-                        !form.responsiblePartyOverride
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-amber-600 dark:text-amber-400"
+                      onClick={() => {
+                        setIdType("ngn");
+                        if (!form.ticketId.startsWith("NGN-")) {
+                          set("ticketId", "NGN-");
+                        }
+                      }}
+                      className={`text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-md transition-colors ${
+                        idType === "ngn"
+                          ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
+                          : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
                       }`}
                     >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          !form.responsiblePartyOverride ? "bg-emerald-500" : "bg-amber-500"
-                        }`}
-                      />
-                      {!form.responsiblePartyOverride ? "Auto derived" : "Manual override"}
-                    </span>
+                      NGN Ticket
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIdType("project")}
+                      className={`text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-md transition-colors ${
+                        idType === "project"
+                          ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-xs"
+                          : "text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
+                      }`}
+                    >
+                      Separate Project
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                <div data-field="ticketId">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    {idType === "ngn" ? "Ticket ID" : "Project Identifier"}{" "}
+                    {!readOnly && <span className="text-red-500">*</span>}
+                  </label>
+                  <input
+                    disabled={readOnly}
+                    maxLength={idType === "ngn" ? 8 : 24}
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors font-mono font-medium uppercase disabled:opacity-75 ${
+                      errors.ticketId ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    placeholder={idType === "ngn" ? "NGN-0001" : "e.g. PROJECT-NAME"}
+                    value={form.ticketId}
+                    onChange={(e) => handleTicketIdChange(e.target.value)}
+                  />
+                  {errors.ticketId && (
+                    <p className="text-red-500 text-xs mt-1 font-medium">{errors.ticketId}</p>
                   )}
                 </div>
-
-                <div className="space-y-1.5">
-                  <select
-                    disabled={readOnly || !form.responsiblePartyOverride}
-                    value={form.responsibleParty || "Unassigned"}
-                    onChange={(e) => set("responsibleParty", e.target.value as ResponsibleParty)}
-                    className={`w-full bg-white dark:bg-zinc-900 border rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 ${
-                      !form.responsiblePartyOverride
-                        ? "opacity-80 bg-slate-100/80 dark:bg-zinc-800/50 cursor-not-allowed border-slate-200 dark:border-white/5"
-                        : "border-amber-400/50 dark:border-amber-500/40"
+                <div data-field="title">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Title / Summary {!readOnly && <span className="text-red-500">*</span>}
+                  </label>
+                  <input
+                    disabled={readOnly}
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                      errors.title ? "border-red-500" : "border-slate-200 dark:border-white/10"
                     }`}
+                    placeholder="Short feature or task name"
+                    value={form.title}
+                    onChange={(e) => set("title", e.target.value)}
+                  />
+                  {errors.title && (
+                    <p className="text-red-500 text-xs mt-1 font-medium">{errors.title}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Requirement Functional Owner & Responsible Party */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50/70 dark:bg-zinc-800/40 p-3 rounded-xl border border-slate-200/80 dark:border-white/5">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      Requirement Functional Owner
+                    </label>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddOwnerModal(true)}
+                        className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 hover:underline cursor-pointer"
+                      >
+                        + Add New
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    disabled={readOnly}
+                    value={form.functionalOwner || ""}
+                    onChange={(e) => set("functionalOwner", e.target.value)}
+                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
                   >
-                    {RESPONSIBLE_PARTIES.map((rp) => (
-                      <option key={rp} value={rp}>
-                        {rp}
+                    <option value="">-- Unassigned / None --</option>
+                    {allOwners.map((owner) => (
+                      <option key={owner} value={owner}>
+                        {owner}
                       </option>
                     ))}
                   </select>
+                </div>
 
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      Current Responsible Party
+                    </label>
+                    {!readOnly && (
+                      <span
+                        className={`text-[10px] font-semibold flex items-center gap-1 ${
+                          !form.responsiblePartyOverride
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-amber-600 dark:text-amber-400"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            !form.responsiblePartyOverride ? "bg-emerald-500" : "bg-amber-500"
+                          }`}
+                        />
+                        {!form.responsiblePartyOverride ? "Auto derived" : "Manual override"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <select
+                      disabled={readOnly || !form.responsiblePartyOverride}
+                      value={form.responsibleParty || "Unassigned"}
+                      onChange={(e) => set("responsibleParty", e.target.value as ResponsibleParty)}
+                      className={`w-full bg-white dark:bg-zinc-900 border rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 ${
+                        !form.responsiblePartyOverride
+                          ? "opacity-80 bg-slate-100/80 dark:bg-zinc-800/50 cursor-not-allowed border-slate-200 dark:border-white/5"
+                          : "border-amber-400/50 dark:border-amber-500/40"
+                      }`}
+                    >
+                      {RESPONSIBLE_PARTIES.map((rp) => (
+                        <option key={rp} value={rp}>
+                          {rp}
+                        </option>
+                      ))}
+                    </select>
+
+                    {!readOnly && (
+                      <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={form.responsiblePartyOverride}
+                          onChange={(e) => handleToggleResponsibleOverride(e.target.checked)}
+                          className="w-3 h-3 accent-amber-600 rounded cursor-pointer"
+                        />
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">
+                          Override responsible party manually
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Concept & BRD dates */}
+            <section>
+              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5">
+                Concept & BRD
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div data-field="createdAt">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Concept Note Creation Date
+                  </label>
+                  {isCreatedNA ? (
+                    <input
+                      type="text"
+                      disabled
+                      value="N/A"
+                      className="w-full bg-slate-100 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs text-slate-600 dark:text-zinc-400 font-mono font-bold cursor-not-allowed"
+                    />
+                  ) : (
+                    <input
+                      type="date"
+                      disabled={readOnly}
+                      min="1900-01-01"
+                      max="2099-12-31"
+                      className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75"
+                      value={form.createdAt}
+                      onChange={(e) => handleDateChange("createdAt", e.target.value)}
+                    />
+                  )}
                   {!readOnly && (
-                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer select-none">
                       <input
                         type="checkbox"
-                        checked={form.responsiblePartyOverride}
-                        onChange={(e) => handleToggleResponsibleOverride(e.target.checked)}
-                        className="w-3 h-3 accent-amber-600 rounded cursor-pointer"
+                        className="accent-violet-600 rounded"
+                        checked={isCreatedNA}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            set("createdAt", "N/A");
+                            set("conceptNoteSameAsCreated", false);
+                            if (form.conceptNoteDate === "N/A") {
+                              set("conceptNoteDate", "");
+                            }
+                          } else {
+                            set("createdAt", "");
+                          }
+                        }}
                       />
-                      <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">
-                        Override responsible party manually
-                      </span>
+                      <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Not Applicable</span>
                     </label>
                   )}
                 </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Concept & BRD dates */}
-          <section>
-            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5 sm:mb-3">
-              Concept & BRD
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div data-field="createdAt">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Concept Note Creation Date
-                </label>
-                {isCreatedNA ? (
+                <div data-field="conceptNoteDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Concept Note to KonaSL / Jira Creation Date
+                  </label>
                   <input
-                    type="text"
-                    disabled
-                    value="N/A"
-                    className="w-full bg-slate-100 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-600 dark:text-zinc-400 font-mono font-bold cursor-not-allowed"
+                    type="date"
+                    disabled={isConceptNoteDateDisabled}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                      errors.conceptNoteDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.conceptNoteDate === "N/A" ? "" : form.conceptNoteDate}
+                    onChange={(e) => handleDateChange("conceptNoteDate", e.target.value)}
                   />
-                ) : (
+                  {errors.conceptNoteDate && (
+                    <p className="text-red-500 text-xs mt-1 font-medium">{errors.conceptNoteDate}</p>
+                  )}
+                  {!readOnly && (
+                    <label className={`flex items-center gap-1.5 mt-1.5 select-none ${isSyncDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
+                      <input
+                        type="checkbox"
+                        disabled={isSyncDisabled}
+                        className="accent-violet-600 rounded"
+                        checked={form.conceptNoteSameAsCreated && !isCreatedNA}
+                        onChange={(e) =>
+                          set("conceptNoteSameAsCreated", e.target.checked)
+                        }
+                      />
+                      <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Same as Concept Note Creation Date</span>
+                    </label>
+                  )}
+                </div>
+                <div data-field="brdCreationDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    BRD Creation Date (KSL)
+                  </label>
                   <input
                     type="date"
                     disabled={readOnly}
                     min="1900-01-01"
                     max="2099-12-31"
-                    className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75"
-                    value={form.createdAt}
-                    onChange={(e) => handleDateChange("createdAt", e.target.value)}
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                      errors.brdCreationDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.brdCreationDate}
+                    onChange={(e) => handleDateChange("brdCreationDate", e.target.value)}
                   />
-                )}
-                {!readOnly && (
-                  <label className="flex items-center gap-1.5 mt-1.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      className="accent-violet-600 rounded"
-                      checked={isCreatedNA}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          set("createdAt", "N/A");
-                          set("conceptNoteSameAsCreated", false);
-                          if (form.conceptNoteDate === "N/A") {
-                            set("conceptNoteDate", "");
-                          }
-                        } else {
-                          set("createdAt", "");
-                        }
-                      }}
-                    />
-                    <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Not Applicable</span>
+                  {errors.brdCreationDate && (
+                    <p className="text-red-500 text-xs mt-1 font-medium">{errors.brdCreationDate}</p>
+                  )}
+                </div>
+                <div data-field="brdApprovalDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    BRD Approval Date (Nagad)
                   </label>
-                )}
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
+                      errors.brdApprovalDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.brdApprovalDate}
+                    onChange={(e) => handleDateChange("brdApprovalDate", e.target.value)}
+                  />
+                  {errors.brdApprovalDate && (
+                    <p className="text-red-500 text-xs mt-1 font-medium">{errors.brdApprovalDate}</p>
+                  )}
+                </div>
               </div>
-              <div data-field="conceptNoteDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Concept Note to KonaSL / Jira Creation Date
-                </label>
-                <input
-                  type="date"
-                  disabled={isConceptNoteDateDisabled}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.conceptNoteDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.conceptNoteDate === "N/A" ? "" : form.conceptNoteDate}
-                  onChange={(e) => handleDateChange("conceptNoteDate", e.target.value)}
-                />
-                {errors.conceptNoteDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.conceptNoteDate}</p>
-                )}
-                {!readOnly && (
-                  <label className={`flex items-center gap-1.5 mt-1.5 select-none ${isSyncDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
-                    <input
-                      type="checkbox"
-                      disabled={isSyncDisabled}
-                      className="accent-violet-600 rounded"
-                      checked={form.conceptNoteSameAsCreated && !isCreatedNA}
-                      onChange={(e) =>
-                        set("conceptNoteSameAsCreated", e.target.checked)
-                      }
-                    />
-                    <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Same as Concept Note Creation Date</span>
-                  </label>
-                )}
-              </div>
-              <div data-field="brdCreationDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  BRD Creation Date (KSL)
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.brdCreationDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.brdCreationDate}
-                  onChange={(e) => handleDateChange("brdCreationDate", e.target.value)}
-                />
-                {errors.brdCreationDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.brdCreationDate}</p>
-                )}
-              </div>
-              <div data-field="brdApprovalDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  BRD Approval Date (Nagad)
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.brdApprovalDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.brdApprovalDate}
-                  onChange={(e) => handleDateChange("brdApprovalDate", e.target.value)}
-                />
-                {errors.brdApprovalDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.brdApprovalDate}</p>
-                )}
-              </div>
-            </div>
-          </section>
+            </section>
 
-          {/* Commercial Approval Log */}
-          <section data-field="commercialApprovalLog">
-            <div className="flex items-center justify-between mb-2.5 sm:mb-3">
-              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                Commercial Approval Log
-              </h3>
-              {!readOnly && !addingEntry && !editingEntryId && (
-                <button
-                  onClick={() => {
-                    setAddingEntry(true);
-                    setCommercialEntryError("");
-                  }}
-                  className="text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 font-semibold transition-colors cursor-pointer"
-                >
-                  + Add entry
-                </button>
+            {/* Commercial Approval Log */}
+            <section data-field="commercialApprovalLog">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                  Commercial Approval Log
+                </h3>
+                {!readOnly && !addingEntry && !editingEntryId && (
+                  <button
+                    onClick={() => {
+                      setAddingEntry(true);
+                      setCommercialEntryError("");
+                    }}
+                    className="text-xs text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 font-semibold transition-colors cursor-pointer"
+                  >
+                    + Add entry
+                  </button>
+                )}
+              </div>
+
+              {errors.commercialApprovalLog && (
+                <p className="text-red-500 text-xs mb-2 font-medium bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
+                  {errors.commercialApprovalLog}
+                </p>
               )}
-            </div>
 
-            {errors.commercialApprovalLog && (
-              <p className="text-red-500 text-xs mb-2 font-medium bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
-                {errors.commercialApprovalLog}
-              </p>
-            )}
+              {form.commercialApprovalLog.length > 0 && (
+                <div className="space-y-2 mb-3">
+                  {form.commercialApprovalLog.map((entry, i) => {
+                    const sm = COMMERCIAL_STATUS_META[entry.status];
+                    const isEditingThis = editingEntryId === entry.id;
 
-            {form.commercialApprovalLog.length > 0 && (
-              <div className="space-y-2 mb-3">
-                {form.commercialApprovalLog.map((entry, i) => {
-                  const sm = COMMERCIAL_STATUS_META[entry.status];
-                  const isEditingThis = editingEntryId === entry.id;
-
-                  return (
-                    <div key={entry.id} className="flex items-start gap-2.5 sm:gap-3 relative">
-                      {i < form.commercialApprovalLog.length - 1 && (
-                        <div className="absolute left-[10px] top-6 bottom-0 w-px bg-slate-200 dark:bg-white/8" />
-                      )}
-                      <div
-                        className={`w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold mt-0.5 ${sm.bg}`}
-                      >
-                        <span className={sm.text}>{i + 1}</span>
-                      </div>
-
-                      {isEditingThis ? (
-                        <div className="flex-1 bg-slate-50 dark:bg-zinc-800/90 border border-violet-500/40 rounded-xl p-3 space-y-2">
-                          {commercialEntryError && (
-                            <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
-                              {commercialEntryError}
-                            </p>
-                          )}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                                Date
-                              </label>
-                              <input
-                                type="date"
-                                min="1900-01-01"
-                                max="2099-12-31"
-                                className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
-                                value={editEntryForm.date}
-                                onChange={(e) => {
-                                  setEditEntryForm((prev) => ({ ...prev, date: e.target.value }));
-                                  setCommercialEntryError("");
-                                }}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                                Status
-                              </label>
-                              <select
-                                className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
-                                value={editEntryForm.status}
-                                onChange={(e) =>
-                                  setEditEntryForm((prev) => ({
-                                    ...prev,
-                                    status: e.target.value as CommercialStatus,
-                                  }))
-                                }
-                              >
-                                {COMMERCIAL_STATUSES.map((s) => (
-                                  <option key={s} value={s}>
-                                    {s}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                              Note (optional)
-                            </label>
-                            <input
-                              className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
-                              placeholder="Any context for this round…"
-                              value={editEntryForm.note}
-                              onChange={(e) =>
-                                setEditEntryForm((prev) => ({ ...prev, note: e.target.value }))
-                              }
-                            />
-                          </div>
-                          <div className="flex gap-2 pt-1 justify-end">
-                            <button
-                              onClick={() => setEditingEntryId(null)}
-                              className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              onClick={saveEditedEntry}
-                              disabled={!editEntryForm.date}
-                              className="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
-                            >
-                              Save
-                            </button>
-                          </div>
+                    return (
+                      <div key={entry.id} className="flex items-start gap-2.5 relative">
+                        {i < form.commercialApprovalLog.length - 1 && (
+                          <div className="absolute left-[10px] top-6 bottom-0 w-px bg-slate-200 dark:bg-white/8" />
+                        )}
+                        <div
+                          className={`w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center text-[10px] font-bold mt-0.5 ${sm.bg}`}
+                        >
+                          <span className={sm.text}>{i + 1}</span>
                         </div>
-                      ) : (
-                        <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-lg px-2.5 sm:px-3 py-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-slate-700 dark:text-zinc-300 font-mono font-medium">
-                                {formatDate(entry.date)}
-                              </span>
-                              <span
-                                className={`text-[10px] sm:text-[11px] font-semibold px-1.5 py-0.5 rounded ${sm.bg} ${sm.text}`}
-                              >
-                                {entry.status}
-                              </span>
-                            </div>
-                            {!readOnly && (
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={() => startEditingEntry(entry)}
-                                  className="text-slate-400 hover:text-violet-600 dark:text-zinc-400 dark:hover:text-violet-300 text-xs font-medium transition-colors cursor-pointer"
-                                >
-                                  edit
-                                </button>
-                                <span className="text-slate-300 dark:text-zinc-600">·</span>
-                                <button
-                                  onClick={() => removeCommercialEntry(entry.id)}
-                                  className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors cursor-pointer"
-                                >
-                                  remove
-                                </button>
+
+                        {isEditingThis ? (
+                          <div className="flex-1 bg-slate-50 dark:bg-zinc-800/90 border border-violet-500/40 rounded-xl p-3 space-y-2">
+                            {commercialEntryError && (
+                              <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
+                                {commercialEntryError}
+                              </p>
+                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                                  Date
+                                </label>
+                                <input
+                                  type="date"
+                                  min="1900-01-01"
+                                  max="2099-12-31"
+                                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                                  value={editEntryForm.date}
+                                  onChange={(e) => {
+                                    setEditEntryForm((prev) => ({ ...prev, date: e.target.value }));
+                                    setCommercialEntryError("");
+                                  }}
+                                />
                               </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                                  Status
+                                </label>
+                                <select
+                                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                                  value={editEntryForm.status}
+                                  onChange={(e) =>
+                                    setEditEntryForm((prev) => ({
+                                      ...prev,
+                                      status: e.target.value as CommercialStatus,
+                                    }))
+                                  }
+                                >
+                                  {COMMERCIAL_STATUSES.map((s) => (
+                                    <option key={s} value={s}>
+                                      {s}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                            <div className="flex gap-2 pt-1 justify-end">
+                              <button
+                                onClick={() => setEditingEntryId(null)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-zinc-700 text-xs font-semibold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={saveEditedEntry}
+                                disabled={!editEntryForm.date}
+                                className="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex-1 bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-lg px-3 py-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-slate-700 dark:text-zinc-300 font-mono font-medium">
+                                  {formatDate(entry.date)}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${sm.bg} ${sm.text}`}
+                                >
+                                  {entry.status}
+                                </span>
+                              </div>
+                              {!readOnly && (
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    onClick={() => startEditingEntry(entry)}
+                                    className="text-slate-400 hover:text-violet-600 text-xs font-medium cursor-pointer"
+                                  >
+                                    edit
+                                  </button>
+                                  <span className="text-slate-300 dark:text-zinc-600">·</span>
+                                  <button
+                                    onClick={() => removeCommercialEntry(entry.id)}
+                                    className="text-slate-400 hover:text-red-500 text-xs font-medium cursor-pointer"
+                                  >
+                                    remove
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            {entry.note && (
+                              <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">
+                                {entry.note}
+                              </p>
                             )}
                           </div>
-                          {entry.note && (
-                            <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">
-                              {entry.note}
-                            </p>
-                          )}
-                        </div>
-                      )}
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {form.commercialApprovalLog.length === 0 && !addingEntry && (
+                <p className="text-xs text-slate-400 dark:text-zinc-500 italic">
+                  No commercial approval entries yet.
+                </p>
+              )}
+
+              {!readOnly && addingEntry && (
+                <div className="bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-xl p-3 space-y-2">
+                  {commercialEntryError && (
+                    <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
+                      {commercialEntryError}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Date</label>
+                      <input
+                        type="date"
+                        min="1900-01-01"
+                        max="2099-12-31"
+                        className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                        value={newEntry.date}
+                        onChange={(e) => {
+                          setNewEntry((n) => ({ ...n, date: e.target.value }));
+                          setCommercialEntryError("");
+                        }}
+                      />
                     </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {form.commercialApprovalLog.length === 0 && !addingEntry && (
-              <p className="text-xs text-slate-400 dark:text-zinc-500 italic">
-                No commercial approval entries yet.
-              </p>
-            )}
-
-            {!readOnly && addingEntry && (
-              <div className="bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/8 rounded-xl p-3 space-y-2">
-                {commercialEntryError && (
-                  <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-2 rounded-lg border border-red-200 dark:border-red-800/40">
-                    {commercialEntryError}
-                  </p>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Date</label>
-                    <input
-                      type="date"
-                      min="1900-01-01"
-                      max="2099-12-31"
-                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
-                      value={newEntry.date}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const parts = val.split("-");
-                        if (parts.length === 3 && parts[0].length > 4) {
-                          setNewEntry((n) => ({ ...n, date: `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}` }));
-                        } else {
-                          setNewEntry((n) => ({ ...n, date: val }));
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Status</label>
+                      <select
+                        className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
+                        value={newEntry.status}
+                        onChange={(e) =>
+                          setNewEntry((n) => ({
+                            ...n,
+                            status: e.target.value as CommercialStatus,
+                          }))
                         }
+                      >
+                        {COMMERCIAL_STATUSES.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 pt-1 justify-end">
+                    <button
+                      onClick={() => {
+                        setAddingEntry(false);
                         setCommercialEntryError("");
                       }}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">Status</label>
-                    <select
-                      className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500"
-                      value={newEntry.status}
-                      onChange={(e) =>
-                        setNewEntry((n) => ({
-                          ...n,
-                          status: e.target.value as CommercialStatus,
-                        }))
-                      }
+                      className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 text-xs font-semibold cursor-pointer"
                     >
-                      {COMMERCIAL_STATUSES.map((s) => (
+                      Cancel
+                    </button>
+                    <button
+                      onClick={addCommercialEntry}
+                      disabled={!newEntry.date}
+                      className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Deployment stages */}
+            <section>
+              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5">
+                Deployment Stages
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div data-field="kslReleaseDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Release from KSL
+                  </label>
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 disabled:opacity-75 ${
+                      errors.kslReleaseDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.kslReleaseDate || ""}
+                    onChange={(e) => handleDateChange("kslReleaseDate", e.target.value)}
+                  />
+                </div>
+
+                <div data-field="stagingDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Staging Deployment
+                  </label>
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 disabled:opacity-75 ${
+                      errors.stagingDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.stagingDate}
+                    onChange={(e) => handleDateChange("stagingDate", e.target.value)}
+                  />
+                </div>
+
+                <div data-field="qaStartDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    QA Start Date
+                  </label>
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 disabled:opacity-75 ${
+                      errors.qaStartDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.qaStartDate || ""}
+                    onChange={(e) => handleDateChange("qaStartDate", e.target.value)}
+                  />
+                </div>
+
+                <div data-field="qaDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    QA Completion
+                  </label>
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 disabled:opacity-75 ${
+                      errors.qaDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.qaDate}
+                    onChange={(e) => handleDateChange("qaDate", e.target.value)}
+                  />
+                </div>
+
+                <div data-field="uatDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    UAT Approval
+                  </label>
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 disabled:opacity-75 ${
+                      errors.uatDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.uatDate}
+                    onChange={(e) => handleDateChange("uatDate", e.target.value)}
+                  />
+                </div>
+
+                <div data-field="goLiveDate">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Go-Live
+                  </label>
+                  <input
+                    type="date"
+                    disabled={readOnly}
+                    min="1900-01-01"
+                    max="2099-12-31"
+                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 disabled:opacity-75 ${
+                      errors.goLiveDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                    value={form.goLiveDate}
+                    onChange={(e) => handleDateChange("goLiveDate", e.target.value)}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Stage Controls */}
+            <section>
+              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5">
+                Stage Controls
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      Current Stage
+                    </label>
+                    {!readOnly && (
+                      <span
+                        className={`text-[10px] sm:text-[10.5px] font-semibold flex items-center gap-1 ${
+                          !form.stageOverride
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-amber-600 dark:text-amber-400"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            !form.stageOverride ? "bg-emerald-500" : "bg-amber-500"
+                          }`}
+                        />
+                        {!form.stageOverride ? "Auto from dates" : "Manual override"}
+                      </span>
+                    )}
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <select
+                      disabled={readOnly || !form.stageOverride}
+                      className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 ${
+                        !form.stageOverride
+                          ? "opacity-80 cursor-not-allowed bg-slate-100/70 dark:bg-zinc-800/40 border-slate-200 dark:border-white/5"
+                          : "border-amber-400/50 dark:border-amber-500/40"
+                      }`}
+                      value={form.currentStage}
+                      onChange={(e) => set("currentStage", e.target.value as Stage)}
+                    >
+                      {STAGES.map((s) => (
                         <option key={s} value={s}>
                           {s}
                         </option>
                       ))}
                     </select>
+
+                    {!readOnly && (
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={form.stageOverride}
+                          onChange={(e) => handleToggleOverride(e.target.checked)}
+                          className="w-3.5 h-3.5 accent-amber-600 rounded cursor-pointer"
+                        />
+                        <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
+                          Override stage manually
+                        </span>
+                      </label>
+                    )}
                   </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                    Note (optional)
-                  </label>
-                  <input
-                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-hidden focus:border-violet-500"
-                    placeholder="Any context for this round…"
-                    value={newEntry.note}
-                    onChange={(e) =>
-                      setNewEntry((n) => ({ ...n, note: e.target.value }))
-                    }
-                  />
+              </div>
+            </section>
+
+            {/* Remarks Section */}
+            <section>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                  Remarks
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowRemarksPopout(true)}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 transition-colors cursor-pointer"
+                >
+                  <span>View & Manage Remarks ({remarkEntries.length})</span>
+                </button>
+              </div>
+
+              <div
+                onClick={() => setShowRemarksPopout(true)}
+                className="w-full bg-slate-50/80 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-xs text-slate-900 dark:text-white cursor-pointer hover:border-orange-500/60 transition-all group select-none relative"
+              >
+                {remarkEntries.length > 0 ? (
+                  <div className="space-y-1.5 pr-24">
+                    {remarkEntries.slice(0, 2).map((r) => (
+                      <div key={r.id} className="flex items-start gap-2 min-w-0">
+                        <span className="font-mono text-[10.5px] font-bold text-orange-600 dark:text-orange-400 whitespace-nowrap flex-shrink-0">
+                          {r.date ? `[${formatDate(r.date)}]` : "•"}
+                        </span>
+                        <p className="text-xs text-slate-700 dark:text-zinc-300 truncate flex-1 min-w-0">
+                          {r.text}
+                        </p>
+                      </div>
+                    ))}
+                    {remarkEntries.length > 2 && (
+                      <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold block pt-0.5 truncate">
+                        +{remarkEntries.length - 2} more remarks (click to open all)
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="italic text-slate-400 dark:text-zinc-500 text-xs pr-24 block">
+                    No remarks yet. Click to open popup and add date-stamped notes…
+                  </span>
+                )}
+                <div className="absolute right-3 bottom-2.5 text-[10px] text-slate-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 font-medium flex items-center gap-1 transition-colors pointer-events-none bg-slate-50/80 dark:bg-zinc-800/80 pl-1.5 py-0.5 rounded">
+                  <span>Open popup</span>
+                  <span>↗</span>
                 </div>
-                <div className="flex gap-2 pt-1 justify-end">
-                  <button
-                    onClick={() => {
-                      setAddingEntry(false);
-                      setCommercialEntryError("");
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={addCommercialEntry}
-                    disabled={!newEntry.date}
-                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
-                  >
-                    Add
-                  </button>
-                </div>
               </div>
-            )}
-          </section>
+            </section>
+          </div>
 
-          {/* Deployment stages */}
-          <section>
-            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5 sm:mb-3">
-              Deployment Stages
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div data-field="kslReleaseDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Release from KSL
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.kslReleaseDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.kslReleaseDate || ""}
-                  onChange={(e) => handleDateChange("kslReleaseDate", e.target.value)}
-                />
-                {errors.kslReleaseDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.kslReleaseDate}</p>
-                )}
+          {/* RIGHT: Authentic Jira Activity & Changelog Layout */}
+          <div className="w-full lg:w-[480px] xl:w-[540px] flex flex-col bg-slate-50/40 dark:bg-zinc-950/40 overflow-hidden flex-shrink-0">
+            {/* Header: Key & Link */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-zinc-900/40 flex-shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+                <h4 className="text-xs font-bold text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
+                  Jira Activity
+                </h4>
               </div>
 
-              <div data-field="stagingDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Staging Deployment
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.stagingDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.stagingDate}
-                  onChange={(e) => handleDateChange("stagingDate", e.target.value)}
-                />
-                {errors.stagingDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.stagingDate}</p>
-                )}
-              </div>
-
-              <div data-field="qaStartDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  QA Start Date
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.qaStartDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.qaStartDate || ""}
-                  onChange={(e) => handleDateChange("qaStartDate", e.target.value)}
-                />
-                {errors.qaStartDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.qaStartDate}</p>
-                )}
-              </div>
-
-              <div data-field="qaDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  QA Completion
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.qaDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.qaDate}
-                  onChange={(e) => handleDateChange("qaDate", e.target.value)}
-                />
-                {errors.qaDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.qaDate}</p>
-                )}
-              </div>
-
-              <div data-field="uatDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  UAT Approval
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.uatDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.uatDate}
-                  onChange={(e) => handleDateChange("uatDate", e.target.value)}
-                />
-                {errors.uatDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.uatDate}</p>
-                )}
-              </div>
-
-              <div data-field="goLiveDate">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                  Go-Live
-                </label>
-                <input
-                  type="date"
-                  disabled={readOnly}
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors disabled:opacity-75 ${
-                    errors.goLiveDate ? "border-red-500" : "border-slate-200 dark:border-white/10"
-                  }`}
-                  value={form.goLiveDate}
-                  onChange={(e) => handleDateChange("goLiveDate", e.target.value)}
-                />
-                {errors.goLiveDate && (
-                  <p className="text-red-500 text-xs mt-1 font-medium">{errors.goLiveDate}</p>
-                )}
-              </div>
+              {normalizedKey && (
+                <a
+                  href={`${JIRA_DIRECT_BASE_URL}/browse/${normalizedKey}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-mono font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                  title="Open issue directly on Jira"
+                >
+                  <span>{normalizedKey}</span>
+                  <span className="text-[10px]">↗</span>
+                </a>
+              )}
             </div>
-          </section>
 
-          {/* Stage Controls */}
-          <section>
-            <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5 sm:mb-3">
-              Stage Controls
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                    Current Stage
-                  </label>
-                  {!readOnly && (
-                    <span
-                      className={`text-[10px] sm:text-[10.5px] font-semibold flex items-center gap-1 ${
-                        !form.stageOverride
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-amber-600 dark:text-amber-400"
+            {/* Jira Activity Navigation Bar */}
+            <div className="flex items-center justify-between px-3 border-b border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900/80 flex-shrink-0">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { key: "all", label: "All" },
+                    { key: "comments", label: "Comments" },
+                    { key: "worklog", label: "Work Log" },
+                    { key: "history", label: "History" },
+                  ] as const
+                ).map(({ key, label }) => {
+                  const isActive = jiraTab === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setJiraTab(key)}
+                      className={`px-3 py-2 text-xs font-semibold transition-all relative cursor-pointer ${
+                        isActive
+                          ? "text-blue-600 dark:text-blue-400"
+                          : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200"
                       }`}
                     >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          !form.stageOverride ? "bg-emerald-500" : "bg-amber-500"
-                        }`}
-                      />
-                      {!form.stageOverride ? "Auto from dates" : "Manual override"}
-                    </span>
-                  )}
-                </div>
-                
-                <div className="space-y-2">
-                  <select
-                    disabled={readOnly || !form.stageOverride}
-                    className={`w-full bg-slate-50 dark:bg-zinc-800 border rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:border-violet-500 transition-colors ${
-                      !form.stageOverride
-                        ? "opacity-80 cursor-not-allowed bg-slate-100/70 dark:bg-zinc-800/40 border-slate-200 dark:border-white/5"
-                        : "border-amber-400/50 dark:border-amber-500/40"
-                    }`}
-                    value={form.currentStage}
-                    onChange={(e) => set("currentStage", e.target.value as Stage)}
-                  >
-                    {STAGES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-
-                  {!readOnly && (
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={form.stageOverride}
-                        onChange={(e) => handleToggleOverride(e.target.checked)}
-                        className="w-3.5 h-3.5 accent-amber-600 rounded cursor-pointer"
-                      />
-                      <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
-                        Override stage manually
-                      </span>
-                    </label>
-                  )}
-                </div>
+                      {label}
+                      {isActive && (
+                        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-          </section>
 
-          {/* Remarks Section Card Trigger */}
-          {/* Remarks Section Card Trigger */}
-          <section>
-            <div className="flex items-center justify-between mb-2 sm:mb-2.5">
-              <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                Remarks
-              </h3>
+              {/* Ascending / Descending order toggle */}
               <button
                 type="button"
-                onClick={() => setShowRemarksPopout(true)}
-                className="flex items-center gap-1 text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 transition-colors cursor-pointer"
+                onClick={() => setSortAscending((prev) => !prev)}
+                title={sortAscending ? "Oldest first (click to show newest first)" : "Newest first (click to show oldest first)"}
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors cursor-pointer text-xs"
               >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 3 21 3 21 9" />
-                  <polyline points="9 21 3 21 3 15" />
-                  <line x1="21" y1="12" x2="14" y2="10" />
-                  <line x1="3" y1="21" x2="10" y2="14" />
-                </svg>
-                <span>View & Manage Remarks ({remarkEntries.length})</span>
+                {sortAscending ? "↑" : "↓"}
               </button>
             </div>
 
-            <div
-              onClick={() => setShowRemarksPopout(true)}
-              className="w-full bg-slate-50/80 dark:bg-zinc-800/60 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-xs sm:text-sm text-slate-900 dark:text-white cursor-pointer hover:border-orange-500/60 transition-all group select-none relative"
-              title="Click to open Remarks popup"
-            >
-              {remarkEntries.length > 0 ? (
-                <div className="space-y-1.5 pr-24">
-                  {remarkEntries.slice(0, 2).map((r) => (
-                    <div key={r.id} className="flex items-start gap-2 min-w-0">
-                      <span className="font-mono text-[10.5px] font-bold text-orange-600 dark:text-orange-400 whitespace-nowrap flex-shrink-0">
-                        {r.date ? `[${formatDate(r.date)}]` : "•"}
-                      </span>
-                      <p className="text-xs text-slate-700 dark:text-zinc-300 truncate flex-1 min-w-0">
-                        {r.text}
-                      </p>
-                    </div>
-                  ))}
-                  {remarkEntries.length > 2 && (
-                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold block pt-0.5 truncate">
-                      +{remarkEntries.length - 2} more remarks (click to open all)
-                    </span>
+            {/* Jira Activity Stream Container */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {jiraLoading ? (
+                <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-xs text-center py-10">
+                  <svg className="animate-spin w-5 h-5 mb-2 text-blue-600" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+                    <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+                  </svg>
+                  <span>Loading Jira activity stream…</span>
+                </div>
+              ) : jiraError ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
+                  <div className="text-amber-500 text-lg mb-1.5">⚠️</div>
+                  <p className="text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                    Failed to fetch Jira activity
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400 max-w-xs mb-3">
+                    {jiraError}
+                  </p>
+                  {normalizedKey && (
+                    <button
+                      type="button"
+                      onClick={() => loadJiraDetails(normalizedKey)}
+                      className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 cursor-pointer"
+                    >
+                      Retry
+                    </button>
                   )}
                 </div>
+              ) : activityItems.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-slate-400 dark:text-zinc-500 text-xs text-center py-12">
+                  <span>No {jiraTab === "all" ? "activity" : jiraTab} recorded on this Jira ticket.</span>
+                </div>
               ) : (
-                <span className="italic text-slate-400 dark:text-zinc-500 text-xs pr-24 block">
-                  No remarks yet. Click to open popup and add date-stamped notes…
-                </span>
+                <div className="space-y-4 divide-y divide-slate-200/80 dark:divide-white/8">
+                  {activityItems.map((item, idx) => {
+                    if (item.type === "history") {
+                      return (
+                        <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
+                          {/* User header stamp: Avatar Name made changes - 17/Oct/26 5:37 PM */}
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
+                            <JiraUserLink author={item.author} />
+                            <span>made changes - {formatJiraDateTime(item.created)}</span>
+                          </div>
+
+                          {/* Authentic Jira Changelog Table: Field | Original Value | New Value */}
+                          <div className="w-full border border-slate-200/70 dark:border-white/10 rounded-lg overflow-hidden bg-white dark:bg-zinc-900/60 shadow-2xs">
+                            <table className="w-full text-xs text-left border-collapse table-fixed">
+                              <thead className="bg-slate-100/75 dark:bg-zinc-800/80 border-b border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-zinc-300">
+                                <tr>
+                                  <th className="py-1.5 px-3 w-1/4">Field</th>
+                                  <th className="py-1.5 px-3 w-[37.5%]">Original Value</th>
+                                  <th className="py-1.5 px-3 w-[37.5%]">New Value</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                                {item.items.map((change, cIdx) => {
+                                  const isAttachment = change.field.toLowerCase() === "attachment";
+                                  return (
+                                    <tr key={cIdx} className="hover:bg-slate-50 dark:hover:bg-zinc-800/40 transition-colors">
+                                      <td className="py-2 px-3 align-top font-semibold text-slate-700 dark:text-zinc-300 capitalize truncate">
+                                        {change.field}
+                                      </td>
+                                      <td className="py-2 px-3 align-top text-slate-600 dark:text-zinc-400 text-[11px]">
+                                        <RenderJiraValue
+                                          text={change.fromString}
+                                          attachmentId={isAttachment ? change.from : undefined}
+                                        />
+                                      </td>
+                                      <td className="py-2 px-3 align-top text-slate-800 dark:text-zinc-200 text-[11px]">
+                                        <RenderJiraValue
+                                          text={change.toString}
+                                          attachmentId={isAttachment ? change.to : undefined}
+                                        />
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (item.type === "comment") {
+                      return (
+                        <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
+                          {/* Comment header */}
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
+                            <JiraUserLink author={item.author} />
+                            <span>commented - {formatJiraDateTime(item.created)}</span>
+                          </div>
+
+                          {/* Comment bubble */}
+                          <div className="p-3 bg-white dark:bg-zinc-900/80 border border-slate-200/70 dark:border-white/10 rounded-xl text-xs text-slate-800 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap shadow-2xs">
+                            <RenderJiraValue text={item.body} />
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (item.type === "worklog") {
+                      return (
+                        <div key={item.id || idx} className={idx > 0 ? "pt-4" : ""}>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-zinc-400 mb-2 flex-wrap">
+                            <JiraUserLink author={item.author} />
+                            <span>logged work - {formatJiraDateTime(item.created)}</span>
+                          </div>
+
+                          <div className="p-3 bg-white dark:bg-zinc-900/80 border border-slate-200/70 dark:border-white/10 rounded-xl text-xs text-slate-800 dark:text-zinc-200 shadow-2xs space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-slate-500 font-semibold">Time Spent:</span>
+                              <span className="font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded">
+                                {item.timeSpent}
+                              </span>
+                            </div>
+                            {item.comment && (
+                              <p className="text-slate-600 dark:text-zinc-400 pt-1 text-[11px] whitespace-pre-wrap">
+                                <RenderJiraValue text={item.comment} />
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return null;
+                  })}
+                </div>
               )}
-              <div className="absolute right-3 bottom-2.5 text-[10px] text-slate-400 dark:text-zinc-500 group-hover:text-orange-600 dark:group-hover:text-orange-400 font-medium flex items-center gap-1 transition-colors pointer-events-none bg-slate-50/80 dark:bg-zinc-800/80 pl-1.5 py-0.5 rounded">
-                <span>Open popup</span>
-                <span>↗</span>
-              </div>
             </div>
-          </section>
+          </div>
         </div>
 
         {/* Modal Footer */}
-        <div className="flex-shrink-0 border-t border-slate-200 dark:border-white/10 px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 dark:bg-zinc-900">
+        <div className="flex-shrink-0 border-t border-slate-200 dark:border-white/10 px-4 sm:px-6 py-3.5 bg-slate-50 dark:bg-zinc-900">
           {confirmDelete ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/50 rounded-xl px-4 py-3">
               <span className="text-xs sm:text-sm font-medium text-red-700 dark:text-red-300">
@@ -1510,13 +1850,13 @@ export default function TicketModal({
               <div className="flex gap-2 justify-end">
                 <button
                   onClick={() => setConfirmDelete(false)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={() => ticket && onDelete(ticket.id)}
-                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors shadow-xs cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white cursor-pointer"
                 >
                   Delete
                 </button>
@@ -1564,7 +1904,7 @@ export default function TicketModal({
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 sm:p-6 cursor-default flex flex-col max-h-[85dvh]"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 sm:mb-4 flex-shrink-0">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/8 mb-3 flex-shrink-0">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center font-bold text-sm">
                     ✎
@@ -1632,7 +1972,7 @@ export default function TicketModal({
                           setAddingRemark(false);
                           setNewRemarkText("");
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 text-xs font-semibold cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1640,7 +1980,7 @@ export default function TicketModal({
                         type="button"
                         disabled={!newRemarkText.trim()}
                         onClick={handleAddRemark}
-                        className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer shadow-xs"
+                        className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer shadow-xs"
                       >
                         Add Remark
                       </button>
@@ -1654,7 +1994,7 @@ export default function TicketModal({
                       const isEditing = editingRemarkId === entry.id;
 
                       return (
-                        <div key={entry.id} className="flex items-start gap-2.5 sm:gap-3 relative group">
+                        <div key={entry.id} className="flex items-start gap-2.5 relative group">
                           {idx < remarkEntries.length - 1 && (
                             <div className="absolute left-2.5 top-6 bottom-0 w-px bg-slate-200 dark:bg-white/8" />
                           )}
@@ -1691,7 +2031,7 @@ export default function TicketModal({
                                 <button
                                   type="button"
                                   onClick={() => setEditingRemarkId(null)}
-                                  className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-xs font-semibold text-slate-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                                  className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-700 text-xs font-semibold cursor-pointer"
                                 >
                                   Cancel
                                 </button>
@@ -1699,7 +2039,7 @@ export default function TicketModal({
                                   type="button"
                                   onClick={handleSaveEditRemark}
                                   disabled={!editRemarkDraft.text.trim()}
-                                  className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
+                                  className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
                                 >
                                   Save
                                 </button>
@@ -1716,7 +2056,7 @@ export default function TicketModal({
                                     <button
                                       type="button"
                                       onClick={() => handleStartEditRemark(entry)}
-                                      className="text-slate-400 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 text-xs font-medium transition-colors cursor-pointer"
+                                      className="text-slate-400 hover:text-orange-600 text-xs font-medium cursor-pointer"
                                     >
                                       edit
                                     </button>
@@ -1724,7 +2064,7 @@ export default function TicketModal({
                                     <button
                                       type="button"
                                       onClick={() => handleRemoveRemark(entry.id)}
-                                      className="text-slate-400 hover:text-red-500 dark:text-zinc-400 dark:hover:text-red-400 text-xs font-medium transition-colors cursor-pointer"
+                                      className="text-slate-400 hover:text-red-500 text-xs font-medium cursor-pointer"
                                     >
                                       remove
                                     </button>
@@ -1762,7 +2102,7 @@ export default function TicketModal({
           </div>
         )}
 
-        {/* Add Custom Functional Owner Modal Popup */}
+        {/* Add Custom Owner Modal */}
         {showAddOwnerModal && (
           <div
             onClick={() => setShowAddOwnerModal(false)}
@@ -1808,7 +2148,7 @@ export default function TicketModal({
           </div>
         )}
 
-        {/* Duplicate Ticket Alert Modal Popup */}
+        {/* Duplicate Ticket Alert Modal */}
         {duplicateModalInfo && (
           <div
             onClick={() => setDuplicateModalInfo(null)}
@@ -1818,7 +2158,7 @@ export default function TicketModal({
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 text-center cursor-default"
             >
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 text-xl sm:text-2xl">
+              <div className="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 text-xl">
                 ⚠️
               </div>
               <h4 className="text-base font-bold text-slate-900 dark:text-white mb-1">
