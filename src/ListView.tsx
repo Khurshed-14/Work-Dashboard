@@ -962,7 +962,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                   }}
                   className="w-full py-2 px-3 border border-dashed border-orange-400/60 hover:border-orange-500 bg-orange-50/40 hover:bg-orange-50 dark:bg-orange-950/20 dark:hover:bg-orange-950/30 text-orange-700 dark:text-orange-300 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                 >
-                  <span>+ Add New Date-Stamped Remark</span>
+                  <span>+ Add New Remark</span>
                 </button>
               )}
 

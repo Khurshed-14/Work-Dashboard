@@ -280,6 +280,7 @@ export default function App() {
   const [jiraSyncResult, setJiraSyncResult] = useState<{
     added: number;
     updated: number;
+    addedKeys: string[];
   } | null>(null);
 
   const [tab, setTab] = useState<Tab>("home");
@@ -675,119 +676,123 @@ export default function App() {
   }
 
   async function handleSyncRecentJira() {
-    if (isViewer || isSyncingJira) return;
-    setIsSyncingJira(true);
+  if (isViewer || isSyncingJira) return;
+  setIsSyncingJira(true);
 
-    try {
-      const jiraIssues = await fetchRecentJiraTickets(20);
-      if (!jiraIssues.length) {
-        alert("No Jira issues returned.");
-        setIsSyncingJira(false);
-        return;
-      }
-
-      const existingNormalizedMap = new Map<string, Ticket>();
-      tickets.forEach((t) => {
-        existingNormalizedMap.set(normalizeJiraKey(t.ticketId), t);
-      });
-
-      let addedCount = 0;
-      let updatedCount = 0;
-      const toUpsert: Ticket[] = [];
-
-      jiraIssues.forEach((issue) => {
-        const canonicalKey = normalizeJiraKey(issue.ticketId);
-        const existing = existingNormalizedMap.get(canonicalKey);
-
-        if (existing) {
-          let changed = false;
-          const updated: Ticket = { ...existing };
-
-          if ((!existing.conceptNoteDate || existing.conceptNoteDate === "N/A") && issue.createdDate) {
-            updated.conceptNoteDate = issue.createdDate;
-            changed = true;
-          }
-
-          if (changed) {
-            if (!updated.stageOverride) {
-              updated.currentStage = deriveStage(updated);
-            }
-            if (!updated.responsiblePartyOverride) {
-              updated.responsibleParty =
-                (deriveResponsibleParty(updated.currentStage, updated) as ResponsibleParty) || "Unassigned";
-            }
-            toUpsert.push(updated);
-            existingNormalizedMap.set(canonicalKey, updated);
-            updatedCount++;
-          }
-        } else {
-          const initStage = deriveStage({
-            conceptNoteDate: issue.createdDate,
-            brdCreationDate: "",
-            brdApprovalDate: "",
-            commercialApprovalLog: [],
-            kslReleaseDate: "",
-            stagingDate: "",
-            qaStartDate: "",
-            qaDate: "",
-            uatDate: "",
-            goLiveDate: "",
-          } as any);
-
-          const initParty =
-            (deriveResponsibleParty(initStage, { conceptNoteDate: issue.createdDate }) as ResponsibleParty) ||
-            "Unassigned";
-
-          const newTicket: Ticket = {
-            id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            ticketId: canonicalKey,
-            title: issue.title,
-            createdAt: "",
-            conceptNoteDate: issue.createdDate,
-            conceptNoteSameAsCreated: false,
-            brdCreationDate: "",
-            brdApprovalDate: "",
-            commercialApprovalLog: [],
-            kslReleaseDate: "",
-            stagingDate: "",
-            qaStartDate: "",
-            qaDate: "",
-            uatDate: "",
-            goLiveDate: "",
-            createdTimestamp: Date.now(),
-            currentStage: initStage,
-            stageOverride: false,
-            responsibleParty: initParty,
-            responsiblePartyOverride: false,
-            isRoadmapActivity: false,
-            notes: "",
-          };
-
-          toUpsert.push(newTicket);
-          existingNormalizedMap.set(canonicalKey, newTicket);
-          addedCount++;
-        }
-      });
-
-      if (toUpsert.length > 0) {
-        await upsertTicketsBatch(toUpsert);
-
-        setJiraSyncResult({
-          added: addedCount,
-          updated: updatedCount,
-        });
-      } else {
-        setJiraSyncResult({
-          added: 0,
-          updated: 0,
-        });
-      }
-    } catch (err: any) {
-      alert(`Jira Sync Failed: ${err.message}`);
-    } finally {
+  try {
+    const jiraIssues = await fetchRecentJiraTickets(20);
+    if (!jiraIssues.length) {
+      alert("No Jira issues returned.");
       setIsSyncingJira(false);
+      return;
     }
+
+    const existingNormalizedMap = new Map<string, Ticket>();
+    tickets.forEach((t) => {
+      existingNormalizedMap.set(normalizeJiraKey(t.ticketId), t);
+    });
+
+    let addedCount = 0;
+    let updatedCount = 0;
+    const addedKeys: string[] = []; // <-- 1. Collect added ticket IDs
+    const toUpsert: Ticket[] = [];
+
+    jiraIssues.forEach((issue) => {
+      const canonicalKey = normalizeJiraKey(issue.ticketId);
+      const existing = existingNormalizedMap.get(canonicalKey);
+
+      if (existing) {
+        let changed = false;
+        const updated: Ticket = { ...existing };
+
+        if ((!existing.conceptNoteDate || existing.conceptNoteDate === "N/A") && issue.createdDate) {
+          updated.conceptNoteDate = issue.createdDate;
+          changed = true;
+        }
+
+        if (changed) {
+          if (!updated.stageOverride) {
+            updated.currentStage = deriveStage(updated);
+          }
+          if (!updated.responsiblePartyOverride) {
+            updated.responsibleParty =
+              (deriveResponsibleParty(updated.currentStage, updated) as ResponsibleParty) || "Unassigned";
+          }
+          toUpsert.push(updated);
+          existingNormalizedMap.set(canonicalKey, updated);
+          updatedCount++;
+        }
+      } else {
+        const initStage = deriveStage({
+          conceptNoteDate: issue.createdDate,
+          brdCreationDate: "",
+          brdApprovalDate: "",
+          commercialApprovalLog: [],
+          kslReleaseDate: "",
+          stagingDate: "",
+          qaStartDate: "",
+          qaDate: "",
+          uatDate: "",
+          goLiveDate: "",
+        } as any);
+
+        const initParty =
+          (deriveResponsibleParty(initStage, { conceptNoteDate: issue.createdDate }) as ResponsibleParty) ||
+          "Unassigned";
+
+        const newTicket: Ticket = {
+          id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          ticketId: canonicalKey,
+          title: issue.title,
+          createdAt: "",
+          conceptNoteDate: issue.createdDate,
+          conceptNoteSameAsCreated: false,
+          brdCreationDate: "",
+          brdApprovalDate: "",
+          commercialApprovalLog: [],
+          kslReleaseDate: "",
+          stagingDate: "",
+          qaStartDate: "",
+          qaDate: "",
+          uatDate: "",
+          goLiveDate: "",
+          createdTimestamp: Date.now(),
+          currentStage: initStage,
+          stageOverride: false,
+          responsibleParty: initParty,
+          responsiblePartyOverride: false,
+          isRoadmapActivity: false,
+          notes: "",
+        };
+
+        toUpsert.push(newTicket);
+        existingNormalizedMap.set(canonicalKey, newTicket);
+        addedKeys.push(canonicalKey); // <-- 2. Store the key
+        addedCount++;
+      }
+    });
+
+    if (toUpsert.length > 0) {
+      await upsertTicketsBatch(toUpsert);
+
+      setJiraSyncResult({
+        added: addedCount,
+        updated: updatedCount,
+        addedKeys, // <-- 3. Pass to state
+      });
+    } else {
+      setJiraSyncResult({
+        added: 0,
+        updated: 0,
+        addedKeys: [],
+      });
+    }
+  } catch (err: any) {
+    alert(`Jira Sync Failed: ${err.message}`);
+  } finally {
+    setIsSyncingJira(false);
   }
+}
 
   function openExportModal() {
     if (tickets.length === 0) {
@@ -1298,7 +1303,7 @@ export default function App() {
                 ) : (
                   <span className="font-bold text-[11px]">J</span>
                 )}
-                <span className="hidden sm:inline">Fetch 20 from Jira</span>
+                <span className="hidden sm:inline">Fetch from Jira</span>
                 <span className="sm:hidden">Jira</span>
               </button>
             )}
@@ -2119,10 +2124,14 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 text-center cursor-default animate-in zoom-in-95 duration-150"
           >
-            <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3 text-xl font-bold">
-              J
+            <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/30 flex items-center justify-center mx-auto mb-3 p-2.5">
+              <img
+                src="/jira-logo.svg"
+                alt="Jira"
+                className="w-full h-full object-contain"
+              />
             </div>
-            
+
             <h4 className="text-base font-bold text-slate-900 dark:text-white mb-1">
               Jira Sync Complete
             </h4>
@@ -2132,23 +2141,32 @@ export default function App() {
                 All recent 20 tickets from Jira are already in sync. No new tickets were added.
               </p>
             ) : (
-              <div className="my-4 bg-slate-50 dark:bg-zinc-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-white/5 space-y-2 text-left text-xs">
+              <div className="my-4 bg-slate-50 dark:bg-zinc-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-white/5 space-y-2.5 text-left text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-600 dark:text-zinc-400">New tickets added:</span>
                   <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                     +{jiraSyncResult.added}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-600 dark:text-zinc-400">Existing tickets updated:</span>
-                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
-                    {jiraSyncResult.updated}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-white/5 text-[11px] text-slate-400 dark:text-zinc-500">
-                  <span>Duplicates prevented:</span>
-                  <span className="font-mono font-semibold">0</span>
-                </div>
+
+                {/* Added NGN IDs List */}
+                {jiraSyncResult.addedKeys.length > 0 && (
+                  <div className="pt-2 border-t border-slate-200/60 dark:border-white/5 space-y-1.5">
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 block">
+                      Added Tickets:
+                    </span>
+                    <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-0.5">
+                      {jiraSyncResult.addedKeys.map((id) => (
+                        <span
+                          key={id}
+                          className="px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40"
+                        >
+                          {id}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
