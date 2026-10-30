@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   Ticket,
   Stage,
@@ -83,6 +83,31 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "goLiveDate", label: "Go-Live Date (Live)", type: "date" },
 ];
 
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+
+function getConceptNoteMonthMeta(dateStr?: string): { key: string; label: string } {
+  if (!dateStr || dateStr.trim() === "" || dateStr === "N/A") {
+    return { key: "0000-00", label: "No Concept Note Date" };
+  }
+
+  const parts = dateStr.split("-");
+  if (parts.length >= 2) {
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    if (!isNaN(y) && !isNaN(m) && m >= 1 && m <= 12) {
+      return {
+        key: `${y}-${String(m).padStart(2, "0")}`,
+        label: `${MONTH_NAMES[m - 1]} ${y}`,
+      };
+    }
+  }
+
+  return { key: "0000-00", label: "No Concept Note Date" };
+}
+
 function getTodayString(): string {
   const d = new Date();
   const year = d.getFullYear();
@@ -115,7 +140,7 @@ function DateCell({
 }
 
 export default function ListView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket, onDeleteAll }: Props) {
-  const [sortKey, setSortKey] = useState<SortKey>("createdAt");
+  const [sortKey, setSortKey] = useState<SortKey>("conceptNoteDate");
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
 
@@ -125,6 +150,8 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
 
   const fieldDropdownRef = useRef<HTMLDivElement>(null);
   const stageDropdownRef = useRef<HTMLDivElement>(null);
+  const theadRef = useRef<HTMLTableSectionElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(48);
 
   const [textQuery, setTextQuery] = useState("");
   const [selectQuery, setSelectQuery] = useState("");
@@ -142,6 +169,19 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
     date: "",
     text: "",
   });
+
+  // Calculate actual thead height for exact sticky positioning
+  useEffect(() => {
+    function updateHeaderHeight() {
+      if (theadRef.current) {
+        setHeaderHeight(theadRef.current.getBoundingClientRect().height);
+      }
+    }
+
+    updateHeaderHeight();
+    window.addEventListener("resize", updateHeaderHeight);
+    return () => window.removeEventListener("resize", updateHeaderHeight);
+  }, []);
 
   // Close custom dropdowns on click outside
   useEffect(() => {
@@ -371,6 +411,30 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
     dateTo,
   ]);
 
+  const monthGroups = useMemo(() => {
+    const map = new Map<string, { label: string; tickets: Ticket[] }>();
+
+    filtered.forEach((t) => {
+      const { key, label } = getConceptNoteMonthMeta(t.conceptNoteDate);
+      if (!map.has(key)) {
+        map.set(key, { label, tickets: [] });
+      }
+      map.get(key)!.tickets.push(t);
+    });
+
+    const sortedKeys = Array.from(map.keys()).sort((a, b) => {
+      if (a === "0000-00") return 1;
+      if (b === "0000-00") return -1;
+      return b.localeCompare(a);
+    });
+
+    return sortedKeys.map((key) => ({
+      key,
+      label: map.get(key)!.label,
+      tickets: map.get(key)!.tickets,
+    }));
+  }, [filtered]);
+
   const stageCounts = useMemo(
     () =>
       STAGES.reduce<Record<string, number>>((acc, s) => {
@@ -383,7 +447,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
   function SortTh({ col, label, width }: { col: SortKey; label: string; width: string }) {
     const active = sortKey === col;
     return (
-      <th className={`text-left py-2.5 sm:py-3 px-3 align-bottom font-medium ${width}`}>
+      <th className={`text-left py-2.5 sm:py-3 px-3 align-bottom font-medium ${width} bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-white/8`}>
         <button
           onClick={() => toggleSort(col)}
           className={`w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider transition-colors group cursor-pointer text-left leading-snug pb-0.5 ${
@@ -413,7 +477,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
       <div className="flex-shrink-0 border-b border-slate-200 dark:border-white/6 bg-white dark:bg-zinc-950 px-3 sm:px-6 py-2.5 sm:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-            {/* Custom Rounded Primary Field Filter */}
             <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400 whitespace-nowrap">Filter:</span>
 
             <div className="relative" ref={fieldDropdownRef}>
@@ -459,7 +522,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                         }`}
                       >
                         <span className="truncate">{f.label}</span>
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-orange-600 dark:bg-orange-400 ml-2" />}
+                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-orange-600 dark:orange-400 ml-2" />}
                       </button>
                     );
                   })}
@@ -548,7 +611,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
               </div>
             )}
 
-            {/* Custom Rounded Stage Dropdown */}
             <div className="h-4 w-px bg-slate-200 dark:bg-zinc-800 mx-1 hidden sm:block" />
 
             <div className="relative" ref={stageDropdownRef}>
@@ -582,7 +644,6 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                 </button>
               </div>
 
-              {/* Floating rounded menu */}
               {showStageDropdown && (
                 <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-56 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-xl py-1.5 z-40 animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
                   <button
@@ -680,10 +741,10 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
         </div>
       ) : (
         <div className="flex-1 overflow-auto pb-6">
-          <table className="w-full text-xs sm:text-sm border-collapse table-fixed min-w-[2260px]">
-            <thead className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-20">
-              <tr className="border-b border-slate-200 dark:border-white/8">
-                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 w-32 align-bottom">
+          <table className="w-full text-xs sm:text-sm border-separate border-spacing-0 table-fixed min-w-[2260px]">
+            <thead ref={theadRef} className="sticky top-0 bg-slate-50 dark:bg-zinc-950 z-30">
+              <tr>
+                <th className="sticky left-0 bg-slate-50 dark:bg-zinc-950 z-40 text-left py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 w-32 align-bottom border-b border-slate-200 dark:border-white/8">
                   <button
                     onClick={() => toggleSort("ticketId")}
                     className="w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors pb-0.5"
@@ -693,7 +754,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                   </button>
                 </th>
 
-                <th className="sticky left-32 bg-slate-50 dark:bg-zinc-950 z-30 text-left py-2.5 sm:py-3 px-3 w-64 align-bottom shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
+                <th className="sticky left-32 bg-slate-50 dark:bg-zinc-950 z-40 text-left py-2.5 sm:py-3 px-3 w-64 align-bottom shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-b border-slate-200/80 dark:border-white/8">
                   <button
                     onClick={() => toggleSort("title")}
                     className="w-full flex items-end justify-between gap-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors pb-0.5"
@@ -711,7 +772,7 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                 <SortTh col="conceptNoteDate" label="Concept to KSL" width="w-36" />
                 <SortTh col="brdCreationDate" label="BRD Creation" width="w-32" />
                 <SortTh col="brdApprovalDate" label="BRD Approval" width="w-32" />
-                <th className="text-left py-2.5 sm:py-3 px-3 w-36 align-bottom">
+                <th className="text-left py-2.5 sm:py-3 px-3 w-36 align-bottom bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-white/8">
                   <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
                     Commercial Status
                   </span>
@@ -723,195 +784,217 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                 <SortTh col="uatDate" label="UAT" width="w-28" />
                 <SortTh col="projectedGoLive" label="Projected Go-Live" width="w-32" />
                 <SortTh col="goLiveDate" label="Go-Live" width="w-28" />
-                <th className="text-left py-2.5 sm:py-3 px-3 w-48 align-bottom">
+                <th className="text-left py-2.5 sm:py-3 px-3 w-48 align-bottom bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-white/8">
                   <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
                     Remarks
                   </span>
                 </th>
-                <th className="text-right py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 w-28 align-bottom">
+                <th className="text-right py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 w-28 align-bottom bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-white/8">
                   <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400 leading-snug block pb-0.5">
                     Actions
                   </span>
                 </th>
               </tr>
             </thead>
-            <tbody>
-              {filtered.map((t) => {
-                const meta = STAGE_META[t.currentStage];
-                const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
 
-                const isProjected = t.currentStage === "Projected to Go Live";
-                const isLive = t.currentStage === "Live";
-
-                const projectedDate = isProjected ? t.goLiveDate : "";
-                const liveDate = isLive ? t.goLiveDate : "";
-
-                const parsedList = parseRemarks(t.notes || "");
-                const latestRemark = parsedList[parsedList.length - 1];
-
-                return (
-                  <tr
-                    key={t.id}
-                    onClick={() => onOpen(t)}
-                    className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
+            {monthGroups.map(({ key, label, tickets: groupTickets }) => (
+              <tbody key={key}>
+                {/* Sticky Month Section Header Row */}
+                <tr>
+                  <td
+                    colSpan={20}
+                    style={{ top: `${headerHeight}px` }}
+                    className="sticky z-20 bg-slate-100/95 dark:bg-zinc-900/95 backdrop-blur-md border-y border-slate-200 dark:border-white/10 py-2.5 pl-4 sm:pl-6 pr-4 shadow-2xs"
                   >
-                    <td className="sticky left-0 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 align-middle w-32 whitespace-nowrap">
-                      <span className="font-mono text-xs text-slate-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-semibold transition-colors">
-                        {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
+                    <div className="sticky left-4 sm:left-6 inline-flex items-center gap-2">
+                      <span className="text-xs font-bold text-red-800 dark:text-red-400">
+                        {label}
                       </span>
-                    </td>
-
-                    <td className="sticky left-32 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 px-3 align-middle w-64 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-slate-200/80 dark:border-white/8">
-                      <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
-                        {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
+                      <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
+                        {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
                       </span>
-                    </td>
+                    </div>
+                  </td>
+                </tr>
 
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-24" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        disabled={readOnly}
-                        onClick={(e) => toggleRoadmap(e, t)}
-                        className={`flex items-center gap-1.5 group/chk text-left transition-colors ${
-                          readOnly ? "cursor-default" : "cursor-pointer"
-                        }`}
-                      >
-                        <div
-                          className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${
-                            t.isRoadmapActivity
-                              ? "bg-orange-600 border-orange-600 text-white shadow-xs"
-                              : "border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 group-hover/chk:border-orange-500"
-                          }`}
-                        >
-                          {t.isRoadmapActivity && (
-                            <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-                              <path
-                                d="M2.5 6L5 8.5L9.5 3.5"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          )}
-                        </div>
-                        <span
-                          className={`text-[11px] font-semibold whitespace-nowrap ${
-                            t.isRoadmapActivity
-                              ? "text-orange-600 dark:text-orange-400"
-                              : "text-slate-400 dark:text-zinc-500"
-                          }`}
-                        >
-                          {t.isRoadmapActivity ? "Yes" : "No"}
+                {/* Individual Ticket Rows */}
+                {groupTickets.map((t) => {
+                  const meta = STAGE_META[t.currentStage];
+                  const lastComm = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
+
+                  const isProjected = t.currentStage === "Projected to Go Live";
+                  const isLive = t.currentStage === "Live";
+
+                  const projectedDate = isProjected ? t.goLiveDate : "";
+                  const liveDate = isLive ? t.goLiveDate : "";
+
+                  const parsedList = parseRemarks(t.notes || "");
+                  const latestRemark = parsedList[parsedList.length - 1];
+
+                  return (
+                    <tr
+                      key={t.id}
+                      onClick={() => onOpen(t)}
+                      className="border-b border-slate-200/70 dark:border-white/5 hover:bg-slate-100/70 dark:hover:bg-white/[0.025] cursor-pointer transition-colors group"
+                    >
+                      <td className="sticky left-0 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 pl-4 sm:pl-6 pr-3 align-middle w-32 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5">
+                        <span className="font-mono text-xs text-slate-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 font-semibold transition-colors">
+                          {t.ticketId || <span className="text-slate-400 dark:text-zinc-600">—</span>}
                         </span>
-                      </button>
-                    </td>
+                      </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                          t.responsibleParty === "KonaSL"
-                            ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
-                            : t.responsibleParty === "Nagad"
-                            ? "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
-                            : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-white/10"
-                        }`}
-                      >
-                        {t.responsibleParty || "Unassigned"}
-                      </span>
-                    </td>
+                      <td className="sticky left-32 bg-white dark:bg-zinc-950 group-hover:bg-slate-50 dark:group-hover:bg-zinc-900 z-10 py-2.5 sm:py-3 px-3 align-middle w-64 shadow-[4px_0_6px_-2px_rgba(0,0,0,0.08)] dark:shadow-[4px_0_6px_-2px_rgba(0,0,0,0.4)] border-r border-b border-slate-200/80 dark:border-white/8">
+                        <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 line-clamp-2 block leading-snug">
+                          {t.title || <span className="italic text-slate-400 dark:text-zinc-600 font-normal">Untitled</span>}
+                        </span>
+                      </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-48 whitespace-nowrap">
-                      <span className="text-xs font-medium text-slate-700 dark:text-zinc-300 truncate block">
-                        {t.functionalOwner || <span className="text-slate-400 dark:text-zinc-600">—</span>}
-                      </span>
-                    </td>
-
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-40 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
-                        {t.currentStage}
-                      </span>
-                    </td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap"><DateCell value={t.createdAt} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap"><DateCell value={t.conceptNoteDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.brdCreationDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.brdApprovalDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap">
-                      {lastComm ? (
-                        <div className="flex flex-col gap-0.5">
-                          <span
-                            className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${COMMERCIAL_STATUS_META[lastComm.status].bg} ${COMMERCIAL_STATUS_META[lastComm.status].text}`}
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-24 border-b border-slate-200/70 dark:border-white/5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          disabled={readOnly}
+                          onClick={(e) => toggleRoadmap(e, t)}
+                          className={`flex items-center gap-1.5 group/chk text-left transition-colors ${
+                            readOnly ? "cursor-default" : "cursor-pointer"
+                          }`}
+                        >
+                          <div
+                            className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${
+                              t.isRoadmapActivity
+                                ? "bg-orange-600 border-orange-600 text-white shadow-xs"
+                                : "border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 group-hover/chk:border-orange-500"
+                            }`}
                           >
-                            {lastComm.status === "Returned for Revision" ? "Returned" : lastComm.status}
+                            {t.isRoadmapActivity && (
+                              <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
+                                <path
+                                  d="M2.5 6L5 8.5L9.5 3.5"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[11px] font-semibold whitespace-nowrap ${
+                              t.isRoadmapActivity
+                                ? "text-orange-600 dark:text-orange-400"
+                                : "text-slate-400 dark:text-zinc-500"
+                            }`}
+                          >
+                            {t.isRoadmapActivity ? "Yes" : "No"}
                           </span>
-                          <span className="text-[10px] text-slate-500 dark:text-zinc-400 tabular-nums font-medium whitespace-nowrap">
-                            {formatDateShort(lastComm.date)}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.kslReleaseDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.stagingDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.qaStartDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap"><DateCell value={t.qaDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap"><DateCell value={t.uatDate} /></td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap">
-                      <DateCell value={projectedDate} colorScheme="cyan" />
-                    </td>
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap">
-                      <DateCell value={liveDate} colorScheme="emerald" />
-                    </td>
+                        </button>
+                      </td>
 
-                    {/* Remarks column */}
-                    <td className="py-2.5 sm:py-3 px-3 align-middle w-48" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => openRemarksModal(t)}
-                        title="Click to view and edit date-stamped remarks"
-                        className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate transition-colors w-full cursor-pointer group/rem"
-                      >
-                        {latestRemark ? (
-                          <div className="flex items-center gap-1.5 truncate">
-                            <span className="px-1.5 py-0.2 rounded-md bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 font-bold font-mono text-[9px] flex-shrink-0">
-                              {parsedList.length}
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5">
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                            t.responsibleParty === "KonaSL"
+                              ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
+                              : t.responsibleParty === "Nagad"
+                              ? "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+                              : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-white/10"
+                          }`}
+                        >
+                          {t.responsibleParty || "Unassigned"}
+                        </span>
+                      </td>
+
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-48 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5">
+                        <span className="text-xs font-medium text-slate-700 dark:text-zinc-300 truncate block">
+                          {t.functionalOwner || <span className="text-slate-400 dark:text-zinc-600">—</span>}
+                        </span>
+                      </td>
+
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-40 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
+                          {t.currentStage}
+                        </span>
+                      </td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.createdAt} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.conceptNoteDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.brdCreationDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.brdApprovalDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-36 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5">
+                        {lastComm ? (
+                          <div className="flex flex-col gap-0.5">
+                            <span
+                              className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded ${COMMERCIAL_STATUS_META[lastComm.status].bg} ${COMMERCIAL_STATUS_META[lastComm.status].text}`}
+                            >
+                              {lastComm.status === "Returned for Revision" ? "Returned" : lastComm.status}
                             </span>
-                            <span className="truncate group-hover/rem:underline">
-                              {latestRemark.date ? `[${formatDateShort(latestRemark.date)}] ` : ""}
-                              {latestRemark.text}
+                            <span className="text-[10px] text-slate-500 dark:text-zinc-400 tabular-nums font-medium whitespace-nowrap">
+                              {formatDateShort(lastComm.date)}
                             </span>
                           </div>
                         ) : (
-                          <span className="italic text-slate-300 dark:text-zinc-600 group-hover/rem:underline">
-                            + Add remarks
-                          </span>
+                          <span className="text-slate-400 dark:text-zinc-600 text-xs">—</span>
                         )}
-                      </button>
-                    </td>
+                      </td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.kslReleaseDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.stagingDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.qaStartDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.qaDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5"><DateCell value={t.uatDate} /></td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-32 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5">
+                        <DateCell value={projectedDate} colorScheme="cyan" />
+                      </td>
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-28 whitespace-nowrap border-b border-slate-200/70 dark:border-white/5">
+                        <DateCell value={liveDate} colorScheme="emerald" />
+                      </td>
 
-                    <td className="py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 align-middle w-28 text-right" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => onOpenGantt(t)}
-                        title="View Gantt Chart"
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors flex-shrink-0 cursor-pointer"
-                      >
-                        <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
-                          <rect x="0" y="2" width="4" height="2" rx="0.5" fill="currentColor" opacity="0.6" />
-                          <rect x="2" y="5" width="6" height="2" rx="0.5" fill="currentColor" />
-                          <rect x="1" y="8" width="5" height="1.5" rx="0.5" fill="currentColor" opacity="0.7" />
-                        </svg>
-                        Gantt
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+                      {/* Remarks column */}
+                      <td className="py-2.5 sm:py-3 px-3 align-middle w-48 border-b border-slate-200/70 dark:border-white/5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => openRemarksModal(t)}
+                          title="Click to view and edit date-stamped remarks"
+                          className="text-left text-[11px] text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 block truncate transition-colors w-full cursor-pointer group/rem"
+                        >
+                          {latestRemark ? (
+                            <div className="flex items-center gap-1.5 truncate">
+                              <span className="px-1.5 py-0.2 rounded-md bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 font-bold font-mono text-[9px] flex-shrink-0">
+                                {parsedList.length}
+                              </span>
+                              <span className="truncate group-hover/rem:underline">
+                                {latestRemark.date ? `[${formatDateShort(latestRemark.date)}] ` : ""}
+                                {latestRemark.text}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="italic text-slate-300 dark:text-zinc-600 group-hover/rem:underline">
+                              + Add remarks
+                            </span>
+                          )}
+                        </button>
+                      </td>
+
+                      <td className="py-2.5 sm:py-3 pl-3 pr-4 sm:pr-6 align-middle w-28 text-right border-b border-slate-200/70 dark:border-white/5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => onOpenGantt(t)}
+                          title="View Gantt Chart"
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors flex-shrink-0 cursor-pointer"
+                        >
+                          <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
+                            <rect x="0" y="2" width="4" height="2" rx="0.5" fill="currentColor" opacity="0.6" />
+                            <rect x="2" y="5" width="6" height="2" rx="0.5" fill="currentColor" />
+                            <rect x="1" y="8" width="5" height="1.5" rx="0.5" fill="currentColor" opacity="0.7" />
+                          </svg>
+                          Gantt
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            ))}
           </table>
         </div>
       )}
