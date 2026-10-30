@@ -19,6 +19,7 @@ interface Props {
   onOpenGantt: (ticket: Ticket) => void;
   onUpdateTicket: (ticket: Ticket) => void;
   onDeleteAll?: () => void;
+  onExportMonth?: (tickets: Ticket[]) => void;
 }
 
 type SortKey =
@@ -139,7 +140,15 @@ function DateCell({
   );
 }
 
-export default function ListView({ tickets, readOnly = false, onOpen, onOpenGantt, onUpdateTicket, onDeleteAll }: Props) {
+export default function ListView({
+  tickets,
+  readOnly = false,
+  onOpen,
+  onOpenGantt,
+  onUpdateTicket,
+  onDeleteAll,
+  onExportMonth,
+}: Props) {
   const [sortKey, setSortKey] = useState<SortKey>("conceptNoteDate");
   const [sortAsc, setSortAsc] = useState(false);
   const [stageFilter, setStageFilter] = useState<Stage | "All">("All");
@@ -806,13 +815,38 @@ export default function ListView({ tickets, readOnly = false, onOpen, onOpenGant
                     style={{ top: `${headerHeight}px` }}
                     className="sticky z-20 bg-slate-100/95 dark:bg-zinc-900/95 backdrop-blur-md border-y border-slate-200 dark:border-white/10 py-2.5 pl-4 sm:pl-6 pr-4 shadow-2xs"
                   >
-                    <div className="sticky left-4 sm:left-6 inline-flex items-center gap-2">
+                    <div className="sticky left-4 sm:left-6 inline-flex items-center gap-2.5">
                       <span className="text-xs font-bold text-red-800 dark:text-red-400">
                         {label}
                       </span>
                       <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
                         {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
                       </span>
+
+                      {onExportMonth && (
+                        <button
+                          type="button"
+                          onClick={() => onExportMonth(groupTickets)}
+                          title={`Export ${label} tickets to Excel`}
+                          className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
+                        >
+                          <svg
+                            width="11"
+                            height="11"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                          </svg>
+                          <span>Export</span>
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -676,123 +676,123 @@ export default function App() {
   }
 
   async function handleSyncRecentJira() {
-  if (isViewer || isSyncingJira) return;
-  setIsSyncingJira(true);
+    if (isViewer || isSyncingJira) return;
+    setIsSyncingJira(true);
 
-  try {
-    const jiraIssues = await fetchRecentJiraTickets(20);
-    if (!jiraIssues.length) {
-      alert("No Jira issues returned.");
-      setIsSyncingJira(false);
-      return;
-    }
-
-    const existingNormalizedMap = new Map<string, Ticket>();
-    tickets.forEach((t) => {
-      existingNormalizedMap.set(normalizeJiraKey(t.ticketId), t);
-    });
-
-    let addedCount = 0;
-    let updatedCount = 0;
-    const addedKeys: string[] = []; // <-- 1. Collect added ticket IDs
-    const toUpsert: Ticket[] = [];
-
-    jiraIssues.forEach((issue) => {
-      const canonicalKey = normalizeJiraKey(issue.ticketId);
-      const existing = existingNormalizedMap.get(canonicalKey);
-
-      if (existing) {
-        let changed = false;
-        const updated: Ticket = { ...existing };
-
-        if ((!existing.conceptNoteDate || existing.conceptNoteDate === "N/A") && issue.createdDate) {
-          updated.conceptNoteDate = issue.createdDate;
-          changed = true;
-        }
-
-        if (changed) {
-          if (!updated.stageOverride) {
-            updated.currentStage = deriveStage(updated);
-          }
-          if (!updated.responsiblePartyOverride) {
-            updated.responsibleParty =
-              (deriveResponsibleParty(updated.currentStage, updated) as ResponsibleParty) || "Unassigned";
-          }
-          toUpsert.push(updated);
-          existingNormalizedMap.set(canonicalKey, updated);
-          updatedCount++;
-        }
-      } else {
-        const initStage = deriveStage({
-          conceptNoteDate: issue.createdDate,
-          brdCreationDate: "",
-          brdApprovalDate: "",
-          commercialApprovalLog: [],
-          kslReleaseDate: "",
-          stagingDate: "",
-          qaStartDate: "",
-          qaDate: "",
-          uatDate: "",
-          goLiveDate: "",
-        } as any);
-
-        const initParty =
-          (deriveResponsibleParty(initStage, { conceptNoteDate: issue.createdDate }) as ResponsibleParty) ||
-          "Unassigned";
-
-        const newTicket: Ticket = {
-          id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          ticketId: canonicalKey,
-          title: issue.title,
-          createdAt: "",
-          conceptNoteDate: issue.createdDate,
-          conceptNoteSameAsCreated: false,
-          brdCreationDate: "",
-          brdApprovalDate: "",
-          commercialApprovalLog: [],
-          kslReleaseDate: "",
-          stagingDate: "",
-          qaStartDate: "",
-          qaDate: "",
-          uatDate: "",
-          goLiveDate: "",
-          createdTimestamp: Date.now(),
-          currentStage: initStage,
-          stageOverride: false,
-          responsibleParty: initParty,
-          responsiblePartyOverride: false,
-          isRoadmapActivity: false,
-          notes: "",
-        };
-
-        toUpsert.push(newTicket);
-        existingNormalizedMap.set(canonicalKey, newTicket);
-        addedKeys.push(canonicalKey); // <-- 2. Store the key
-        addedCount++;
+    try {
+      const jiraIssues = await fetchRecentJiraTickets(20);
+      if (!jiraIssues.length) {
+        alert("No Jira issues returned.");
+        setIsSyncingJira(false);
+        return;
       }
-    });
 
-    if (toUpsert.length > 0) {
-      await upsertTicketsBatch(toUpsert);
+      const existingNormalizedMap = new Map<string, Ticket>();
+      tickets.forEach((t) => {
+        existingNormalizedMap.set(normalizeJiraKey(t.ticketId), t);
+      });
 
-      setJiraSyncResult({
-        added: addedCount,
-        updated: updatedCount,
-        addedKeys, // <-- 3. Pass to state
+      let addedCount = 0;
+      let updatedCount = 0;
+      const addedKeys: string[] = [];
+      const toUpsert: Ticket[] = [];
+
+      jiraIssues.forEach((issue) => {
+        const canonicalKey = normalizeJiraKey(issue.ticketId);
+        const existing = existingNormalizedMap.get(canonicalKey);
+
+        if (existing) {
+          let changed = false;
+          const updated: Ticket = { ...existing };
+
+          if ((!existing.conceptNoteDate || existing.conceptNoteDate === "N/A") && issue.createdDate) {
+            updated.conceptNoteDate = issue.createdDate;
+            changed = true;
+          }
+
+          if (changed) {
+            if (!updated.stageOverride) {
+              updated.currentStage = deriveStage(updated);
+            }
+            if (!updated.responsiblePartyOverride) {
+              updated.responsibleParty =
+                (deriveResponsibleParty(updated.currentStage, updated) as ResponsibleParty) || "Unassigned";
+            }
+            toUpsert.push(updated);
+            existingNormalizedMap.set(canonicalKey, updated);
+            updatedCount++;
+          }
+        } else {
+          const initStage = deriveStage({
+            conceptNoteDate: issue.createdDate,
+            brdCreationDate: "",
+            brdApprovalDate: "",
+            commercialApprovalLog: [],
+            kslReleaseDate: "",
+            stagingDate: "",
+            qaStartDate: "",
+            qaDate: "",
+            uatDate: "",
+            goLiveDate: "",
+          } as any);
+
+          const initParty =
+            (deriveResponsibleParty(initStage, { conceptNoteDate: issue.createdDate }) as ResponsibleParty) ||
+            "Unassigned";
+
+          const newTicket: Ticket = {
+            id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            ticketId: canonicalKey,
+            title: issue.title,
+            createdAt: "",
+            conceptNoteDate: issue.createdDate,
+            conceptNoteSameAsCreated: false,
+            brdCreationDate: "",
+            brdApprovalDate: "",
+            commercialApprovalLog: [],
+            kslReleaseDate: "",
+            stagingDate: "",
+            qaStartDate: "",
+            qaDate: "",
+            uatDate: "",
+            goLiveDate: "",
+            createdTimestamp: Date.now(),
+            currentStage: initStage,
+            stageOverride: false,
+            responsibleParty: initParty,
+            responsiblePartyOverride: false,
+            isRoadmapActivity: false,
+            notes: "",
+          };
+
+          toUpsert.push(newTicket);
+          existingNormalizedMap.set(canonicalKey, newTicket);
+          addedKeys.push(canonicalKey);
+          addedCount++;
+        }
       });
-    } else {
-      setJiraSyncResult({
-        added: 0,
-        updated: 0,
-        addedKeys: [],
-      });
+
+      if (toUpsert.length > 0) {
+        await upsertTicketsBatch(toUpsert);
+
+        setJiraSyncResult({
+          added: addedCount,
+          updated: updatedCount,
+          addedKeys,
+        });
+      } else {
+        setJiraSyncResult({
+          added: 0,
+          updated: 0,
+          addedKeys: [],
+        });
+      }
+    } catch (err: any) {
+      alert(`Jira Sync Failed: ${err.message}`);
+    } finally {
+      setIsSyncingJira(false);
     }
-  } catch (err: any) {
-    alert(`Jira Sync Failed: ${err.message}`);
-  } finally {
-    setIsSyncingJira(false);
   }
-}
 
   function openExportModal() {
     if (tickets.length === 0) {
@@ -1602,6 +1602,7 @@ export default function App() {
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
           onDeleteAll={() => setShowClearConfirm(true)}
+          onExportMonth={handleExportMonth}
         />
       ) : tab === "roadmap" ? (
         <RoadmapView
