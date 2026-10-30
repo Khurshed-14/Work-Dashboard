@@ -376,7 +376,7 @@ export default function CardView({
                           type="button"
                           onClick={() => onExportMonth(groupTickets)}
                           title={`Export ${label} tickets to Excel`}
-                          className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-850 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                          className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
                         >
                           <svg
                             width="11"
