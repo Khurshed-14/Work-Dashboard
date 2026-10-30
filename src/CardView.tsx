@@ -8,6 +8,7 @@ interface Props {
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
   onDeleteAll?: () => void;
+  onDeleteSelected?: (ids: string[]) => void;
   onExportMonth?: (tickets: Ticket[]) => void;
 }
 
@@ -101,11 +102,19 @@ function getConceptNoteMonthMeta(dateStr?: string): { key: string; label: string
 function CompactTicketCard({
   t,
   scrollContainer,
+  isSelected,
+  isSelectionActive,
+  onContextMenu,
+  onToggleSelect,
   onOpen,
   onOpenGantt,
 }: {
   t: Ticket;
   scrollContainer: HTMLDivElement | null;
+  isSelected: boolean;
+  isSelectionActive: boolean;
+  onContextMenu: (e: React.MouseEvent, ticket: Ticket) => void;
+  onToggleSelect: (e: React.MouseEvent) => void;
   onOpen: () => void;
   onOpenGantt: (t: Ticket) => void;
 }) {
@@ -143,12 +152,23 @@ function CompactTicketCard({
   return (
     <div
       ref={cardRef}
-      onClick={onOpen}
+      onClick={() => {
+        if (isSelectionActive) {
+          onToggleSelect({ stopPropagation: () => {} } as any);
+        } else {
+          onOpen();
+        }
+      }}
+      onContextMenu={(e) => onContextMenu(e, t)}
       style={{
         transition: "opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 380ms cubic-bezier(0.16, 1, 0.3, 1)",
         willChange: "opacity, transform",
       }}
-      className={`w-full text-left bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-xl overflow-hidden shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-white/20 cursor-pointer group flex flex-col justify-between ${
+      className={`relative w-full text-left bg-white dark:bg-zinc-900 border rounded-xl overflow-hidden shadow-2xs hover:shadow-sm cursor-pointer group flex flex-col justify-between ${
+        isSelected
+          ? "border-orange-500 ring-2 ring-orange-500/20 dark:ring-orange-500/30"
+          : "border-slate-200 dark:border-white/8 hover:border-slate-300 dark:hover:border-white/20"
+      } ${
         inView ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-5 scale-[0.97] pointer-events-none"
       }`}
     >
@@ -156,14 +176,29 @@ function CompactTicketCard({
 
       <div className="p-3 flex-1 flex flex-col justify-between">
         <div>
-          {/* Stage pill & Ticket ID */}
+          {/* Top Row: Select Checkbox (only when active), Stage pill & Ticket ID */}
           <div className="flex items-center justify-between gap-1.5 mb-1.5">
-            <span
-              className={`inline-flex items-center gap-1 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
-              <span className="truncate max-w-[110px]">{t.currentStage}</span>
-            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              {isSelectionActive && (
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSelect(e);
+                  }}
+                  onChange={() => {}}
+                  className="w-3.5 h-3.5 rounded border-slate-300 dark:border-zinc-700 text-orange-600 focus:ring-orange-500 cursor-pointer accent-orange-600 flex-shrink-0"
+                />
+              )}
+              <span
+                className={`inline-flex items-center gap-1 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
+                <span className="truncate max-w-[100px]">{t.currentStage}</span>
+              </span>
+            </div>
+
             <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-500 flex-shrink-0 font-medium">
               {t.ticketId}
             </span>
@@ -242,11 +277,45 @@ export default function CardView({
   onOpen,
   onOpenGantt,
   onDeleteAll,
+  onDeleteSelected,
   onExportMonth,
 }: Props) {
   const [selectedStage, setSelectedStage] = useState<Stage | "All">("All");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
+
+  // Selection & Right-click menu state
+  const [isSelectionActive, setIsSelectionActive] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; ticket: Ticket } | null>(null);
+  const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
+
+  // Close context menu on any global click or Esc
+  useEffect(() => {
+  const handleCloseMenu = () => setContextMenu(null);
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      if (contextMenu) {
+        setContextMenu(null);
+      } else if (showBatchDeleteConfirm) {
+        setShowBatchDeleteConfirm(false);
+      } else if (isSelectionActive) {
+        handleExitSelection();
+      }
+    }
+  };
+
+  window.addEventListener("click", handleCloseMenu);
+  window.addEventListener("scroll", handleCloseMenu, true);
+  window.addEventListener("keydown", handleKeyDown);
+
+  return () => {
+    window.removeEventListener("click", handleCloseMenu);
+    window.removeEventListener("scroll", handleCloseMenu, true);
+    window.removeEventListener("keydown", handleKeyDown);
+  };
+}, [contextMenu, showBatchDeleteConfirm, isSelectionActive]);
 
   const stageCounts = useMemo(() => {
     return STAGES.reduce<Record<string, number>>((acc, s) => {
@@ -294,6 +363,65 @@ export default function CardView({
       };
     });
   }, [stageFilteredTickets]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleCardContextMenu = (e: React.MouseEvent, ticket: Ticket) => {
+    if (readOnly) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    // Clamp coordinates to prevent clipping viewport
+    const x = Math.min(e.clientX, window.innerWidth - 170);
+    const y = Math.min(e.clientY, window.innerHeight - 110);
+
+    setContextMenu({ x, y, ticket });
+  };
+
+  const handleContextMenuSelect = (ticket: Ticket) => {
+    setIsSelectionActive(true);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(ticket.id)) {
+        next.delete(ticket.id);
+      } else {
+        next.add(ticket.id);
+      }
+      return next;
+    });
+    setContextMenu(null);
+  };
+
+  const handleExitSelection = () => {
+    setIsSelectionActive(false);
+    setSelectedIds(new Set());
+  };
+
+  const handleSelectAllFiltered = () => {
+    if (selectedIds.size === stageFilteredTickets.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(stageFilteredTickets.map((t) => t.id)));
+    }
+  };
+
+  const handleConfirmBatchDelete = () => {
+    if (onDeleteSelected && selectedIds.size > 0) {
+      onDeleteSelected(Array.from(selectedIds));
+      handleExitSelection();
+      setShowBatchDeleteConfirm(false);
+    }
+  };
 
   return (
     <div className="flex-1 flex h-full overflow-hidden bg-slate-50 dark:bg-zinc-950 relative">
@@ -347,6 +475,51 @@ export default function CardView({
             )}
           </div>
         </div>
+
+        {/* Selection Toolbar (Appears only after right-clicking a card and choosing Select) */}
+        {!readOnly && isSelectionActive && (
+          <div className="flex-shrink-0 bg-orange-50 dark:bg-orange-950/40 border-b border-orange-200 dark:border-orange-900/50 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 shadow-xs animate-in slide-in-from-top-2 duration-150">
+            <div className="flex items-center gap-2.5">
+              <span className="w-2 h-2 rounded-full bg-orange-600 dark:bg-orange-400" />
+              <span className="text-xs font-semibold text-orange-950 dark:text-orange-200">
+                {selectedIds.size} of {stageFilteredTickets.length} selected
+              </span>
+
+              <button
+                type="button"
+                onClick={handleSelectAllFiltered}
+                className="text-xs font-medium text-orange-700 dark:text-orange-300 underline hover:text-orange-900 dark:hover:text-orange-100 cursor-pointer ml-1"
+              >
+                {selectedIds.size === stageFilteredTickets.length ? "Deselect All" : "Select All"}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExitSelection}
+                className="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBatchDeleteConfirm(true)}
+                disabled={selectedIds.size === 0}
+                className="px-3 py-1 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg shadow-xs shadow-rose-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
+                </svg>
+                <span>Delete Selected ({selectedIds.size})</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Scrollable Month-Grouped Cards View */}
         <div ref={setScrollContainerNode} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
@@ -405,6 +578,10 @@ export default function CardView({
                         key={t.id}
                         t={t}
                         scrollContainer={scrollContainerNode}
+                        isSelected={selectedIds.has(t.id)}
+                        isSelectionActive={isSelectionActive}
+                        onContextMenu={handleCardContextMenu}
+                        onToggleSelect={() => toggleSelect(t.id)}
                         onOpen={() => onOpen(t)}
                         onOpenGantt={() => onOpenGantt(t)}
                       />
@@ -417,7 +594,102 @@ export default function CardView({
         </div>
       </div>
 
-      {/* Continuously Mounted Right Sidebar with Pure CSS Width & Content Animations */}
+      {/* Right-Click Context Menu */}
+      {contextMenu && (
+        <div
+          style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-50 min-w-[140px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/15 rounded-xl shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-100"
+        >
+          <div className="px-3 py-1 text-[10px] font-mono font-bold text-slate-400 dark:text-zinc-500 border-b border-slate-100 dark:border-white/5 truncate">
+            {contextMenu.ticket.ticketId}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleContextMenuSelect(contextMenu.ticket)}
+            className="w-full text-left px-3 py-2 text-slate-700 dark:text-zinc-200 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 dark:hover:text-orange-400 flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              {selectedIds.has(contextMenu.ticket.id) && <polyline points="9 11 12 14 22 4" />}
+            </svg>
+            <span>{selectedIds.has(contextMenu.ticket.id) ? "Deselect" : "Select"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onOpen(contextMenu.ticket);
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span>Open Details</span>
+          </button>
+        </div>
+      )}
+
+      {/* Confirmation Modal for Deleting Selected Cards */}
+      {showBatchDeleteConfirm && (
+        <div
+          onClick={() => setShowBatchDeleteConfirm(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden cursor-default"
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/50 flex items-center justify-center text-rose-600 dark:text-rose-400 flex-shrink-0">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Delete Selected Cards?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  {selectedIds.size} ticket{selectedIds.size !== 1 ? "s" : ""} chosen
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
+              Are you sure you want to permanently delete these{" "}
+              <b className="text-rose-600 dark:text-rose-400">{selectedIds.size} selected ticket{selectedIds.size !== 1 ? "s" : ""}</b>? This action cannot be undone.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowBatchDeleteConfirm(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmBatchDelete}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors shadow-sm shadow-rose-600/25 active:scale-[0.98] cursor-pointer"
+              >
+                Delete Selected
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Right Sidebar for Stage Filter */}
       <aside
         style={{
           transition: "width 300ms cubic-bezier(0.16, 1, 0.3, 1)",
@@ -429,7 +701,6 @@ export default function CardView({
           if (!isSidebarOpen) setIsSidebarOpen(true);
         }}
       >
-        {/* Protruding Ear Tab Button with rotating chevron */}
         <button
           type="button"
           onClick={(e) => {
@@ -457,7 +728,6 @@ export default function CardView({
           </svg>
         </button>
 
-        {/* 1. Folded Strip View (Smoothly fades in/out based on isSidebarOpen) */}
         <div
           style={{
             transition: "opacity 200ms ease-out",
@@ -482,7 +752,6 @@ export default function CardView({
           </div>
         </div>
 
-        {/* 2. Expanded Sidebar Content (Fixed 240px inner wrapper with fade & slide transition) */}
         <div
           style={{
             transition: "opacity 250ms ease-out, transform 250ms ease-out",
@@ -511,7 +780,6 @@ export default function CardView({
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
-            {/* All Stages */}
             <button
               type="button"
               onClick={() => setSelectedStage("All")}
@@ -535,7 +803,6 @@ export default function CardView({
 
             <div className="my-1.5 border-t border-slate-100 dark:border-white/5" />
 
-            {/* Individual Stages */}
             {STAGES.map((s) => {
               const isSelected = selectedStage === s;
               const count = stageCounts[s] || 0;

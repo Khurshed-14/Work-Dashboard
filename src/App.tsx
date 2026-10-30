@@ -644,6 +644,19 @@ export default function App() {
     }
   }
 
+  // Inside App.tsx, add handleBatchDelete
+async function handleBatchDelete(ids: string[]) {
+  if (isViewer || ids.length === 0) return;
+  const idSet = new Set(ids);
+  setTickets((prev) => prev.filter((t) => !idSet.has(t.id)));
+
+  // Delete each ticket from Supabase concurrently
+  try {
+    await Promise.all(ids.map((id) => deleteTicketDb(id)));
+  } catch (err: any) {
+    alert(`Failed to delete tickets from database: ${err.message}`);
+  }
+}
   async function handleClearAll() {
     if (isViewer) return;
     setTickets([]);
@@ -1577,16 +1590,17 @@ export default function App() {
           onOpenTicket={(t) => setEditingTicket(t)}
           onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
-      ) : tab === "home" ? (
-        <CardView 
-          tickets={displayedTickets} 
-          readOnly={isViewer}
-          onOpen={(t) => setEditingTicket(t)} 
-          onOpenGantt={(t) => setGanttTicket(t)} 
-          onDeleteAll={() => setShowClearConfirm(true)}
-          onExportMonth={handleExportMonth}
-        />
-      ) : tab === "board" ? (
+) : tab === "home" ? (
+  <CardView 
+    tickets={displayedTickets} 
+    readOnly={isViewer}
+    onOpen={(t) => setEditingTicket(t)} 
+    onOpenGantt={(t) => setGanttTicket(t)} 
+    onDeleteAll={() => setShowClearConfirm(true)}
+    onDeleteSelected={handleBatchDelete}
+    onExportMonth={handleExportMonth}
+  />
+) : tab === "board" ? (
         <BoardView 
           tickets={displayedTickets} 
           readOnly={isViewer}
