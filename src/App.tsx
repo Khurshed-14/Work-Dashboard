@@ -197,9 +197,11 @@ type Tab =
 type PromptStageType = "ksl" | "staging" | "qastart" | "qa" | "uat" | "golive";
 
 interface DuePromptState {
+  key: string;
   ticket: Ticket;
   type: PromptStageType;
   titleText: string;
+  confirmText: string;
   stageName: string;
   nextStageName: string;
   dueDate: string;
@@ -268,7 +270,6 @@ export default function App() {
   const [showNavDrawer, setShowNavDrawer] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
 
-  // Dynamic configuration driven directly from Supabase app_config table
   const [appConfig, setAppConfig] = useState<AppConfig>({
     enable_jira_fetch: false,
     show_jira_history: false,
@@ -300,10 +301,12 @@ export default function App() {
   );
   const [exportTicketSearch, setExportTicketSearch] = useState("");
 
-  const [duePrompt, setDuePrompt] = useState<DuePromptState | null>(null);
-  const [rescheduleDate, setRescheduleDate] = useState<string>("");
-  const [isRescheduling, setIsRescheduling] = useState(false);
+  // Notification Bell Popover & Due Milestones State
+  const [showNotificationPopover, setShowNotificationPopover] = useState(false);
   const [promptDismissedKeys, setPromptDismissedKeys] = useState<string[]>([]);
+  const [reschedulingKey, setReschedulingKey] = useState<string | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<string>("");
+  const notifDropdownRef = useRef<HTMLDivElement>(null);
 
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     return (localStorage.getItem(THEME_KEY) as "light" | "dark") || "dark";
@@ -335,10 +338,8 @@ export default function App() {
   useEffect(() => {
     if (!loggedIn) return;
 
-    // Load initial app settings from Supabase table app_config
     fetchAppConfig().then(setAppConfig);
 
-    // Subscribe to live Realtime triggers on app_config
     const configChannel = subscribeToAppConfig((updated) => {
       setAppConfig((prev) => ({ ...prev, ...updated }));
     });
@@ -386,10 +387,25 @@ export default function App() {
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
 
+  // Close notification popover on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
+        setShowNotificationPopover(false);
+      }
+    }
+    if (showNotificationPopover) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showNotificationPopover]);
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        if (jiraSyncResult) {
+        if (showNotificationPopover) {
+          setShowNotificationPopover(false);
+        } else if (jiraSyncResult) {
           window.location.reload();
         } else if (showNavDrawer) {
           setShowNavDrawer(false);
@@ -403,14 +419,13 @@ export default function App() {
           setShowChangePassword(false);
         } else if (ganttTicket) {
           setGanttTicket(null);
-        } else if (duePrompt) {
-          handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`);
         }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
+    showNotificationPopover,
     jiraSyncResult,
     showNavDrawer,
     showClearRoadmapConfirm,
@@ -418,88 +433,120 @@ export default function App() {
     showExportModal,
     showChangePassword,
     ganttTicket,
-    duePrompt,
   ]);
 
-  useEffect(() => {
-    if (!loggedIn || isLoading || isViewer || duePrompt) return;
+  // Compute all pending due notifications automatically based on current derived stages
+  const duePrompts = useMemo<DuePromptState[]>(() => {
+    if (!loggedIn || isLoading || isViewer) return [];
     const today = getTodayString();
 
-    const candidates: {
+    const stageDefinitions: {
       type: PromptStageType;
       match: (t: Ticket) => boolean;
       titleText: string;
+      confirmText: string;
       stageName: string;
       nextStageName: string;
       getDate: (t: Ticket) => string;
     }[] = [
       {
         type: "ksl",
-        match: (t) => t.currentStage === "Release from KSL" && Boolean(t.kslReleaseDate && t.kslReleaseDate < today),
-        titleText: "Was Release Provided from KSL?",
+        // Prompts if still in 'Release from KSL' and release target date has passed
+        match: (t) =>
+          t.currentStage === "Release from KSL" &&
+          Boolean(t.kslReleaseDate && t.kslReleaseDate <= today),
+        titleText: "Was Release provided by KSL?",
+        confirmText: "Yes, Release Received",
         stageName: "Release from KSL",
         nextStageName: "Staging",
         getDate: (t) => t.kslReleaseDate || "",
       },
       {
         type: "staging",
-        match: (t) => t.currentStage === "Staging" && Boolean(t.stagingDate && t.stagingDate < today),
-        titleText: "Was Staging Deployment completed?",
+        // Prompts if in 'Staging', staging target date has passed, and QA hasn't started yet
+        match: (t) =>
+          t.currentStage === "Staging" &&
+          Boolean(t.stagingDate && t.stagingDate <= today && !t.qaStartDate),
+        titleText: "Was Staging deployment completed?",
+        confirmText: "Yes, Deployed to Staging",
         stageName: "Staging Deployment",
         nextStageName: "QA Start",
         getDate: (t) => t.stagingDate || "",
       },
       {
         type: "qastart",
-        match: (t) => t.currentStage === "QA Start" && Boolean(t.qaStartDate && t.qaStartDate < today),
+        // Prompts if ticket is in 'Staging' and the targeted qaStartDate has arrived/passed.
+        // Once QA Start is confirmed, deriveStage() moves the stage to 'QA Start', making this match false!
+        match: (t) =>
+          t.currentStage === "Staging" &&
+          Boolean(t.qaStartDate && t.qaStartDate <= today),
         titleText: "Did QA Testing start?",
+        confirmText: "Yes, QA Started",
         stageName: "QA Start",
-        nextStageName: "QA Completion",
+        nextStageName: "QA Start",
         getDate: (t) => t.qaStartDate || "",
       },
       {
         type: "qa",
-        match: (t) => t.currentStage === "QA Completion" && Boolean(t.qaDate && t.qaDate < today),
+        // Prompts if in 'QA Start' (or 'QA Completion') and targeted qaDate has arrived/passed
+        match: (t) =>
+          (t.currentStage === "QA Start" || t.currentStage === "QA Completion") &&
+          Boolean(t.qaDate && t.qaDate <= today && !t.uatDate),
         titleText: "Was QA completed?",
+        confirmText: "Yes, QA Finished",
         stageName: "QA Completion",
         nextStageName: "UAT",
         getDate: (t) => t.qaDate || "",
       },
       {
         type: "uat",
-        match: (t) => t.currentStage === "UAT" && Boolean(t.uatDate && t.uatDate < today),
+        // Prompts if in 'UAT' and targeted uatDate has arrived/passed
+        match: (t) =>
+          t.currentStage === "UAT" &&
+          Boolean(t.uatDate && t.uatDate <= today),
         titleText: "Was UAT Approved?",
+        confirmText: "Yes, UAT Approved",
         stageName: "UAT Approval",
         nextStageName: "Projected to Go Live",
         getDate: (t) => t.uatDate || "",
       },
       {
         type: "golive",
-        match: (t) => t.currentStage === "Projected to Go Live" && Boolean(t.goLiveDate && t.goLiveDate < today),
+        // Prompts if in 'Projected to Go Live' and goLiveDate has arrived/passed
+        match: (t) =>
+          t.currentStage === "Projected to Go Live" &&
+          Boolean(t.goLiveDate && t.goLiveDate <= today),
         titleText: "Did this ticket go live?",
-        stageName: "Projected to Go Live",
+        confirmText: "Yes, Ticket Went Live",
+        stageName: "Go-Live",
         nextStageName: "Live",
         getDate: (t) => t.goLiveDate || "",
       },
     ];
 
-    for (const c of candidates) {
-      const found = tickets.find((t) => c.match(t) && !promptDismissedKeys.includes(`${t.id}_${c.type}`));
-      if (found) {
-        setDuePrompt({
-          ticket: found,
-          type: c.type,
-          titleText: c.titleText,
-          stageName: c.stageName,
-          nextStageName: c.nextStageName,
-          dueDate: c.getDate(found),
-        });
-        setRescheduleDate(today);
-        setIsRescheduling(false);
-        break;
+    const results: DuePromptState[] = [];
+
+    tickets.forEach((t) => {
+      for (const def of stageDefinitions) {
+        const key = `${t.id}_${def.type}`;
+        if (def.match(t) && !promptDismissedKeys.includes(key)) {
+          results.push({
+            key,
+            ticket: t,
+            type: def.type,
+            titleText: def.titleText,
+            confirmText: def.confirmText,
+            stageName: def.stageName,
+            nextStageName: def.nextStageName,
+            dueDate: def.getDate(t),
+          });
+          break;
+        }
       }
-    }
-  }, [tickets, loggedIn, isLoading, isViewer, promptDismissedKeys, duePrompt]);
+    });
+
+    return results;
+  }, [tickets, loggedIn, isLoading, isViewer, promptDismissedKeys]);
 
   async function handleLogout() {
     setShowNavDrawer(false);
@@ -513,6 +560,8 @@ export default function App() {
   function handleConfirmPromptSuccess(prompt: DuePromptState) {
     if (isViewer) return;
     const today = getTodayString();
+    
+    // stageOverride remains false so stage derivation works automatically from dates
     const updated: Ticket = {
       ...prompt.ticket,
       stageOverride: false,
@@ -520,26 +569,33 @@ export default function App() {
 
     switch (prompt.type) {
       case "ksl":
-        updated.stagingDate = today;
+        if (!updated.stagingDate) updated.stagingDate = today;
         break;
+
       case "staging":
-        updated.qaStartDate = today;
+        if (!updated.stagingDate) updated.stagingDate = today;
         break;
+
       case "qastart":
-        updated.qaDate = today;
+        // Keep the original scheduled qaStartDate (e.g., 10/25/26) or default to today if empty.
+        // deriveStage() will automatically shift currentStage to "QA Start" because qaStartDate is set!
+        if (!updated.qaStartDate) updated.qaStartDate = today;
         break;
+
       case "qa":
-        updated.uatDate = today;
+        if (!updated.qaDate) updated.qaDate = today;
         break;
+
       case "uat":
-        updated.goLiveDate = prompt.ticket.goLiveDate || today;
+        if (!updated.uatDate) updated.uatDate = today;
         break;
+
       case "golive":
-        updated.goLiveDate = today;
-        updated.currentStage = "Live";
+        if (!updated.goLiveDate) updated.goLiveDate = today;
         break;
     }
 
+    // Automatically recalculate stage and responsible party
     updated.currentStage = deriveStage(updated);
     if (!updated.responsiblePartyOverride) {
       const derived = deriveResponsibleParty(updated.currentStage, updated);
@@ -547,8 +603,7 @@ export default function App() {
     }
 
     handleUpdateTicket(updated);
-    setDuePrompt(null);
-    setIsRescheduling(false);
+    setReschedulingKey(null);
   }
 
   function handleSaveReschedule(prompt: DuePromptState) {
@@ -586,14 +641,16 @@ export default function App() {
     }
 
     handleUpdateTicket(updated);
-    setDuePrompt(null);
-    setIsRescheduling(false);
+    setReschedulingKey(null);
+    setRescheduleDate("");
   }
 
   function handleDismissPrompt(dismissKey: string) {
     setPromptDismissedKeys((prev) => [...prev, dismissKey]);
-    setDuePrompt(null);
-    setIsRescheduling(false);
+    if (reschedulingKey === dismissKey) {
+      setReschedulingKey(null);
+      setRescheduleDate("");
+    }
   }
 
   function toggleTheme() {
@@ -644,19 +701,18 @@ export default function App() {
     }
   }
 
-  // Inside App.tsx, add handleBatchDelete
-async function handleBatchDelete(ids: string[]) {
-  if (isViewer || ids.length === 0) return;
-  const idSet = new Set(ids);
-  setTickets((prev) => prev.filter((t) => !idSet.has(t.id)));
+  async function handleBatchDelete(ids: string[]) {
+    if (isViewer || ids.length === 0) return;
+    const idSet = new Set(ids);
+    setTickets((prev) => prev.filter((t) => !idSet.has(t.id)));
 
-  // Delete each ticket from Supabase concurrently
-  try {
-    await Promise.all(ids.map((id) => deleteTicketDb(id)));
-  } catch (err: any) {
-    alert(`Failed to delete tickets from database: ${err.message}`);
+    try {
+      await Promise.all(ids.map((id) => deleteTicketDb(id)));
+    } catch (err: any) {
+      alert(`Failed to delete tickets from database: ${err.message}`);
+    }
   }
-}
+
   async function handleClearAll() {
     if (isViewer) return;
     setTickets([]);
@@ -1174,8 +1230,8 @@ async function handleBatchDelete(ids: string[]) {
     <div className="flex flex-col h-[100dvh] w-full bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white overflow-hidden">
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
 
-      {/* Top bar with mobile-responsive collapse */}
-      <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 z-20">
+      {/* Top bar with elevated z-index (z-40) so popover overlays view headers */}
+      <header className="flex-shrink-0 border-b border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-950 z-40">
         <div className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 h-13">
           {/* Left section */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -1233,7 +1289,7 @@ async function handleBatchDelete(ids: string[]) {
             </button>
           </div>
 
-          {/* Right section: Search, Uncheck All, Roadmap toggle, Jira Sync, Theme, Export, Import & New Ticket */}
+          {/* Right section: Search, Uncheck All, Roadmap toggle, Jira Sync, Notifications, Theme, Export, Import & New Ticket */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {tab !== "calendar" &&
               tab !== "records" &&
@@ -1299,7 +1355,7 @@ async function handleBatchDelete(ids: string[]) {
               </button>
             )}
 
-            {/* Fetch Recent 20 from Jira Button (Dynamically toggled by Supabase app_config.enable_jira_fetch) */}
+            {/* Fetch Recent 20 from Jira Button */}
             {appConfig.enable_jira_fetch && !isViewer && (
               <button
                 type="button"
@@ -1320,6 +1376,144 @@ async function handleBatchDelete(ids: string[]) {
                 <span className="sm:hidden">Jira</span>
               </button>
             )}
+
+            {/* Notification Bell Popover (Placed directly to the left of the theme toggle) */}
+            <div className="relative" ref={notifDropdownRef}>
+              <button
+                onClick={() => setShowNotificationPopover((prev) => !prev)}
+                aria-label="View notifications"
+                title={duePrompts.length > 0 ? `${duePrompts.length} milestone date reminder(s)` : "No pending date notifications"}
+                className={`relative p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                  showNotificationPopover
+                    ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500/50 text-orange-600 dark:text-orange-400"
+                    : "text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/8"
+                }`}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {duePrompts.length > 0 && (
+                  <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[9px] font-bold bg-rose-600 text-white shadow-xs">
+                    {duePrompts.length > 9 ? "9+" : duePrompts.length}
+                  </span>
+                )}
+              </button>
+
+              {/* Notification Popover Dropdown (z-50) */}
+              {showNotificationPopover && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/8 bg-slate-50/60 dark:bg-zinc-800/40">
+                    <div className="flex items-center gap-2">
+                      <span className="text-orange-600 dark:text-orange-400 text-sm">🔔</span>
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                        Milestone Date Updates
+                      </h4>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300">
+                      {duePrompts.length} pending
+                    </span>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5 p-2 space-y-2">
+                    {duePrompts.length === 0 ? (
+                      <div className="p-8 text-center text-slate-400 dark:text-zinc-500">
+                        <div className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-2 text-base font-bold">
+                          ✓
+                        </div>
+                        <p className="text-xs font-semibold text-slate-700 dark:text-zinc-300">All caught up!</p>
+                        <p className="text-[11px] mt-0.5">No milestones have overdue target dates.</p>
+                      </div>
+                    ) : (
+                      duePrompts.map((p) => {
+                        const isReschedulingThis = reschedulingKey === p.key;
+
+                        return (
+                          <div
+                            key={p.key}
+                            className="p-3 rounded-xl bg-slate-50/80 dark:bg-zinc-800/50 border border-slate-200/80 dark:border-white/5 flex flex-col gap-2"
+                          >
+                            <div className="flex items-start justify-between gap-1.5">
+                              <div>
+                                <span className="font-mono text-[11px] font-bold text-orange-600 dark:text-orange-400 block">
+                                  {p.ticket.ticketId}
+                                </span>
+                                <h5 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                                  {p.titleText}
+                                </h5>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleDismissPrompt(p.key)}
+                                title="Dismiss / Remind later"
+                                className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 p-0.5 text-xs rounded hover:bg-slate-200 dark:hover:bg-zinc-700 cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+
+                            <p className="text-[11px] text-slate-600 dark:text-zinc-400 line-clamp-2">
+                              <span className="font-medium text-slate-800 dark:text-zinc-200">{p.ticket.title}</span>{" "}
+                              target for <b className="font-semibold text-slate-800 dark:text-zinc-200">{p.stageName}</b> was{" "}
+                              <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{p.dueDate}</span>.
+                            </p>
+
+                            {isReschedulingThis ? (
+                              <div className="bg-white dark:bg-zinc-900 p-2.5 rounded-lg border border-slate-200 dark:border-white/10 space-y-2 mt-1">
+                                <label className="block text-[10px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
+                                  New Target Date
+                                </label>
+                                <input
+                                  type="date"
+                                  min="1900-01-01"
+                                  max="2099-12-31"
+                                  value={rescheduleDate}
+                                  onChange={(e) => setRescheduleDate(e.target.value)}
+                                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded px-2 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
+                                />
+                                <div className="flex justify-end gap-1.5 pt-1">
+                                  <button
+                                    onClick={() => setReschedulingKey(null)}
+                                    className="px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:hover:text-zinc-200 cursor-pointer"
+                                  >
+                                    Back
+                                  </button>
+                                  <button
+                                    onClick={() => handleSaveReschedule(p)}
+                                    disabled={!rescheduleDate}
+                                    className="px-2.5 py-1 bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-white rounded text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    Save
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5 pt-1">
+                                <button
+                                  onClick={() => handleConfirmPromptSuccess(p)}
+                                  className="flex-1 py-1.5 px-2 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-lg shadow-2xs transition-colors text-center cursor-pointer"
+                                >
+                                  ✓ {p.confirmText}
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setReschedulingKey(p.key);
+                                    setRescheduleDate(p.dueDate || getTodayString());
+                                  }}
+                                  className="py-1.5 px-2.5 bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-slate-700 dark:text-zinc-200 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
+                                >
+                                  Reschedule
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Theme Toggle */}
             <button
@@ -1378,7 +1572,7 @@ async function handleBatchDelete(ids: string[]) {
         </div>
       </header>
 
-      {/* Slide-over Navigation Drawer with Smooth Open & Fold Animations */}
+      {/* Slide-over Navigation Drawer */}
       <div
         onClick={() => setShowNavDrawer(false)}
         className={`fixed inset-0 z-50 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs cursor-pointer transition-opacity duration-300 ease-in-out ${
@@ -1590,17 +1784,17 @@ async function handleBatchDelete(ids: string[]) {
           onOpenTicket={(t) => setEditingTicket(t)}
           onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
-) : tab === "home" ? (
-  <CardView 
-    tickets={displayedTickets} 
-    readOnly={isViewer}
-    onOpen={(t) => setEditingTicket(t)} 
-    onOpenGantt={(t) => setGanttTicket(t)} 
-    onDeleteAll={() => setShowClearConfirm(true)}
-    onDeleteSelected={handleBatchDelete}
-    onExportMonth={handleExportMonth}
-  />
-) : tab === "board" ? (
+      ) : tab === "home" ? (
+        <CardView 
+          tickets={displayedTickets} 
+          readOnly={isViewer}
+          onOpen={(t) => setEditingTicket(t)} 
+          onOpenGantt={(t) => setGanttTicket(t)} 
+          onDeleteAll={() => setShowClearConfirm(true)}
+          onDeleteSelected={handleBatchDelete}
+          onExportMonth={handleExportMonth}
+        />
+      ) : tab === "board" ? (
         <BoardView 
           tickets={displayedTickets} 
           readOnly={isViewer}
@@ -1641,7 +1835,7 @@ async function handleBatchDelete(ids: string[]) {
         />
       )}
 
-      {/* Ticket modal (receives showJiraHistory controlled dynamically by appConfig.show_jira_history) */}
+      {/* Ticket modal */}
       {editingTicket !== undefined && (
         <TicketModal
           ticket={editingTicket}
@@ -1654,7 +1848,7 @@ async function handleBatchDelete(ids: string[]) {
         />
       )}
 
-      {/* Gantt modal */}
+      {/* Solo Gantt modal */}
       {ganttTicket && (
         <div 
           onClick={() => setGanttTicket(null)}
@@ -1671,7 +1865,7 @@ async function handleBatchDelete(ids: string[]) {
               </div>
               <button
                 onClick={() => setGanttTicket(null)}
-                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/8 text-slate-400 dark:text-zinc-500 hover:text-slate-900 dark:hover:text-white transition-colors text-lg"
+                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/8 text-slate-400 dark:text-zinc-500 hover:text-slate-900 dark:hover:text-white transition-colors text-lg cursor-pointer"
               >
                 ×
               </button>
@@ -1709,7 +1903,7 @@ async function handleBatchDelete(ids: string[]) {
               </div>
               <button
                 onClick={() => setShowExportModal(false)}
-                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors text-lg"
+                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-300 transition-colors text-lg cursor-pointer"
               >
                 ✕
               </button>
@@ -1724,7 +1918,7 @@ async function handleBatchDelete(ids: string[]) {
                   <button
                     type="button"
                     onClick={() => setExportScope("all")}
-                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all ${
+                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all cursor-pointer ${
                       exportScope === "all"
                         ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500 text-orange-900 dark:text-orange-200 shadow-xs"
                         : "bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-white/5 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
@@ -1739,7 +1933,7 @@ async function handleBatchDelete(ids: string[]) {
                   <button
                     type="button"
                     onClick={() => setExportScope("roadmap")}
-                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all ${
+                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all cursor-pointer ${
                       exportScope === "roadmap"
                         ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500 text-orange-900 dark:text-orange-200 shadow-xs"
                         : "bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-white/5 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
@@ -1754,7 +1948,7 @@ async function handleBatchDelete(ids: string[]) {
                   <button
                     type="button"
                     onClick={() => setExportScope("selected")}
-                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all ${
+                    className={`py-2 px-3 rounded-xl border text-left font-semibold transition-all cursor-pointer ${
                       exportScope === "selected"
                         ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500 text-orange-900 dark:text-orange-200 shadow-xs"
                         : "bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-white/5 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
@@ -1784,14 +1978,14 @@ async function handleBatchDelete(ids: string[]) {
                       <button
                         type="button"
                         onClick={() => setExportSelectedTicketIds(tickets.map((t) => t.id))}
-                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10.5px] font-semibold hover:bg-slate-300"
+                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10.5px] font-semibold hover:bg-slate-300 cursor-pointer"
                       >
                         Select All
                       </button>
                       <button
                         type="button"
                         onClick={() => setExportSelectedTicketIds([])}
-                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10.5px] font-semibold hover:bg-slate-300"
+                        className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10.5px] font-semibold hover:bg-slate-300 cursor-pointer"
                       >
                         Deselect All
                       </button>
@@ -1846,7 +2040,7 @@ async function handleBatchDelete(ids: string[]) {
                       onClick={() =>
                         setExportSelectedFieldKeys(EXPORT_AVAILABLE_COLUMNS.map((c) => c.key))
                       }
-                      className="text-[11px] text-orange-600 dark:text-orange-400 font-semibold hover:underline"
+                      className="text-[11px] text-orange-600 dark:text-orange-400 font-semibold hover:underline cursor-pointer"
                     >
                       Select All
                     </button>
@@ -1854,7 +2048,7 @@ async function handleBatchDelete(ids: string[]) {
                     <button
                       type="button"
                       onClick={() => setExportSelectedFieldKeys([])}
-                      className="text-[11px] text-slate-500 dark:text-zinc-400 font-semibold hover:underline"
+                      className="text-[11px] text-slate-500 dark:text-zinc-400 font-semibold hover:underline cursor-pointer"
                     >
                       Deselect All
                     </button>
@@ -2038,97 +2232,6 @@ async function handleBatchDelete(ids: string[]) {
         </div>
       )}
 
-      {/* Due / Past Stage Verification Prompt */}
-      {!isViewer && duePrompt && (
-        <div 
-          onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer"
-        >
-          <div 
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden cursor-default"
-          >
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-xl bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400">
-                🔔
-              </div>
-              <div className="min-w-0">
-                <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-zinc-400">
-                  {duePrompt.ticket.ticketId}
-                </span>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                  {duePrompt.titleText}
-                </h3>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-zinc-300 mb-3 leading-relaxed">
-              <strong className="text-slate-900 dark:text-white font-semibold">{duePrompt.ticket.title}</strong>{" "}
-              had <strong>{duePrompt.stageName}</strong> targeted for{" "}
-              <span className="font-mono font-semibold text-orange-600 dark:text-orange-400">
-                {duePrompt.dueDate}
-              </span>
-              .
-            </p>
-
-            {isRescheduling ? (
-              <div className="mb-5 bg-slate-50 dark:bg-zinc-800/80 p-3.5 rounded-xl border border-slate-200 dark:border-white/8 space-y-2">
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-zinc-300 uppercase tracking-wider">
-                  New Target Date
-                </label>
-                <input
-                  type="date"
-                  min="1900-01-01"
-                  max="2099-12-31"
-                  value={rescheduleDate}
-                  onChange={(e) => setRescheduleDate(e.target.value)}
-                  className="w-full bg-white dark:bg-zinc-900 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                />
-                <div className="flex justify-end gap-2 pt-1">
-                  <button
-                    onClick={() => setIsRescheduling(false)}
-                    className="px-3 py-1 text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-800 cursor-pointer"
-                  >
-                    Back
-                  </button>
-                  <button
-                    onClick={() => handleSaveReschedule(duePrompt)}
-                    disabled={!rescheduleDate}
-                    className="px-3 py-1 bg-violet-600 hover:bg-violet-500 text-white rounded-lg text-xs font-semibold cursor-pointer"
-                  >
-                    Save Reschedule
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2 mb-2">
-                <button
-                  onClick={() => handleConfirmPromptSuccess(duePrompt)}
-                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/25 active:scale-[0.98] cursor-pointer"
-                >
-                  ✓ advance to {duePrompt.nextStageName}
-                </button>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setIsRescheduling(true)}
-                    className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    update target date
-                  </button>
-                  <button
-                    onClick={() => handleDismissPrompt(`${duePrompt.ticket.id}_${duePrompt.type}`)}
-                    className="py-2 px-3 rounded-xl text-slate-400 hover:text-slate-600 dark:text-zinc-500 dark:hover:text-zinc-300 text-xs font-medium cursor-pointer"
-                    title="Remind me next time"
-                  >
-                    Later
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* Jira Sync Result Modal */}
       {jiraSyncResult && (
         <div
@@ -2164,7 +2267,6 @@ async function handleBatchDelete(ids: string[]) {
                   </span>
                 </div>
 
-                {/* Added NGN IDs List */}
                 {jiraSyncResult.addedKeys.length > 0 && (
                   <div className="pt-2 border-t border-slate-200/60 dark:border-white/5 space-y-1.5">
                     <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 block">
