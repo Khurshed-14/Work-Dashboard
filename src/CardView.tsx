@@ -755,9 +755,6 @@ export default function CardView({
           <div className="flex-1 flex items-center justify-center py-4">
             <div className="flex items-center gap-1.5 [writing-mode:vertical-rl] rotate-180 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap">
               <span>Filter by Stage</span>
-              {selectedStage !== "All" && (
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-600" />
-              )}
             </div>
           </div>
         </div>
@@ -820,35 +817,35 @@ export default function CardView({
 
               return (
                 <button
-                  type="button"
-                  key={s}
-                  onClick={() => setSelectedStage(s)}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
-                    isSelected
-                      ? "bg-orange-500 text-white font-bold shadow-xs"
-                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 truncate mr-1.5">
-                    <span
-                      className={`w-2 h-2 rounded-full flex-shrink-0 transition-transform ${
-                        isSelected ? "bg-white ring-1 ring-white" : meta.dotColor
-                      } group-hover:scale-110`}
-                    />
-                    <span className="truncate">{s}</span>
-                  </div>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums font-mono flex-shrink-0 ${
-                      isSelected
-                        ? "bg-white/20 text-white font-bold"
-                        : count > 0
-                        ? "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
-                        : "text-slate-400 dark:text-zinc-600"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
+  type="button"
+  key={s}
+  onClick={() => setSelectedStage(s)}
+  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
+    isSelected
+      ? "bg-orange-500 text-white font-bold shadow-xs"
+      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
+  }`}
+>
+  <div className="flex items-center gap-2 min-w-0 mr-1.5 flex-1">
+    <span
+      className={`w-2 h-2 rounded-full flex-shrink-0 ${
+        isSelected ? "bg-white" : meta.dotColor
+      }`}
+    />
+    <span className="truncate">{s}</span>
+  </div>
+  <span
+    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums font-mono flex-shrink-0 ${
+      isSelected
+        ? "bg-white/20 text-white font-bold"
+        : count >= 0
+        ? "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
+        : "text-slate-400 dark:text-zinc-600"
+    }`}
+  >
+    {count}
+  </span>
+</button>
               );
             })}
           </div>
