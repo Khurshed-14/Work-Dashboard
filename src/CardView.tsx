@@ -199,7 +199,7 @@ function CompactTicketCard({
               </span>
             </div>
 
-            <span className="font-mono text-[10px] text-slate-500 dark:text-zinc-500 flex-shrink-0 font-medium">
+            <span className="font-mono text-[13px] text-blue-900 dark:text-zinc-500 flex-shrink-0 font-bold">
               {t.ticketId}
             </span>
           </div>

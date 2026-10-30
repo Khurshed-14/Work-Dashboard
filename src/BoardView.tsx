@@ -54,7 +54,7 @@ function BoardCard({
     >
       <div className="p-2 sm:p-2.5">
         <div className="flex items-start justify-between gap-1 mb-1">
-          <span className="text-[10px] font-mono font-medium text-slate-500 dark:text-zinc-400 truncate">
+          <span className="text-[13px] font-mono font-bold text-blue-900 dark:text-zinc-400 truncate">
             {t.ticketId}
           </span>
         </div>
