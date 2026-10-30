@@ -231,7 +231,7 @@ const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
   { key: "functionalOwner", label: "Requirement Functional Owner", getValue: (t) => t.functionalOwner || "" },
   { key: "currentStage", label: "Current Stage", getValue: (t) => t.currentStage },
   { key: "isRoadmapActivity", label: "Roadmap Activity", getValue: (t) => (t.isRoadmapActivity ? "Yes" : "No") },
-  { key: "createdAt", label: "Concept Note Creation Date", getValue: (t) => t.createdAt || "" },
+  { key: "createdAt", label: "Concept Note from Business Date", getValue: (t) => t.createdAt || "" }, // <-- Updated label
   { key: "conceptNoteDate", label: "Concept Note to KSL Date", getValue: (t) => t.conceptNoteDate || "" },
   { key: "brdCreationDate", label: "BRD Creation Date (KSL)", getValue: (t) => t.brdCreationDate || "" },
   { key: "brdApprovalDate", label: "BRD Approval Date (Nagad)", getValue: (t) => t.brdApprovalDate || "" },
@@ -993,13 +993,16 @@ export default function App() {
               currentStage = "QA Completion";
             }
 
-            const createdAt = parseExcelDate(
-              r["Concept Note Creation Date"] ??
-              r["CN Creation Date"] ??
-              r["Creation Date"] ??
-              r["Created At"] ??
-              r["Concept Note received from Business"]
-            );
+const createdAt = parseExcelDate(
+  r["Concept Note from Business Date"] ??
+  r["Concept Note from Business"] ??
+  r["Concept from Business"] ??
+  r["Concept Note received from Business"] ??
+  r["Concept Note Creation Date"] ??
+  r["CN Creation Date"] ??
+  r["Creation Date"] ??
+  r["Created At"]
+);
 
             const conceptNoteDate = parseExcelDate(
               r["Concept Note to KSL Date"] ??

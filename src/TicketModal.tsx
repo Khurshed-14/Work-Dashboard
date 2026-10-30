@@ -553,8 +553,8 @@ export default function TicketModal({
     const errs: Record<string, string> = {};
 
     const definedChain: { key: string; label: string; date?: string }[] = [
-      { key: "createdAt", label: "Concept Note Creation Date", date: currentForm.createdAt },
-      { key: "conceptNoteDate", label: "Concept Note to KonaSL / Jira Creation Date", date: currentForm.conceptNoteDate },
+  { key: "createdAt", label: "Concept Note from Business Date", date: currentForm.createdAt },
+  { key: "conceptNoteDate", label: "Concept Note to KonaSL / Jira Creation Date", date: currentForm.conceptNoteDate },
       { key: "brdCreationDate", label: "BRD Creation Date", date: currentForm.brdCreationDate },
       { key: "brdApprovalDate", label: "BRD Approval Date", date: currentForm.brdApprovalDate },
       {
@@ -1068,13 +1068,13 @@ export default function TicketModal({
             {/* Concept & BRD dates */}
             <section>
               <h3 className="text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5">
-                Concept & BRD
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div data-field="createdAt">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                    Concept Note Creation Date
-                  </label>
+    Concept & BRD
+  </h3>
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div data-field="createdAt">
+      <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+        Concept Note from Business Date
+      </label>
                   {isCreatedNA ? (
                     <input
                       type="text"
@@ -1116,9 +1116,9 @@ export default function TicketModal({
                   )}
                 </div>
                 <div data-field="conceptNoteDate">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
-                    Concept Note to KonaSL / Jira Creation Date
-                  </label>
+      <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+        Concept Note to KonaSL / Jira Creation Date
+      </label>
                   <input
                     type="date"
                     disabled={isConceptNoteDateDisabled}
@@ -1134,20 +1134,22 @@ export default function TicketModal({
                     <p className="text-red-500 text-xs mt-1 font-medium">{errors.conceptNoteDate}</p>
                   )}
                   {!readOnly && (
-                    <label className={`flex items-center gap-1.5 mt-1.5 select-none ${isSyncDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
-                      <input
-                        type="checkbox"
-                        disabled={isSyncDisabled}
-                        className="accent-violet-600 rounded"
-                        checked={form.conceptNoteSameAsCreated && !isCreatedNA}
-                        onChange={(e) =>
-                          set("conceptNoteSameAsCreated", e.target.checked)
-                        }
-                      />
-                      <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Same as Concept Note Creation Date</span>
-                    </label>
-                  )}
-                </div>
+        <label className={`flex items-center gap-1.5 mt-1.5 select-none ${isSyncDisabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
+          <input
+            type="checkbox"
+            disabled={isSyncDisabled}
+            className="accent-violet-600 rounded"
+            checked={form.conceptNoteSameAsCreated && !isCreatedNA}
+            onChange={(e) =>
+              set("conceptNoteSameAsCreated", e.target.checked)
+            }
+          />
+          <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">
+            Same as Concept Note from Business Date
+          </span>
+        </label>
+      )}
+    </div>
                 <div data-field="brdCreationDate">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                     BRD Creation Date (KSL)

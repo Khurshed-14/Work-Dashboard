@@ -67,7 +67,7 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "functionalOwner", label: "Functional Owner", type: "text" },
   { key: "notes", label: "Remarks", type: "text" },
   { key: "commercialStatus", label: "Commercial Status", type: "select" },
-  { key: "createdAt", label: "Concept Note Creation Date", type: "date" },
+  { key: "createdAt", label: "Concept Note from Business Date", type: "date" }, // <-- Updated label
   { key: "conceptNoteDate", label: "Concept Note to KSL Date", type: "date" },
   { key: "brdCreationDate", label: "BRD Creation Date", type: "date" },
   { key: "brdApprovalDate", label: "BRD Approval Date", type: "date" },
@@ -667,8 +667,8 @@ export default function RoadmapView({
                 <SortTh col="responsibleParty" label="Responsible" width="w-32" />
                 <SortTh col="functionalOwner" label="Functional Owner" width="w-56" />
                 <SortTh col="currentStage" label="Stage" width="w-44" />
-                <SortTh col="createdAt" label="CN Creation" width="w-32" />
-                <SortTh col="conceptNoteDate" label="CN to KSL" width="w-32" />
+                <SortTh col="createdAt" label="Concept from Business" width="w-36" />
+<SortTh col="conceptNoteDate" label="CN to KSL" width="w-32" />
                 <SortTh col="brdCreationDate" label="BRD Draft" width="w-28" />
                 <SortTh col="brdApprovalDate" label="BRD Appr." width="w-28" />
                 <th className="text-left py-3 px-3 w-36 whitespace-nowrap">

@@ -58,6 +58,7 @@ function lastActivity(t: Ticket): string {
       ? `KSL target ${formatDateShort(t.kslReleaseDate)}`
       : `KSL rel. ${formatDateShort(t.kslReleaseDate)}`;
   }
+  
 
   const last = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
   if (last) {
@@ -75,7 +76,9 @@ function lastActivity(t: Ticket): string {
   if (t.createdAt && t.createdAt !== "N/A") {
     return `Created ${formatDateShort(t.createdAt)}`;
   }
-
+  if (t.createdAt && t.createdAt !== "N/A") {
+    return `Concept from Business ${formatDateShort(t.createdAt)}`;
+  }
   return "No activity yet";
 }
 

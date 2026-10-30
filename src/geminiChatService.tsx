@@ -35,8 +35,8 @@ export async function askGeminiAboutTickets(
       responsibleParty: t.responsibleParty || "Nagad",
       responsiblePartyOverride: Boolean(t.responsiblePartyOverride),
       functionalOwner: t.functionalOwner || "Not Assigned",
-      conceptNoteCreationDate: t.createdAt,
-      conceptNoteToKslDate: t.conceptNoteDate,
+conceptNoteFromBusinessDate: t.createdAt, // <-- Updated key
+    conceptNoteToKslDate: t.conceptNoteDate,
       brdCreationDate: t.brdCreationDate,
       brdApprovalDate: t.brdApprovalDate,
       hasBrdApproved: Boolean(t.brdApprovalDate && t.brdApprovalDate.trim()),

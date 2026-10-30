@@ -6,7 +6,7 @@ export interface TicketRow {
   id: string;
   ticket_id: string;
   title: string;
-  concept_note_creation_date: string;
+  concept_note_from_business_date: string; // <-- Renamed from concept_note_creation_date
   created_timestamp: number;
   concept_note_to_ksl_date: string;
   concept_note_same_as_created: boolean;
@@ -33,7 +33,7 @@ export function toRow(t: Ticket): TicketRow {
     id: t.id,
     ticket_id: t.ticketId,
     title: t.title,
-    concept_note_creation_date: t.createdAt || "",
+    concept_note_from_business_date: t.createdAt || "", // <-- Renamed
     created_timestamp: t.createdTimestamp,
     concept_note_to_ksl_date: t.conceptNoteDate || "",
     concept_note_same_as_created: Boolean(t.conceptNoteSameAsCreated),
@@ -61,7 +61,7 @@ export function fromRow(row: TicketRow): Ticket {
     id: row.id,
     ticketId: row.ticket_id,
     title: row.title,
-    createdAt: row.concept_note_creation_date || "",
+    createdAt: row.concept_note_from_business_date || "", // <-- Renamed
     createdTimestamp: Number(row.created_timestamp),
     conceptNoteDate: row.concept_note_to_ksl_date || "",
     conceptNoteSameAsCreated: Boolean(row.concept_note_same_as_created),

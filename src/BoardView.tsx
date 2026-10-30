@@ -110,8 +110,8 @@ function BoardCard({
             ) : t.brdApprovalDate ? (
               <span>BRD {formatDateShort(t.brdApprovalDate)}</span>
             ) : t.createdAt ? (
-              <span>Created {formatDateShort(t.createdAt)}</span>
-            ) : null}
+  <span>Concept from Business {formatDateShort(t.createdAt)}</span>
+) : null}
           </div>
           <button
             onClick={(e) => {

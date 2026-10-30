@@ -59,7 +59,7 @@ DATABASE SCHEMA (table 'tickets'):
 - id: string (UUID/text primary key)
 - ticket_id: string (e.g. 'NGN-1687')
 - title: string
-- concept_note_creation_date: string (YYYY-MM-DD or empty) -> Concept Note Creation Date
+- concept_note_from_business_date: string (YYYY-MM-DD or empty) -> Concept Note from Business Date
 - concept_note_to_ksl_date: string (YYYY-MM-DD or empty) -> Concept Note to KSL Date
 - brd_creation_date: string (YYYY-MM-DD or empty)
 - brd_approval_date: string (YYYY-MM-DD or empty)
@@ -79,9 +79,9 @@ DATABASE SCHEMA (table 'tickets'):
 
 CRITICAL BUSINESS & QUERY RULES:
 1. CONCEPT NOTE DATES:
-   - "Concept Note Creation Date" or "Creation Date" or "Created Date" maps STRICTLY to 'concept_note_creation_date'.
+   - "Concept Note from Business Date" or "Concept from Business" maps STRICTLY to 'concept_note_from_business_date'.
    - "Concept Note to KSL Date" or "Concept Note Date" or "Concept Note shared with KSL" maps STRICTLY to 'concept_note_to_ksl_date'.
-
+   
 2. RESPONSIBLE PARTY:
    - "Nagad responsible" or "items with Nagad" -> filter { column: "responsible_party", operator: "eq", value: "Nagad" }.
    - "KonaSL responsible" or "items with KonaSL / KSL" -> filter { column: "responsible_party", operator: "eq", value: "KonaSL" }.
