@@ -71,7 +71,7 @@ const FILTER_FIELD_OPTIONS: { key: FilterField; label: string; type: "text" | "s
   { key: "notes", label: "Remarks", type: "text" },
   { key: "isRoadmapActivity", label: "Roadmap Activity", type: "select" },
   { key: "commercialStatus", label: "Commercial Status", type: "select" },
-  { key: "createdAt", label: "Concept Note Creation Date", type: "date" },
+  { key: "createdAt", label: "Concept Note from Business Date", type: "date" },
   { key: "conceptNoteDate", label: "Concept Note to KSL Date", type: "date" },
   { key: "brdCreationDate", label: "BRD Creation Date", type: "date" },
   { key: "brdApprovalDate", label: "BRD Approval Date", type: "date" },
@@ -777,7 +777,7 @@ export default function ListView({
                 <SortTh col="responsibleParty" label="Currently Responsible" width="w-32" />
                 <SortTh col="functionalOwner" label="Functional Owner" width="w-48" />
                 <SortTh col="currentStage" label="Stage" width="w-40" />
-                <SortTh col="createdAt" label="Concept Creation" width="w-36" />
+                <SortTh col="createdAt" label="Concept from Business" width="w-36" />
                 <SortTh col="conceptNoteDate" label="Concept to KSL" width="w-36" />
                 <SortTh col="brdCreationDate" label="BRD Creation" width="w-32" />
                 <SortTh col="brdApprovalDate" label="BRD Approval" width="w-32" />
