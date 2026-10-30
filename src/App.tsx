@@ -2056,14 +2056,7 @@ const createdAt = parseExcelDate(
                       Deselect All
                     </button>
                   </div>
-                </div>
-
-                <div className="p-2.5 bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-white/5 rounded-xl mb-2.5 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                  <span className="text-[11px] text-slate-600 dark:text-zinc-300 font-medium">
-                    <b>SL</b> is always locked as the first column in the spreadsheet.
-                  </span>
-                </div>
+                </div>  
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                   {EXPORT_AVAILABLE_COLUMNS.map((col) => {
