@@ -1267,7 +1267,7 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-500 dark:text-zinc-500 block leading-tight">SPD Tracker</span>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-400 block leading-tight">SPD Tracker</span>
               </div>
             </div>
 
@@ -1305,7 +1305,7 @@ export default function App() {
                     <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                   </svg>
                   <input
-                    className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-orange-500 transition-colors"
+                    className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-orange-500 transition-colors"
                     placeholder="Search…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}

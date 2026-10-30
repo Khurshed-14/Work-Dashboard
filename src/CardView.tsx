@@ -176,7 +176,7 @@ function CompactTicketCard({
 
       <div className="p-3 flex-1 flex flex-col justify-between">
         <div>
-          {/* Top Row: Select Checkbox (only when active), Stage pill & Ticket ID */}
+          {/* Top Row: Checkbox, Stage pill & Ticket ID */}
           <div className="flex items-center justify-between gap-1.5 mb-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               {isSelectionActive && (
@@ -199,7 +199,7 @@ function CompactTicketCard({
               </span>
             </div>
 
-            <span className="font-mono text-[13px] text-blue-900 dark:text-zinc-500 flex-shrink-0 font-bold">
+            <span className="font-mono text-[13px] text-blue-900 dark:text-zinc-400 flex-shrink-0 font-bold">
               {t.ticketId}
             </span>
           </div>
@@ -234,15 +234,15 @@ function CompactTicketCard({
           </div>
         </div>
 
-        {/* Footer date activity & Gantt */}
+        {/* Footer date activity & Remarks */}
         <div>
           <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100 dark:border-white/5">
-            <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">
+            <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate font-bold">
               {activity}
             </span>
             <div className="flex items-center gap-1.5 flex-shrink-0">
               {age !== null && (
-                <span className="text-[9px] text-slate-400 dark:text-zinc-500 tabular-nums">
+                <span className="text-[9px] text-slate-500 dark:text-zinc-400 tabular-nums font-bold px-1 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">
                   {age === 0 ? "today" : `${age}d`}
                 </span>
               )}
@@ -253,18 +253,25 @@ function CompactTicketCard({
                   onOpenGantt(t);
                 }}
                 title="View Gantt Chart"
-                className="flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                className="flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-black-200 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
               >
                 Gantt
               </button>
             </div>
           </div>
 
-          {t.notes && (
-            <p className="mt-1.5 text-[9.5px] text-slate-400 dark:text-zinc-500 line-clamp-1 border-t border-slate-100 dark:border-white/5 pt-1">
-              {t.notes}
-            </p>
-          )}
+          {/* Remarks Footer: Shows remarks text or 'No remarks' label */}
+          <div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-white/5">
+            {t.notes && t.notes.trim() ? (
+              <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 line-clamp-1 font-bold">
+                {t.notes}
+              </p>
+            ) : (
+              <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 font-bold italic">
+                No remarks
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -290,32 +297,31 @@ export default function CardView({
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; ticket: Ticket } | null>(null);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
-  // Close context menu on any global click or Esc
   useEffect(() => {
-  const handleCloseMenu = () => setContextMenu(null);
+    const handleCloseMenu = () => setContextMenu(null);
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      if (contextMenu) {
-        setContextMenu(null);
-      } else if (showBatchDeleteConfirm) {
-        setShowBatchDeleteConfirm(false);
-      } else if (isSelectionActive) {
-        handleExitSelection();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (contextMenu) {
+          setContextMenu(null);
+        } else if (showBatchDeleteConfirm) {
+          setShowBatchDeleteConfirm(false);
+        } else if (isSelectionActive) {
+          handleExitSelection();
+        }
       }
-    }
-  };
+    };
 
-  window.addEventListener("click", handleCloseMenu);
-  window.addEventListener("scroll", handleCloseMenu, true);
-  window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("click", handleCloseMenu);
+    window.addEventListener("scroll", handleCloseMenu, true);
+    window.addEventListener("keydown", handleKeyDown);
 
-  return () => {
-    window.removeEventListener("click", handleCloseMenu);
-    window.removeEventListener("scroll", handleCloseMenu, true);
-    window.removeEventListener("keydown", handleKeyDown);
-  };
-}, [contextMenu, showBatchDeleteConfirm, isSelectionActive]);
+    return () => {
+      window.removeEventListener("click", handleCloseMenu);
+      window.removeEventListener("scroll", handleCloseMenu, true);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [contextMenu, showBatchDeleteConfirm, isSelectionActive]);
 
   const stageCounts = useMemo(() => {
     return STAGES.reduce<Record<string, number>>((acc, s) => {
@@ -381,7 +387,6 @@ export default function CardView({
     e.preventDefault();
     e.stopPropagation();
 
-    // Clamp coordinates to prevent clipping viewport
     const x = Math.min(e.clientX, window.innerWidth - 170);
     const y = Math.min(e.clientY, window.innerHeight - 110);
 
@@ -476,7 +481,7 @@ export default function CardView({
           </div>
         </div>
 
-        {/* Selection Toolbar (Appears only after right-clicking a card and choosing Select) */}
+        {/* Selection Toolbar */}
         {!readOnly && isSelectionActive && (
           <div className="flex-shrink-0 bg-orange-50 dark:bg-orange-950/40 border-b border-orange-200 dark:border-orange-900/50 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 shadow-xs animate-in slide-in-from-top-2 duration-150">
             <div className="flex items-center gap-2.5">
@@ -522,76 +527,76 @@ export default function CardView({
         )}
 
         {/* Scrollable Month-Grouped Cards View */}
-       <div ref={setScrollContainerNode} className="flex-1 overflow-y-auto px-4 sm:px-6 pb-6">
-  {stageFilteredTickets.length === 0 ? (
-    <div className="h-full flex items-center justify-center text-slate-400 dark:text-zinc-600 text-xs sm:text-sm">
-      No tickets found for this stage.
-    </div>
-  ) : (
-    <div>
-      {monthGroups.map(({ key, label, tickets: groupTickets }, groupIdx) => (
-        <div key={key} className={groupIdx === 0 ? "mb-6" : "my-6"}>
-          {/* Sticky Month group header - Docks flush with zero gap */}
-          <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                {label}
-              </h2>
+        <div ref={setScrollContainerNode} className="flex-1 overflow-y-auto px-4 sm:px-6 pb-6">
+          {stageFilteredTickets.length === 0 ? (
+            <div className="h-full flex items-center justify-center text-slate-400 dark:text-zinc-600 text-xs sm:text-sm">
+              No tickets found for this stage.
             </div>
+          ) : (
+            <div>
+              {monthGroups.map(({ key, label, tickets: groupTickets }, groupIdx) => (
+                <div key={key} className={groupIdx === 0 ? "mb-6" : "my-6"}>
+                  {/* Sticky Month group header */}
+                  <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                        {label}
+                      </h2>
+                    </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-full">
-                {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
-              </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-full">
+                        {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
+                      </span>
 
-              {onExportMonth && (
-                <button
-                  type="button"
-                  onClick={() => onExportMonth(groupTickets)}
-                  title={`Export ${label} tickets to Excel`}
-                  className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
-                >
-                  <svg
-                    width="11"
-                    height="11"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                  <span>Export</span>
-                </button>
-              )}
+                      {onExportMonth && (
+                        <button
+                          type="button"
+                          onClick={() => onExportMonth(groupTickets)}
+                          title={`Export ${label} tickets to Excel`}
+                          className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
+                        >
+                          <svg
+                            width="11"
+                            height="11"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                          </svg>
+                          <span>Export</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Cards Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 pt-3">
+                    {groupTickets.map((t) => (
+                      <CompactTicketCard
+                        key={t.id}
+                        t={t}
+                        scrollContainer={scrollContainerNode}
+                        isSelected={selectedIds.has(t.id)}
+                        isSelectionActive={isSelectionActive}
+                        onContextMenu={handleCardContextMenu}
+                        onToggleSelect={() => toggleSelect(t.id)}
+                        onOpen={() => onOpen(t)}
+                        onOpenGantt={() => onOpenGantt(t)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-
-          {/* Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 pt-3">
-            {groupTickets.map((t) => (
-              <CompactTicketCard
-                key={t.id}
-                t={t}
-                scrollContainer={scrollContainerNode}
-                isSelected={selectedIds.has(t.id)}
-                isSelectionActive={isSelectionActive}
-                onContextMenu={handleCardContextMenu}
-                onToggleSelect={() => toggleSelect(t.id)}
-                onOpen={() => onOpen(t)}
-                onOpenGantt={() => onOpenGantt(t)}
-              />
-            ))}
-          </div>
+          )}
         </div>
-      ))}
-    </div>
-  )}
-</div>
       </div>
 
       {/* Right-Click Context Menu */}
@@ -689,13 +694,15 @@ export default function CardView({
         </div>
       )}
 
-      {/* Right Sidebar for Stage Filter */}
+      {/* Right Sidebar for Stage Filter (Solid dark colors in dark mode) */}
       <aside
         style={{
           transition: "width 300ms cubic-bezier(0.16, 1, 0.3, 1)",
         }}
-        className={`relative flex-shrink-0 h-full border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900/90 z-20 select-none ${
-          isSidebarOpen ? "w-52 sm:w-60" : "w-10 hover:bg-slate-50 dark:hover:bg-zinc-850 cursor-pointer"
+        className={`relative flex-shrink-0 h-full border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900 z-20 select-none ${
+          isSidebarOpen
+            ? "w-52 sm:w-60"
+            : "w-10 bg-white hover:bg-slate-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 cursor-pointer"
         }`}
         onClick={() => {
           if (!isSidebarOpen) setIsSidebarOpen(true);
