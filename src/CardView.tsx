@@ -522,76 +522,76 @@ export default function CardView({
         )}
 
         {/* Scrollable Month-Grouped Cards View */}
-        <div ref={setScrollContainerNode} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4">
-          {stageFilteredTickets.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-slate-400 dark:text-zinc-600 text-xs sm:text-sm">
-              No tickets found for this stage.
+       <div ref={setScrollContainerNode} className="flex-1 overflow-y-auto px-4 sm:px-6 pb-6">
+  {stageFilteredTickets.length === 0 ? (
+    <div className="h-full flex items-center justify-center text-slate-400 dark:text-zinc-600 text-xs sm:text-sm">
+      No tickets found for this stage.
+    </div>
+  ) : (
+    <div>
+      {monthGroups.map(({ key, label, tickets: groupTickets }, groupIdx) => (
+        <div key={key} className={groupIdx === 0 ? "mb-6" : "my-6"}>
+          {/* Sticky Month group header - Docks flush with zero gap */}
+          <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
+            <div className="flex items-center gap-2">
+              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                {label}
+              </h2>
             </div>
-          ) : (
-            <div className="space-y-6">
-              {monthGroups.map(({ key, label, tickets: groupTickets }) => (
-                <div key={key} className="space-y-2.5">
-                  {/* Month group header */}
-                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/80 dark:border-white/10">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                        {label}
-                      </h2>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-full">
-                        {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
-                      </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-full">
+                {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
+              </span>
 
-                      {onExportMonth && (
-                        <button
-                          type="button"
-                          onClick={() => onExportMonth(groupTickets)}
-                          title={`Export ${label} tickets to Excel`}
-                          className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
-                        >
-                          <svg
-                            width="11"
-                            height="11"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="7 10 12 15 17 10" />
-                            <line x1="12" y1="15" x2="12" y2="3" />
-                          </svg>
-                          <span>Export</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Cards Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5">
-                    {groupTickets.map((t) => (
-                      <CompactTicketCard
-                        key={t.id}
-                        t={t}
-                        scrollContainer={scrollContainerNode}
-                        isSelected={selectedIds.has(t.id)}
-                        isSelectionActive={isSelectionActive}
-                        onContextMenu={handleCardContextMenu}
-                        onToggleSelect={() => toggleSelect(t.id)}
-                        onOpen={() => onOpen(t)}
-                        onOpenGantt={() => onOpenGantt(t)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
+              {onExportMonth && (
+                <button
+                  type="button"
+                  onClick={() => onExportMonth(groupTickets)}
+                  title={`Export ${label} tickets to Excel`}
+                  className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
+                >
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Export</span>
+                </button>
+              )}
             </div>
-          )}
+          </div>
+
+          {/* Cards Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 pt-3">
+            {groupTickets.map((t) => (
+              <CompactTicketCard
+                key={t.id}
+                t={t}
+                scrollContainer={scrollContainerNode}
+                isSelected={selectedIds.has(t.id)}
+                isSelectionActive={isSelectionActive}
+                onContextMenu={handleCardContextMenu}
+                onToggleSelect={() => toggleSelect(t.id)}
+                onOpen={() => onOpen(t)}
+                onOpenGantt={() => onOpenGantt(t)}
+              />
+            ))}
+          </div>
         </div>
+      ))}
+    </div>
+  )}
+</div>
       </div>
 
       {/* Right-Click Context Menu */}
