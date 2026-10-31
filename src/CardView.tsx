@@ -579,7 +579,7 @@ export default function CardView({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800/80 px-2 py-0.5 rounded-full">
+                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-200 bg-gray-200 dark:bg-gray-800/80 px-2 py-0.5 rounded-full">
                         {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
                       </span>
 
