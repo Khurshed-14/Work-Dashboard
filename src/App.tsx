@@ -1380,7 +1380,7 @@ const createdAt = parseExcelDate(
         className="w-3.5 h-3.5 object-contain flex-shrink-0"
       />
     )}
-    <span className="hidden sm:inline">Fetch from Jira</span>
+    <span className="hidden sm:inline">Fetch</span>
     <span className="sm:hidden">Jira</span>
   </button>
 )}
