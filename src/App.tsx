@@ -1359,26 +1359,31 @@ const createdAt = parseExcelDate(
             )}
 
             {/* Fetch Recent 20 from Jira Button */}
-            {appConfig.enable_jira_fetch && !isViewer && (
-              <button
-                type="button"
-                onClick={handleSyncRecentJira}
-                disabled={isSyncingJira}
-                title="Fetch recent 20 tickets from Jira and set Concept Note Date"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900/40 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-              >
-                {isSyncingJira ? (
-                  <svg className="animate-spin w-3 h-3 text-blue-600" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
-                    <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
-                  </svg>
-                ) : (
-                  <span className="font-bold text-[11px]">J</span>
-                )}
-                <span className="hidden sm:inline">Fetch from Jira</span>
-                <span className="sm:hidden">Jira</span>
-              </button>
-            )}
+            {/* Fetch Recent 20 from Jira Button */}
+{appConfig.enable_jira_fetch && !isViewer && (
+  <button
+    type="button"
+    onClick={handleSyncRecentJira}
+    disabled={isSyncingJira}
+    title="Fetch recent 20 tickets from Jira and set Concept Note Date"
+    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900/40 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+  >
+    {isSyncingJira ? (
+      <svg className="animate-spin w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
+        <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+      </svg>
+    ) : (
+      <img
+        src="/jira-logo.svg"
+        alt="Jira"
+        className="w-3.5 h-3.5 object-contain flex-shrink-0"
+      />
+    )}
+    <span className="hidden sm:inline">Fetch from Jira</span>
+    <span className="sm:hidden">Jira</span>
+  </button>
+)}
 
             {/* Notification Bell Popover (Placed directly to the left of the theme toggle) */}
             <div className="relative" ref={notifDropdownRef}>
