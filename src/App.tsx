@@ -1789,14 +1789,15 @@ const createdAt = parseExcelDate(
         />
       ) : tab === "home" ? (
         <CardView 
-          tickets={displayedTickets} 
-          readOnly={isViewer}
-          onOpen={(t) => setEditingTicket(t)} 
-          onOpenGantt={(t) => setGanttTicket(t)} 
-          onDeleteAll={() => setShowClearConfirm(true)}
-          onDeleteSelected={handleBatchDelete}
-          onExportMonth={handleExportMonth}
-        />
+  tickets={displayedTickets} 
+  readOnly={isViewer}
+  onOpen={(t) => setEditingTicket(t)} 
+  onOpenGantt={(t) => setGanttTicket(t)} 
+  onDeleteAll={() => setShowClearConfirm(true)}
+  onDeleteSelected={handleBatchDelete}
+  onExportMonth={handleExportMonth}
+  onExportSelected={handleExportMonth} // <-- Passes selected tickets to the export modal
+/>
       ) : tab === "board" ? (
         <BoardView 
           tickets={displayedTickets} 

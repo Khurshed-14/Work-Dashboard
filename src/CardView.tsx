@@ -10,6 +10,7 @@ interface Props {
   onDeleteAll?: () => void;
   onDeleteSelected?: (ids: string[]) => void;
   onExportMonth?: (tickets: Ticket[]) => void;
+  onExportSelected?: (tickets: Ticket[]) => void;
 }
 
 const MONTH_NAMES = [
@@ -58,7 +59,6 @@ function lastActivity(t: Ticket): string {
       ? `KSL target ${formatDateShort(t.kslReleaseDate)}`
       : `KSL rel. ${formatDateShort(t.kslReleaseDate)}`;
   }
-  
 
   const last = t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
   if (last) {
@@ -75,9 +75,6 @@ function lastActivity(t: Ticket): string {
   }
   if (t.createdAt && t.createdAt !== "N/A") {
     return `Created ${formatDateShort(t.createdAt)}`;
-  }
-  if (t.createdAt && t.createdAt !== "N/A") {
-    return `Concept from Business ${formatDateShort(t.createdAt)}`;
   }
   return "No activity yet";
 }
@@ -263,7 +260,6 @@ function CompactTicketCard({
             </div>
           </div>
 
-          {/* Remarks Footer: Shows remarks text or 'No remarks' label */}
           <div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-white/5">
             {t.notes && t.notes.trim() ? (
               <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 line-clamp-1 font-bold">
@@ -289,6 +285,7 @@ export default function CardView({
   onDeleteAll,
   onDeleteSelected,
   onExportMonth,
+  onExportSelected,
 }: Props) {
   const [selectedStage, setSelectedStage] = useState<Stage | "All">("All");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -386,12 +383,11 @@ export default function CardView({
   };
 
   const handleCardContextMenu = (e: React.MouseEvent, ticket: Ticket) => {
-    if (readOnly) return;
     e.preventDefault();
     e.stopPropagation();
 
-    const x = Math.min(e.clientX, window.innerWidth - 170);
-    const y = Math.min(e.clientY, window.innerHeight - 110);
+    const x = Math.min(e.clientX, window.innerWidth - 175);
+    const y = Math.min(e.clientY, window.innerHeight - 150);
 
     setContextMenu({ x, y, ticket });
   };
@@ -407,6 +403,20 @@ export default function CardView({
       }
       return next;
     });
+    setContextMenu(null);
+  };
+
+  const handleContextMenuExport = (ticket: Ticket) => {
+    if (!onExportSelected) return;
+
+    let targetTickets: Ticket[];
+    if (selectedIds.has(ticket.id) && selectedIds.size > 0) {
+      targetTickets = tickets.filter((t) => selectedIds.has(t.id));
+    } else {
+      targetTickets = [ticket];
+    }
+
+    onExportSelected(targetTickets);
     setContextMenu(null);
   };
 
@@ -485,10 +495,9 @@ export default function CardView({
         </div>
 
         {/* Selection Toolbar */}
-        {!readOnly && isSelectionActive && (
+        {isSelectionActive && (
           <div className="flex-shrink-0 bg-orange-50 dark:bg-orange-950/40 border-b border-orange-200 dark:border-orange-900/50 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 shadow-xs animate-in slide-in-from-top-2 duration-150">
             <div className="flex items-center gap-2.5">
-              <span className="w-2 h-2 rounded-full bg-orange-600 dark:bg-orange-400" />
               <span className="text-xs font-semibold text-orange-950 dark:text-orange-200">
                 {selectedIds.size} of {stageFilteredTickets.length} selected
               </span>
@@ -503,6 +512,25 @@ export default function CardView({
             </div>
 
             <div className="flex items-center gap-2">
+              {onExportSelected && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const toExport = tickets.filter((t) => selectedIds.has(t.id));
+                    if (toExport.length > 0) onExportSelected(toExport);
+                  }}
+                  disabled={selectedIds.size === 0}
+                  className="px-2.5 py-1 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-white/10 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Export ({selectedIds.size})</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleExitSelection}
@@ -510,21 +538,24 @@ export default function CardView({
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={() => setShowBatchDeleteConfirm(true)}
-                disabled={selectedIds.size === 0}
-                className="px-3 py-1 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg shadow-xs shadow-rose-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 6h18" />
-                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                  <line x1="10" y1="11" x2="10" y2="17" />
-                  <line x1="14" y1="11" x2="14" y2="17" />
-                </svg>
-                <span>Delete Selected ({selectedIds.size})</span>
-              </button>
+
+              {!readOnly && onDeleteSelected && (
+                <button
+                  type="button"
+                  onClick={() => setShowBatchDeleteConfirm(true)}
+                  disabled={selectedIds.size === 0}
+                  className="px-3 py-1 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg shadow-xs shadow-rose-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18" />
+                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    <line x1="10" y1="11" x2="10" y2="17" />
+                    <line x1="14" y1="11" x2="14" y2="17" />
+                  </svg>
+                  <span>Delete Selected ({selectedIds.size})</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -607,7 +638,7 @@ export default function CardView({
         <div
           style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 min-w-[140px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/15 rounded-xl shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-100"
+          className="fixed z-50 min-w-[150px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/15 rounded-xl shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-100"
         >
           <div className="px-3 py-1 text-[10px] font-mono font-bold text-slate-400 dark:text-zinc-500 border-b border-slate-100 dark:border-white/5 truncate">
             {contextMenu.ticket.ticketId}
@@ -624,6 +655,24 @@ export default function CardView({
             </svg>
             <span>{selectedIds.has(contextMenu.ticket.id) ? "Deselect" : "Select"}</span>
           </button>
+
+          {/* Export via right-click option */}
+          {onExportSelected && (
+            <button
+              type="button"
+              onClick={() => handleContextMenuExport(contextMenu.ticket)}
+              className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-zinc-200 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 dark:hover:text-orange-400 flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>
+                Export {selectedIds.has(contextMenu.ticket.id) && selectedIds.size > 1 ? `(${selectedIds.size})` : ""}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -697,7 +746,7 @@ export default function CardView({
         </div>
       )}
 
-      {/* Right Sidebar for Stage Filter (Solid dark colors in dark mode) */}
+      {/* Right Sidebar for Stage Filter */}
       <aside
         style={{
           transition: "width 300ms cubic-bezier(0.16, 1, 0.3, 1)",
@@ -817,35 +866,35 @@ export default function CardView({
 
               return (
                 <button
-  type="button"
-  key={s}
-  onClick={() => setSelectedStage(s)}
-  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
-    isSelected
-      ? "bg-orange-500 text-white font-bold shadow-xs"
-      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
-  }`}
->
-  <div className="flex items-center gap-2 min-w-0 mr-1.5 flex-1">
-    <span
-      className={`w-2 h-2 rounded-full flex-shrink-0 ${
-        isSelected ? "bg-white" : meta.dotColor
-      }`}
-    />
-    <span className="truncate">{s}</span>
-  </div>
-  <span
-    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums font-mono flex-shrink-0 ${
-      isSelected
-        ? "bg-white/20 text-white font-bold"
-        : count >= 0
-        ? "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
-        : "text-slate-400 dark:text-zinc-600"
-    }`}
-  >
-    {count}
-  </span>
-</button>
+                  type="button"
+                  key={s}
+                  onClick={() => setSelectedStage(s)}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
+                    isSelected
+                      ? "bg-orange-500 text-white font-bold shadow-xs"
+                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 mr-1.5 flex-1">
+                    <span
+                      className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                        isSelected ? "bg-white" : meta.dotColor
+                      }`}
+                    />
+                    <span className="truncate">{s}</span>
+                  </div>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums font-mono flex-shrink-0 ${
+                      isSelected
+                        ? "bg-white/20 text-white font-bold"
+                        : count >= 0
+                        ? "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
+                        : "text-slate-400 dark:text-zinc-600"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
               );
             })}
           </div>
