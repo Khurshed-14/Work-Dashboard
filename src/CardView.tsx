@@ -482,10 +482,10 @@ export default function CardView({
     <div className="flex-1 flex h-full overflow-hidden bg-slate-50 dark:bg-zinc-950 relative">
       {/* Main card list area */}
       <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
-        {/* Top bar */}
+ {/* Top bar */}
         <div className="flex-shrink-0 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-slate-200/80 dark:border-white/8 bg-white dark:bg-zinc-950 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-700 dark:text-zinc-300">
+            <span className="text-xs sm:text-sm font-bold text-slate-700 dark:text-zinc-300">
               Concept Note Schedule
             </span>
             {selectedStage !== "All" && (
@@ -634,13 +634,13 @@ export default function CardView({
               {monthGroups.map(
                 ({ key, label, tickets: groupTickets }, groupIdx) => (
                   <div key={key} className={groupIdx === 0 ? "mb-6" : "my-6"}>
-                    {/* Sticky Month group header */}
-                    <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                          {label}
-                        </h2>
-                      </div>
+{/* Sticky Month group header */}
+                  <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">
+                        {label}
+                      </h2>
+                    </div>
 
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-200 bg-gray-200 dark:bg-gray-800/80 px-2 py-0.5 rounded-full">
