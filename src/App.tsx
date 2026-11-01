@@ -1,6 +1,12 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import * as XLSX from "xlsx";
-import { Ticket, Stage, CommercialEntry, CommercialStatus, ResponsibleParty } from "./types";
+import {
+  Ticket,
+  Stage,
+  CommercialEntry,
+  CommercialStatus,
+  ResponsibleParty,
+} from "./types";
 import { deriveStage, deriveResponsibleParty } from "./utils";
 import BoardView from "./BoardView";
 import CardView from "./CardView";
@@ -25,7 +31,11 @@ import {
   subscribeToTickets,
 } from "./ticketService";
 import { fetchRecentJiraTickets, normalizeJiraKey } from "./jiraService";
-import { fetchAppConfig, subscribeToAppConfig, AppConfig } from "./configService";
+import {
+  fetchAppConfig,
+  subscribeToAppConfig,
+  AppConfig,
+} from "./configService";
 
 const THEME_KEY = "ngn-theme";
 
@@ -38,18 +48,30 @@ function getTodayString(): string {
 }
 
 const MONTH_MAP: Record<string, string> = {
-  jan: "01", january: "01",
-  feb: "02", february: "02",
-  mar: "03", march: "03",
-  apr: "04", april: "04",
+  jan: "01",
+  january: "01",
+  feb: "02",
+  february: "02",
+  mar: "03",
+  march: "03",
+  apr: "04",
+  april: "04",
   may: "05",
-  jun: "06", june: "06",
-  jul: "07", july: "07",
-  aug: "08", august: "08",
-  sep: "09", sept: "09", september: "09",
-  oct: "10", october: "10",
-  nov: "11", november: "11",
-  dec: "12", december: "12",
+  jun: "06",
+  june: "06",
+  jul: "07",
+  july: "07",
+  aug: "08",
+  august: "08",
+  sep: "09",
+  sept: "09",
+  september: "09",
+  oct: "10",
+  october: "10",
+  nov: "11",
+  november: "11",
+  dec: "12",
+  december: "12",
 };
 
 export function parseExcelDate(val: any): string {
@@ -63,7 +85,8 @@ export function parseExcelDate(val: any): string {
   }
 
   const s = String(val).trim();
-  if (!s || s === "—" || s === "-" || s === "null" || s === "undefined") return "";
+  if (!s || s === "—" || s === "-" || s === "null" || s === "undefined")
+    return "";
 
   if (s.toUpperCase() === "N/A" || s.toUpperCase() === "NA") {
     return "N/A";
@@ -77,7 +100,10 @@ export function parseExcelDate(val: any): string {
     return `${y}-${m}-${d}`;
   }
 
-  if (typeof val === "number" || (!isNaN(Number(s)) && !s.includes("-") && !s.includes("/"))) {
+  if (
+    typeof val === "number" ||
+    (!isNaN(Number(s)) && !s.includes("-") && !s.includes("/"))
+  ) {
     const num = Number(val);
     try {
       if (XLSX.SSF && typeof XLSX.SSF.parse_date_code === "function") {
@@ -152,7 +178,7 @@ export function parseExcelDate(val: any): string {
 function parseCommercialEntries(
   historyStr?: string,
   statusStr?: string,
-  dateVal?: any
+  dateVal?: any,
 ): CommercialEntry[] {
   const entries: CommercialEntry[] = [];
 
@@ -207,15 +233,60 @@ interface DuePromptState {
   dueDate: string;
 }
 
-const NAV_ITEMS: { key: Tab; label: string; icon: string; description: string }[] = [
-  { key: "home", label: "Home", icon: "⊞", description: "Overview and sorted ticket cards" },
-  { key: "board", label: "Board", icon: "⋮⋮", description: "Kanban workflow stages and transitions" },
-  { key: "records", label: "Records", icon: "≡", description: "Spreadsheet grid and advanced filtering" },
-  { key: "roadmap", label: "Roadmap", icon: "⚑", description: "Selected roadmap activities and milestones" },
-  { key: "multigantt", label: "Multi Gantt", icon: "▤", description: "Compare multiple ticket timelines on one canvas" },
-  { key: "releases", label: "Release Dates", icon: "◷", description: "Upcoming delivery pipeline from KonaSL" },
-  { key: "calendar", label: "Calendar", icon: "▦", description: "Monthly schedule and go-live timelines" },
-  { key: "chat", label: "AI Assistant", icon: "✦", description: "Query tickets with Gemini natural language" },
+const NAV_ITEMS: {
+  key: Tab;
+  label: string;
+  icon: string;
+  description: string;
+}[] = [
+  {
+    key: "home",
+    label: "Home",
+    icon: "⊞",
+    description: "Overview and sorted ticket cards",
+  },
+  {
+    key: "board",
+    label: "Board",
+    icon: "⋮⋮",
+    description: "Kanban workflow stages and transitions",
+  },
+  {
+    key: "records",
+    label: "Records",
+    icon: "≡",
+    description: "Spreadsheet grid and advanced filtering",
+  },
+  {
+    key: "roadmap",
+    label: "Roadmap",
+    icon: "⚑",
+    description: "Selected roadmap activities and milestones",
+  },
+  {
+    key: "multigantt",
+    label: "Multi Gantt",
+    icon: "▤",
+    description: "Compare multiple ticket timelines on one canvas",
+  },
+  {
+    key: "releases",
+    label: "Release Dates",
+    icon: "◷",
+    description: "Upcoming delivery pipeline from KonaSL",
+  },
+  {
+    key: "calendar",
+    label: "Calendar",
+    icon: "▦",
+    description: "Monthly schedule and go-live timelines",
+  },
+  {
+    key: "chat",
+    label: "AI Assistant",
+    icon: "✦",
+    description: "Query tickets with Gemini natural language",
+  },
 ];
 
 interface ExportColumnOption {
@@ -227,23 +298,57 @@ interface ExportColumnOption {
 const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
   { key: "ticketId", label: "Ticket ID", getValue: (t) => t.ticketId },
   { key: "title", label: "Title", getValue: (t) => t.title },
-  { key: "responsibleParty", label: "Responsible Party", getValue: (t) => t.responsibleParty || "Unassigned" },
-  { key: "functionalOwner", label: "Requirement Functional Owner", getValue: (t) => t.functionalOwner || "" },
-  { key: "currentStage", label: "Current Stage", getValue: (t) => t.currentStage },
-  { key: "isRoadmapActivity", label: "Roadmap Activity", getValue: (t) => (t.isRoadmapActivity ? "Yes" : "No") },
-  { key: "createdAt", label: "Concept Note from Business Date", getValue: (t) => t.createdAt || "" }, // <-- Updated label
-  { key: "conceptNoteDate", label: "Concept Note to KSL Date", getValue: (t) => t.conceptNoteDate || "" },
-  { key: "brdCreationDate", label: "BRD Creation Date (KSL)", getValue: (t) => t.brdCreationDate || "" },
-  { key: "brdApprovalDate", label: "BRD Approval Date (Nagad)", getValue: (t) => t.brdApprovalDate || "" },
+  {
+    key: "responsibleParty",
+    label: "Responsible Party",
+    getValue: (t) => t.responsibleParty || "Unassigned",
+  },
+  {
+    key: "functionalOwner",
+    label: "Requirement Functional Owner",
+    getValue: (t) => t.functionalOwner || "",
+  },
+  {
+    key: "currentStage",
+    label: "Current Stage",
+    getValue: (t) => t.currentStage,
+  },
+  {
+    key: "isRoadmapActivity",
+    label: "Roadmap Activity",
+    getValue: (t) => (t.isRoadmapActivity ? "Yes" : "No"),
+  },
+  {
+    key: "createdAt",
+    label: "Concept Note from Business Date",
+    getValue: (t) => t.createdAt || "",
+  }, // <-- Updated label
+  {
+    key: "conceptNoteDate",
+    label: "Concept Note to KSL Date",
+    getValue: (t) => t.conceptNoteDate || "",
+  },
+  {
+    key: "brdCreationDate",
+    label: "BRD Creation Date (KSL)",
+    getValue: (t) => t.brdCreationDate || "",
+  },
+  {
+    key: "brdApprovalDate",
+    label: "BRD Approval Date (Nagad)",
+    getValue: (t) => t.brdApprovalDate || "",
+  },
   {
     key: "commercialStatus",
     label: "Commercial Status",
-    getValue: (t) => t.commercialApprovalLog[t.commercialApprovalLog.length - 1]?.status || "",
+    getValue: (t) =>
+      t.commercialApprovalLog[t.commercialApprovalLog.length - 1]?.status || "",
   },
   {
     key: "commercialDate",
     label: "Commercial Date",
-    getValue: (t) => t.commercialApprovalLog[t.commercialApprovalLog.length - 1]?.date || "",
+    getValue: (t) =>
+      t.commercialApprovalLog[t.commercialApprovalLog.length - 1]?.date || "",
   },
   {
     key: "commercialHistory",
@@ -253,12 +358,32 @@ const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
         .map((e) => `[${e.date}] ${e.status}${e.note ? `: ${e.note}` : ""}`)
         .join(" | "),
   },
-  { key: "kslReleaseDate", label: "Release from KSL", getValue: (t) => t.kslReleaseDate || "" },
-  { key: "stagingDate", label: "Staging Date", getValue: (t) => t.stagingDate || "" },
-  { key: "qaStartDate", label: "QA Start Date", getValue: (t) => t.qaStartDate || "" },
-  { key: "qaDate", label: "QA Completion Date", getValue: (t) => t.qaDate || "" },
+  {
+    key: "kslReleaseDate",
+    label: "Release from KSL",
+    getValue: (t) => t.kslReleaseDate || "",
+  },
+  {
+    key: "stagingDate",
+    label: "Staging Date",
+    getValue: (t) => t.stagingDate || "",
+  },
+  {
+    key: "qaStartDate",
+    label: "QA Start Date",
+    getValue: (t) => t.qaStartDate || "",
+  },
+  {
+    key: "qaDate",
+    label: "QA Completion Date",
+    getValue: (t) => t.qaDate || "",
+  },
   { key: "uatDate", label: "UAT Date", getValue: (t) => t.uatDate || "" },
-  { key: "goLiveDate", label: "Go-Live Date", getValue: (t) => t.goLiveDate || "" },
+  {
+    key: "goLiveDate",
+    label: "Go-Live Date",
+    getValue: (t) => t.goLiveDate || "",
+  },
   { key: "notes", label: "Remarks", getValue: (t) => t.notes || "" },
 ];
 
@@ -287,18 +412,24 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [search, setSearch] = useState("");
   const [roadmapOnlyFilter, setRoadmapOnlyFilter] = useState(false);
-  const [editingTicket, setEditingTicket] = useState<Ticket | null | undefined>(undefined);
+  const [editingTicket, setEditingTicket] = useState<Ticket | null | undefined>(
+    undefined,
+  );
   const [ganttTicket, setGanttTicket] = useState<Ticket | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showClearRoadmapConfirm, setShowClearRoadmapConfirm] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
 
-  const [exportScope, setExportScope] = useState<"all" | "roadmap" | "selected">("all");
-  const [exportSelectedTicketIds, setExportSelectedTicketIds] = useState<string[]>([]);
-  const [exportSelectedFieldKeys, setExportSelectedFieldKeys] = useState<string[]>(() =>
-    EXPORT_AVAILABLE_COLUMNS.map((c) => c.key)
-  );
+  const [exportScope, setExportScope] = useState<
+    "all" | "roadmap" | "selected"
+  >("all");
+  const [exportSelectedTicketIds, setExportSelectedTicketIds] = useState<
+    string[]
+  >([]);
+  const [exportSelectedFieldKeys, setExportSelectedFieldKeys] = useState<
+    string[]
+  >(() => EXPORT_AVAILABLE_COLUMNS.map((c) => c.key));
   const [exportTicketSearch, setExportTicketSearch] = useState("");
 
   // Notification Bell Popover & Due Milestones State
@@ -347,7 +478,9 @@ export default function App() {
     setIsLoading(true);
     fetchTickets()
       .then((data) => setTickets(data))
-      .catch((err) => alert(`Error loading tickets from Supabase: ${err.message}`));
+      .catch((err) =>
+        alert(`Error loading tickets from Supabase: ${err.message}`),
+      );
     setIsLoading(false);
 
     const ticketChannel = subscribeToTickets(
@@ -359,12 +492,12 @@ export default function App() {
       },
       (updatedTicket) => {
         setTickets((prev) =>
-          prev.map((t) => (t.id === updatedTicket.id ? updatedTicket : t))
+          prev.map((t) => (t.id === updatedTicket.id ? updatedTicket : t)),
         );
       },
       (deletedId) => {
         setTickets((prev) => prev.filter((t) => t.id !== deletedId));
-      }
+      },
     );
 
     return () => {
@@ -390,7 +523,10 @@ export default function App() {
   // Close notification popover on outside click
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (notifDropdownRef.current && !notifDropdownRef.current.contains(e.target as Node)) {
+      if (
+        notifDropdownRef.current &&
+        !notifDropdownRef.current.contains(e.target as Node)
+      ) {
         setShowNotificationPopover(false);
       }
     }
@@ -490,7 +626,8 @@ export default function App() {
         type: "qa",
         // Prompts if in 'QA Start' (or 'QA Completion') and targeted qaDate has arrived/passed
         match: (t) =>
-          (t.currentStage === "QA Start" || t.currentStage === "QA Completion") &&
+          (t.currentStage === "QA Start" ||
+            t.currentStage === "QA Completion") &&
           Boolean(t.qaDate && t.qaDate <= today && !t.uatDate),
         titleText: "Was QA completed?",
         confirmText: "Yes, QA Finished",
@@ -502,8 +639,7 @@ export default function App() {
         type: "uat",
         // Prompts if in 'UAT' and targeted uatDate has arrived/passed
         match: (t) =>
-          t.currentStage === "UAT" &&
-          Boolean(t.uatDate && t.uatDate <= today),
+          t.currentStage === "UAT" && Boolean(t.uatDate && t.uatDate <= today),
         titleText: "Was UAT Approved?",
         confirmText: "Yes, UAT Approved",
         stageName: "UAT Approval",
@@ -560,7 +696,7 @@ export default function App() {
   function handleConfirmPromptSuccess(prompt: DuePromptState) {
     if (isViewer) return;
     const today = getTodayString();
-    
+
     // stageOverride remains false so stage derivation works automatically from dates
     const updated: Ticket = {
       ...prompt.ticket,
@@ -731,13 +867,16 @@ export default function App() {
     if (roadmapTickets.length === 0) return;
 
     const updatedTickets = tickets.map((t) =>
-      t.isRoadmapActivity ? { ...t, isRoadmapActivity: false } : t
+      t.isRoadmapActivity ? { ...t, isRoadmapActivity: false } : t,
     );
 
     setTickets(updatedTickets);
 
     try {
-      const toUpdate = roadmapTickets.map((t) => ({ ...t, isRoadmapActivity: false }));
+      const toUpdate = roadmapTickets.map((t) => ({
+        ...t,
+        isRoadmapActivity: false,
+      }));
       await upsertTicketsBatch(toUpdate);
     } catch (err: any) {
       alert(`Failed to clear roadmap tickets in Supabase: ${err.message}`);
@@ -774,7 +913,10 @@ export default function App() {
           let changed = false;
           const updated: Ticket = { ...existing };
 
-          if ((!existing.conceptNoteDate || existing.conceptNoteDate === "N/A") && issue.createdDate) {
+          if (
+            (!existing.conceptNoteDate || existing.conceptNoteDate === "N/A") &&
+            issue.createdDate
+          ) {
             updated.conceptNoteDate = issue.createdDate;
             changed = true;
           }
@@ -785,7 +927,10 @@ export default function App() {
             }
             if (!updated.responsiblePartyOverride) {
               updated.responsibleParty =
-                (deriveResponsibleParty(updated.currentStage, updated) as ResponsibleParty) || "Unassigned";
+                (deriveResponsibleParty(
+                  updated.currentStage,
+                  updated,
+                ) as ResponsibleParty) || "Unassigned";
             }
             toUpsert.push(updated);
             existingNormalizedMap.set(canonicalKey, updated);
@@ -806,8 +951,9 @@ export default function App() {
           } as any);
 
           const initParty =
-            (deriveResponsibleParty(initStage, { conceptNoteDate: issue.createdDate }) as ResponsibleParty) ||
-            "Unassigned";
+            (deriveResponsibleParty(initStage, {
+              conceptNoteDate: issue.createdDate,
+            }) as ResponsibleParty) || "Unassigned";
 
           const newTicket: Ticket = {
             id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -896,7 +1042,9 @@ export default function App() {
     } else if (exportScope === "roadmap") {
       sourceTickets = tickets.filter((t) => Boolean(t.isRoadmapActivity));
     } else {
-      sourceTickets = tickets.filter((t) => exportSelectedTicketIds.includes(t.id));
+      sourceTickets = tickets.filter((t) =>
+        exportSelectedTicketIds.includes(t.id),
+      );
     }
 
     if (sourceTickets.length === 0) {
@@ -905,7 +1053,7 @@ export default function App() {
     }
 
     const activeColumns = EXPORT_AVAILABLE_COLUMNS.filter((col) =>
-      exportSelectedFieldKeys.includes(col.key)
+      exportSelectedFieldKeys.includes(col.key),
     );
 
     const rows = sourceTickets.map((t, index) => {
@@ -923,17 +1071,23 @@ export default function App() {
     const colWidths = Object.keys(rows[0] || {}).map((key) => {
       const maxLen = Math.max(
         key.length,
-        ...rows.map((r) => String(r[key as keyof typeof r] || "").length)
+        ...rows.map((r) => String(r[key as keyof typeof r] || "").length),
       );
       return { wch: Math.min(Math.max(maxLen + 3, key === "SL" ? 6 : 12), 45) };
     });
     worksheet["!cols"] = colWidths;
 
     const workbook = XLSX.utils.book_new();
-    const sheetName = exportScope === "roadmap" ? "Roadmap Tickets" : "NGN Tickets";
+    const sheetName =
+      exportScope === "roadmap" ? "Roadmap Tickets" : "NGN Tickets";
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
 
-    const suffix = exportScope === "roadmap" ? "roadmap" : exportScope === "selected" ? "custom" : "all";
+    const suffix =
+      exportScope === "roadmap"
+        ? "roadmap"
+        : exportScope === "selected"
+          ? "custom"
+          : "all";
     const fileName = `ngn-tickets-${suffix}-${new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(workbook, fileName);
     setShowExportModal(false);
@@ -973,10 +1127,16 @@ export default function App() {
       reader.onload = async (ev) => {
         try {
           const data = new Uint8Array(ev.target?.result as ArrayBuffer);
-          const workbook = XLSX.read(data, { type: "array", cellDates: false, raw: true });
+          const workbook = XLSX.read(data, {
+            type: "array",
+            cellDates: false,
+            raw: true,
+          });
           const sheetName = workbook.SheetNames[0];
           const sheet = workbook.Sheets[sheetName];
-          const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: "" });
+          const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, {
+            defval: "",
+          });
 
           if (!Array.isArray(rows) || rows.length === 0) {
             alert("No data found in the imported spreadsheet.");
@@ -984,105 +1144,122 @@ export default function App() {
           }
 
           const parsedTickets: Ticket[] = rows.map((r, i) => {
-            const rawId = String(r["Ticket ID"] || r["NGN ID"] || r["ID"] || `PROJECT-${i + 1}`).trim();
-            const rawTitle = String(r["Title"] || r["Feature/Task Name"] || r["Feature Name"] || "Untitled").trim();
-            let currentStage = (r["Current Stage"] || r["Stage"] || r["Status"] || "Concept") as Stage;
+            const rawId = String(
+              r["Ticket ID"] || r["NGN ID"] || r["ID"] || `PROJECT-${i + 1}`,
+            ).trim();
+            const rawTitle = String(
+              r["Title"] ||
+                r["Feature/Task Name"] ||
+                r["Feature Name"] ||
+                "Untitled",
+            ).trim();
+            let currentStage = (r["Current Stage"] ||
+              r["Stage"] ||
+              r["Status"] ||
+              "Concept") as Stage;
             if ((currentStage as string) === "Pending Go Live") {
               currentStage = "Projected to Go Live";
             } else if ((currentStage as string) === "QA") {
               currentStage = "QA Completion";
             }
 
-const createdAt = parseExcelDate(
-  r["Concept Note from Business Date"] ??
-  r["Concept Note from Business"] ??
-  r["Concept from Business"] ??
-  r["Concept Note received from Business"] ??
-  r["Concept Note Creation Date"] ??
-  r["CN Creation Date"] ??
-  r["Creation Date"] ??
-  r["Created At"]
-);
+            const createdAt = parseExcelDate(
+              r["Concept Note from Business Date"] ??
+                r["Concept Note from Business"] ??
+                r["Concept from Business"] ??
+                r["Concept Note received from Business"] ??
+                r["Concept Note Creation Date"] ??
+                r["CN Creation Date"] ??
+                r["Creation Date"] ??
+                r["Created At"],
+            );
 
             const conceptNoteDate = parseExcelDate(
               r["Concept Note to KSL Date"] ??
-              r["Concept Note to KonaSL / Jira Creation Date"] ??
-              r["CN to KSL Date"] ??
-              r["Concept Note Date"] ??
-              r["Concept Note to KSL"] ??
-              r["Concept Note provided (NGN Creation)"]
+                r["Concept Note to KonaSL / Jira Creation Date"] ??
+                r["CN to KSL Date"] ??
+                r["Concept Note Date"] ??
+                r["Concept Note to KSL"] ??
+                r["Concept Note provided (NGN Creation)"],
             );
 
             const brdCreationDate = parseExcelDate(
               r["BRD Creation Date (KSL)"] ??
-              r["BRD Creation Date"] ??
-              r["BRD Draft Date"] ??
-              r["BRD Draft"]
+                r["BRD Creation Date"] ??
+                r["BRD Draft Date"] ??
+                r["BRD Draft"],
             );
 
             const brdApprovalDate = parseExcelDate(
               r["BRD Approval Date (Nagad)"] ??
-              r["BRD Approval Date"] ??
-              r["BRD Approval"] ??
-              r["BRD Finalization Date (from Nagad to KSL)"]
+                r["BRD Approval Date"] ??
+                r["BRD Approval"] ??
+                r["BRD Finalization Date (from Nagad to KSL)"],
             );
 
             const kslReleaseDate = parseExcelDate(
               r["Release from KSL"] ??
-              r["Release from KonaSL"] ??
-              r["KSL Release Date"] ??
-              r["KSL Release"]
+                r["Release from KonaSL"] ??
+                r["KSL Release Date"] ??
+                r["KSL Release"],
             );
 
             const stagingDate = parseExcelDate(
               r["Staging Date"] ??
-              r["Staging Deployment"] ??
-              r["Staging"] ??
-              r["Deployment on Nagad Staging Server"]
+                r["Staging Deployment"] ??
+                r["Staging"] ??
+                r["Deployment on Nagad Staging Server"],
             );
 
             const qaStartDate = parseExcelDate(
-              r["QA Start Date"] ??
-              r["QA Start"]
+              r["QA Start Date"] ?? r["QA Start"],
             );
 
             const qaDate = parseExcelDate(
               r["QA Completion Date"] ??
-              r["QA Date"] ??
-              r["QA Release Date (from KSL to Nagad)"]
+                r["QA Date"] ??
+                r["QA Release Date (from KSL to Nagad)"],
             );
 
             const uatDate = parseExcelDate(
               r["UAT Date"] ??
-              r["UAT Approval Date"] ??
-              r["UAT Completion Date"] ??
-              r["UAT Approval"]
+                r["UAT Approval Date"] ??
+                r["UAT Completion Date"] ??
+                r["UAT Approval"],
             );
 
             const goLiveDate = parseExcelDate(
               r["Go-Live Date"] ??
-              r["Go Live Date"] ??
-              r["Go-Live"] ??
-              r["Live Date"] ??
-              r["Deployment on Nagad Production Server"]
+                r["Go Live Date"] ??
+                r["Go-Live"] ??
+                r["Live Date"] ??
+                r["Deployment on Nagad Production Server"],
             );
 
             const notes = String(r["Remarks"] || r["Notes"] || "").trim();
 
             const commHistory = r["Commercial History"] || "";
-            const commStatus = r["Commercial Status"] || r["Commercial Proposal Status"] || "";
+            const commStatus =
+              r["Commercial Status"] || r["Commercial Proposal Status"] || "";
             const commDate = r["Commercial Date"] || "";
-            const commercialApprovalLog = parseCommercialEntries(commHistory, commStatus, commDate);
-            const isRoadmapActivity = String(r["Roadmap Activity"] || r["Roadmap"]).toLowerCase() === "yes";
-            const isStageOverridden = String(r["Stage Override"]).toLowerCase() === "yes";
+            const commercialApprovalLog = parseCommercialEntries(
+              commHistory,
+              commStatus,
+              commDate,
+            );
+            const isRoadmapActivity =
+              String(r["Roadmap Activity"] || r["Roadmap"]).toLowerCase() ===
+              "yes";
+            const isStageOverridden =
+              String(r["Stage Override"]).toLowerCase() === "yes";
 
             const functionalOwner = String(
               r["Requirement Functional Owner"] ??
-              r["Functional Owner"] ??
-              r["Owner"] ??
-              r["Requirement Owner"] ??
-              r["Team"] ??
-              ""
+                r["Functional Owner"] ??
+                r["Owner"] ??
+                r["Requirement Owner"] ??
+                r["Team"] ??
+                "",
             ).trim();
 
             const rawResponsibleParty = (
@@ -1092,11 +1269,18 @@ const createdAt = parseExcelDate(
               r["Responsible"] ??
               r["Party"] ??
               ""
-            ).toString().trim();
+            )
+              .toString()
+              .trim();
 
             const isPartyOverridden =
-              String(r["Responsible Party Override"] ?? "").toLowerCase() === "yes" ||
-              Boolean(rawResponsibleParty && (rawResponsibleParty === "Nagad" || rawResponsibleParty === "KonaSL"));
+              String(r["Responsible Party Override"] ?? "").toLowerCase() ===
+                "yes" ||
+              Boolean(
+                rawResponsibleParty &&
+                (rawResponsibleParty === "Nagad" ||
+                  rawResponsibleParty === "KonaSL"),
+              );
 
             const autoStage = deriveStage({
               conceptNoteDate,
@@ -1113,12 +1297,16 @@ const createdAt = parseExcelDate(
 
             const effectiveStage = isStageOverridden ? currentStage : autoStage;
 
-            const autoResponsibleParty = deriveResponsibleParty(effectiveStage, {
-              conceptNoteDate,
-            });
+            const autoResponsibleParty = deriveResponsibleParty(
+              effectiveStage,
+              {
+                conceptNoteDate,
+              },
+            );
 
             const effectiveResponsibleParty: ResponsibleParty =
-              rawResponsibleParty === "Nagad" || rawResponsibleParty === "KonaSL"
+              rawResponsibleParty === "Nagad" ||
+              rawResponsibleParty === "KonaSL"
                 ? (rawResponsibleParty as ResponsibleParty)
                 : (autoResponsibleParty as ResponsibleParty) || "Unassigned";
 
@@ -1129,7 +1317,9 @@ const createdAt = parseExcelDate(
               createdAt,
               createdTimestamp: Date.now() - (rows.length - i) * 60000,
               conceptNoteDate,
-              conceptNoteSameAsCreated: Boolean(createdAt && createdAt === conceptNoteDate),
+              conceptNoteSameAsCreated: Boolean(
+                createdAt && createdAt === conceptNoteDate,
+              ),
               brdCreationDate,
               brdApprovalDate,
               commercialApprovalLog,
@@ -1157,7 +1347,9 @@ const createdAt = parseExcelDate(
 
           await upsertTicketsBatch(parsedTickets);
         } catch (err: any) {
-          alert(`Failed to parse the Excel file: ${err?.message || "Please ensure it has valid columns."}`);
+          alert(
+            `Failed to parse the Excel file: ${err?.message || "Please ensure it has valid columns."}`,
+          );
         }
       };
       reader.readAsArrayBuffer(file);
@@ -1180,7 +1372,7 @@ const createdAt = parseExcelDate(
         (t) =>
           t.ticketId.toLowerCase().includes(q) ||
           t.title.toLowerCase().includes(q) ||
-          (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q))
+          (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q)),
       );
     }
     return list;
@@ -1197,16 +1389,33 @@ const createdAt = parseExcelDate(
       (t) =>
         t.ticketId.toLowerCase().includes(q) ||
         t.title.toLowerCase().includes(q) ||
-        (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q))
+        (t.functionalOwner && t.functionalOwner.toLowerCase().includes(q)),
     );
   }, [tickets, exportTicketSearch]);
 
   if (checkingAuth) {
     return (
       <div className="flex items-center justify-center h-full bg-slate-50 dark:bg-zinc-950 text-slate-500 dark:text-zinc-400">
-        <svg className="animate-spin w-6 h-6 mr-2 text-orange-600" viewBox="0 0 24 24" fill="none">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
-          <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+        <svg
+          className="animate-spin w-6 h-6 mr-2 text-orange-600"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            strokeWidth="3"
+            className="opacity-25"
+          />
+          <path
+            d="M4 12a8 8 0 018-8"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            className="opacity-75"
+          />
         </svg>
         <span className="text-sm font-medium">Verifying session…</span>
       </div>
@@ -1244,7 +1453,15 @@ const createdAt = parseExcelDate(
               title="Menu"
               className="p-1.5 sm:p-2 -ml-1 rounded-xl text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 border border-slate-200/80 dark:border-white/8 transition-colors flex items-center justify-center flex-shrink-0 cursor-pointer"
             >
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              >
                 <line x1="3" y1="5" x2="17" y2="5" />
                 <line x1="3" y1="10" x2="17" y2="10" />
                 <line x1="3" y1="15" x2="17" y2="15" />
@@ -1255,22 +1472,58 @@ const createdAt = parseExcelDate(
             <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
               <div className="w-6 h-6 rounded-md bg-orange-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-orange-600/30">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <rect x="1" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.95" />
-                  <rect x="7" y="1" width="4" height="4" rx="0.8" fill="white" opacity="0.65" />
-                  <rect x="1" y="7" width="4" height="4" rx="0.8" fill="white" opacity="0.65" />
-                  <rect x="7" y="7" width="4" height="4" rx="0.8" fill="white" opacity="0.35" />
+                  <rect
+                    x="1"
+                    y="1"
+                    width="4"
+                    height="4"
+                    rx="0.8"
+                    fill="white"
+                    opacity="0.95"
+                  />
+                  <rect
+                    x="7"
+                    y="1"
+                    width="4"
+                    height="4"
+                    rx="0.8"
+                    fill="white"
+                    opacity="0.65"
+                  />
+                  <rect
+                    x="1"
+                    y="7"
+                    width="4"
+                    height="4"
+                    rx="0.8"
+                    fill="white"
+                    opacity="0.65"
+                  />
+                  <rect
+                    x="7"
+                    y="7"
+                    width="4"
+                    height="4"
+                    rx="0.8"
+                    fill="white"
+                    opacity="0.35"
+                  />
                 </svg>
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white">NGN Board</span>
+                  <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                    NGN Board
+                  </span>
                   {isViewer && (
                     <span className="text-[9px] font-semibold tracking-wider uppercase px-1 py-0.2 bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 rounded">
                       Viewer
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-500 dark:text-zinc-400 block leading-tight">SPD Tracker</span>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-400 block leading-tight">
+                  SPD Tracker
+                </span>
               </div>
             </div>
 
@@ -1286,134 +1539,209 @@ const createdAt = parseExcelDate(
               <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
                 {currentTabMeta.label}
               </span>
-              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="text-slate-400 group-hover:text-slate-600 dark:group-hover:text-zinc-300 transition-colors ml-0.5">
+              <svg
+                width="10"
+                height="10"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="text-slate-400 group-hover:text-slate-600 dark:group-hover:text-zinc-300 transition-colors ml-0.5"
+              >
                 <path d="M3 4.5L6 7.5L9 4.5" />
               </svg>
             </button>
           </div>
 
-          {/* Right section: Search, Uncheck All, Roadmap toggle, Jira Sync, Notifications, Theme, Export, Import & New Ticket */}
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          {/* Centered Search Bar */}
+          <div className="flex-1 max-w-xs md:max-w-sm lg:max-w-md mx-2 sm:mx-4 hidden sm:flex items-center justify-center">
             {tab !== "calendar" &&
               tab !== "records" &&
               tab !== "roadmap" &&
               tab !== "releases" &&
               tab !== "multigantt" &&
               tab !== "chat" && (
-                <div className="relative w-32 md:w-44 lg:w-56 hidden sm:block">
+                <div className="relative w-full">
                   <svg
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-600"
-                    width="12" height="12" viewBox="0 0 13 13" fill="none">
-                    <circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.5" />
-                    <path d="M9 9l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-zinc-500"
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
                   </svg>
                   <input
-                    className="w-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-white/8 rounded-lg pl-7 pr-2 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-orange-500 transition-colors"
-                    placeholder="Search…"
+                    className="w-full h-[30px] bg-slate-100/80 dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-xl pl-8.5 pr-7 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500/30 transition-all shadow-2xs"
+                    placeholder="Search by ticket ID, title, or dates…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300 cursor-pointer p-0.5"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
               )}
+          </div>
 
+          {/* Right section: Uncheck All, Roadmap toggle, Jira Sync, Notifications, Theme, Export, Import & New Ticket */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {/* Clear All from Roadmap Button */}
-            {!isViewer && (roadmapOnlyFilter || tab === "roadmap") && roadmapCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowClearRoadmapConfirm(true)}
-                title="Remove all tickets from Roadmap"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-900/50 transition-colors shadow-2xs cursor-pointer"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-                <span className="hidden sm:inline">Uncheck All Roadmap</span>
-                <span className="sm:hidden">Uncheck All</span>
-              </button>
-            )}
+            {!isViewer &&
+              (roadmapOnlyFilter || tab === "roadmap") &&
+              roadmapCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowClearRoadmapConfirm(true)}
+                  title="Remove all tickets from Roadmap"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-900/50 transition-colors shadow-2xs cursor-pointer"
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                  <span className="hidden sm:inline">Uncheck All Roadmap</span>
+                  <span className="sm:hidden">Uncheck All</span>
+                </button>
+              )}
 
             {/* Roadmap Only Toggle */}
-{tab !== "roadmap" && tab !== "releases" && tab !== "multigantt" && tab !== "chat" && (
-  <button
-    onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
-    title="Show only Roadmap-active tickets"
-    className={`cursor-pointer flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all shadow-2xs ${
-      roadmapOnlyFilter
-        ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
-        : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
-    }`}
-  >
-                <span className="text-[11px]">⚑</span>
-                <span className="hidden xl:inline">Roadmap Only</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+            {tab !== "roadmap" &&
+              tab !== "releases" &&
+              tab !== "multigantt" &&
+              tab !== "chat" && (
+                <button
+                  onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
+                  title="Show only Roadmap-active tickets"
+                  className={`cursor-pointer flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all shadow-2xs ${
                     roadmapOnlyFilter
-                      ? "bg-white/20 text-white font-bold"
-                      : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
+                      ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
+                      : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
                   }`}
                 >
-                  {roadmapCount}
-                </span>
-              </button>
-            )}
+                  <span className="text-[11px]">⚑</span>
+                  <span className="hidden xl:inline">Roadmap Only</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                      roadmapOnlyFilter
+                        ? "bg-white/20 text-white font-bold"
+                        : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
+                    }`}
+                  >
+                    {roadmapCount}
+                  </span>
+                </button>
+              )}
 
             {/* Fetch Recent 20 from Jira Button */}
             {/* Fetch Recent 20 from Jira Button */}
-{appConfig.enable_jira_fetch && !isViewer && (
-  <button
-    type="button"
-    onClick={handleSyncRecentJira}
-    disabled={isSyncingJira}
-    title="Fetch recent 20 tickets from Jira and set Concept Note Date"
-    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900/40 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-  >
-    {isSyncingJira ? (
-      <svg className="animate-spin w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
-        <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
-      </svg>
-    ) : (
-      <img
-        src="/jira-logo.svg"
-        alt="Jira"
-        className="w-3.5 h-3.5 object-contain flex-shrink-0"
-      />
-    )}
-    <span className="hidden sm:inline">Fetch</span>
-    <span className="sm:hidden">Jira</span>
-  </button>
-)}
+            {appConfig.enable_jira_fetch && !isViewer && (
+              <button
+                type="button"
+                onClick={handleSyncRecentJira}
+                disabled={isSyncingJira}
+                title="Fetch recent 20 tickets from Jira and set Concept Note Date"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900/40 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                {isSyncingJira ? (
+                  <svg
+                    className="animate-spin w-3.5 h-3.5 text-blue-600"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      className="opacity-25"
+                    />
+                    <path
+                      d="M4 12a8 8 0 018-8"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      className="opacity-75"
+                    />
+                  </svg>
+                ) : (
+                  <img
+                    src="/jira-logo.svg"
+                    alt="Jira"
+                    className="w-3.5 h-3.5 object-contain flex-shrink-0"
+                  />
+                )}
+                <span className="hidden sm:inline">Fetch</span>
+                <span className="sm:hidden">Jira</span>
+              </button>
+            )}
 
             {/* Notification Bell Popover (Placed directly to the left of the theme toggle) */}
             <div className="relative" ref={notifDropdownRef}>
-<button
-    onClick={() => setShowNotificationPopover((prev) => !prev)}
-    aria-label="View notifications"
-    title={duePrompts.length > 0 ? `${duePrompts.length} milestone date reminder(s)` : "No pending date notifications"}
-    className={`relative h-[30px] w-[30px] flex items-center justify-center rounded-xl border transition-all cursor-pointer shadow-2xs ${
-      showNotificationPopover
-        ? "bg-orange-50 dark:bg-orange-500/15 border-orange-500/50 text-orange-600 dark:text-orange-400 shadow-sm shadow-orange-500/10"
-        : "bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/10 hover:dark:border-white/20 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white"
-    }`}
-  >
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-    </svg>
-    {duePrompts.length > 0 && (
-      <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[9px] font-bold bg-rose-600 text-white shadow-xs">
-        {duePrompts.length > 9 ? "9+" : duePrompts.length}
-      </span>
-    )}
-  </button>
+              <button
+                onClick={() => setShowNotificationPopover((prev) => !prev)}
+                aria-label="View notifications"
+                title={
+                  duePrompts.length > 0
+                    ? `${duePrompts.length} milestone date reminder(s)`
+                    : "No pending date notifications"
+                }
+                className={`relative h-[30px] w-[30px] flex items-center justify-center rounded-xl border transition-all cursor-pointer shadow-2xs ${
+                  showNotificationPopover
+                    ? "bg-orange-50 dark:bg-orange-500/15 border-orange-500/50 text-orange-600 dark:text-orange-400 shadow-sm shadow-orange-500/10"
+                    : "bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/10 hover:dark:border-white/20 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {duePrompts.length > 0 && (
+                  <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[9px] font-bold bg-rose-600 text-white shadow-xs">
+                    {duePrompts.length > 9 ? "9+" : duePrompts.length}
+                  </span>
+                )}
+              </button>
 
               {/* Notification Popover Dropdown (z-50) */}
               {showNotificationPopover && (
                 <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/8 bg-slate-50/60 dark:bg-zinc-800/40">
                     <div className="flex items-center gap-2">
-                      <span className="text-orange-600 dark:text-orange-400 text-sm">🔔</span>
+                      <span className="text-orange-600 dark:text-orange-400 text-sm">
+                        🔔
+                      </span>
                       <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                         Milestone Date Updates
                       </h4>
@@ -1429,8 +1757,12 @@ const createdAt = parseExcelDate(
                         <div className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-2 text-base font-bold">
                           ✓
                         </div>
-                        <p className="text-xs font-semibold text-slate-700 dark:text-zinc-300">All caught up!</p>
-                        <p className="text-[11px] mt-0.5">No milestones have overdue target dates.</p>
+                        <p className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          All caught up!
+                        </p>
+                        <p className="text-[11px] mt-0.5">
+                          No milestones have overdue target dates.
+                        </p>
                       </div>
                     ) : (
                       duePrompts.map((p) => {
@@ -1461,9 +1793,18 @@ const createdAt = parseExcelDate(
                             </div>
 
                             <p className="text-[11px] text-slate-600 dark:text-zinc-400 line-clamp-2">
-                              <span className="font-medium text-slate-800 dark:text-zinc-200">{p.ticket.title}</span>{" "}
-                              target for <b className="font-semibold text-slate-800 dark:text-zinc-200">{p.stageName}</b> was{" "}
-                              <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{p.dueDate}</span>.
+                              <span className="font-medium text-slate-800 dark:text-zinc-200">
+                                {p.ticket.title}
+                              </span>{" "}
+                              target for{" "}
+                              <b className="font-semibold text-slate-800 dark:text-zinc-200">
+                                {p.stageName}
+                              </b>{" "}
+                              was{" "}
+                              <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                                {p.dueDate}
+                              </span>
+                              .
                             </p>
 
                             {isReschedulingThis ? (
@@ -1476,7 +1817,9 @@ const createdAt = parseExcelDate(
                                   min="1900-01-01"
                                   max="2099-12-31"
                                   value={rescheduleDate}
-                                  onChange={(e) => setRescheduleDate(e.target.value)}
+                                  onChange={(e) =>
+                                    setRescheduleDate(e.target.value)
+                                  }
                                   className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded px-2 py-1 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
                                 />
                                 <div className="flex justify-end gap-1.5 pt-1">
@@ -1506,7 +1849,9 @@ const createdAt = parseExcelDate(
                                 <button
                                   onClick={() => {
                                     setReschedulingKey(p.key);
-                                    setRescheduleDate(p.dueDate || getTodayString());
+                                    setRescheduleDate(
+                                      p.dueDate || getTodayString(),
+                                    );
                                   }}
                                   className="py-1.5 px-2.5 bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 text-slate-700 dark:text-zinc-200 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
                                 >
@@ -1523,82 +1868,104 @@ const createdAt = parseExcelDate(
               )}
             </div>
 
-        {/* Theme Toggle */}
+            {/* Theme Toggle */}
             <button
-  onClick={toggleTheme}
-  aria-label="Toggle theme"
-  title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-  className="h-[30px] w-[30px] flex items-center justify-center rounded-xl bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 text-slate-600 dark:text-amber-400 hover:text-slate-900 dark:hover:text-amber-300 transition-all cursor-pointer shadow-2xs"
->
-  {theme === "dark" ? (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="5" />
-      <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-    </svg>
-  ) : (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-    </svg>
-  )}
-</button>
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              title={
+                theme === "dark"
+                  ? "Switch to light mode"
+                  : "Switch to dark mode"
+              }
+              className="h-[30px] w-[30px] flex items-center justify-center rounded-xl bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 text-slate-600 dark:text-amber-400 hover:text-slate-900 dark:hover:text-amber-300 transition-all cursor-pointer shadow-2xs"
+            >
+              {theme === "dark" ? (
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="5" />
+                  <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                </svg>
+              ) : (
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              )}
+            </button>
 
             {/* Export & Import */}
             <button
-  onClick={openExportModal}
-  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 transition-all cursor-pointer shadow-2xs"
->
-  <svg
-    width="13"
-    height="13"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2.2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="text-slate-500 dark:text-zinc-400"
-  >
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="7 10 12 15 17 10" />
-    <line x1="12" y1="15" x2="12" y2="3" />
-  </svg>
-  <span>Export</span>
-</button>
+              onClick={openExportModal}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 transition-all cursor-pointer shadow-2xs"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="text-slate-500 dark:text-zinc-400"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Export</span>
+            </button>
 
-{!isViewer && (
-  <>
-    <button
-      onClick={() => importRef.current?.click()}
-      className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 transition-all cursor-pointer shadow-2xs"
-    >
-      <svg
-        width="13"
-        height="13"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="text-slate-500 dark:text-zinc-400"
-      >
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-        <polyline points="17 8 12 3 7 8" />
-        <line x1="12" y1="3" x2="12" y2="15" />
-      </svg>
-      <span>Import</span>
-    </button>
-    <input
-      ref={importRef}
-      type="file"
-      accept=".xlsx,.xls,.csv,.json"
-      className="hidden"
-      onChange={handleImportFile}
-    />
-  </>
-)}
+            {!isViewer && (
+              <>
+                <button
+                  onClick={() => importRef.current?.click()}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 transition-all cursor-pointer shadow-2xs"
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="text-slate-500 dark:text-zinc-400"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span>Import</span>
+                </button>
+                <input
+                  ref={importRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv,.json"
+                  className="hidden"
+                  onChange={handleImportFile}
+                />
+              </>
+            )}
 
-{!isViewer && (
+            {!isViewer && (
               <button
                 onClick={() => setEditingTicket(null)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0 cursor-pointer"
@@ -1615,7 +1982,9 @@ const createdAt = parseExcelDate(
       <div
         onClick={() => setShowNavDrawer(false)}
         className={`fixed inset-0 z-50 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs cursor-pointer transition-opacity duration-300 ease-in-out ${
-          showNavDrawer ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          showNavDrawer
+            ? "opacity-100 pointer-events-auto"
+            : "opacity-0 pointer-events-none"
         }`}
       >
         <div
@@ -1626,7 +1995,7 @@ const createdAt = parseExcelDate(
         >
           <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100 dark:border-white/8 mb-3">
             <div className="flex items-center gap-2.5">
- <div className="w-7 h-7 rounded-lg bg-white-600 flex items-center justify-center shadow-sm shadow-orange-600/30 overflow-hidden p-1 flex-shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-white-600 flex items-center justify-center shadow-sm shadow-orange-600/30 overflow-hidden p-1 flex-shrink-0">
                 <img
                   src="/n-logo.svg"
                   alt="Logo"
@@ -1634,8 +2003,12 @@ const createdAt = parseExcelDate(
                 />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white leading-none">Navigation</h2>
-                <span className="text-[10px] text-slate-500 dark:text-zinc-500">SPD Tracker Views</span>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white leading-none">
+                  Navigation
+                </h2>
+                <span className="text-[10px] text-slate-500 dark:text-zinc-500">
+                  SPD Tracker Views
+                </span>
               </div>
             </div>
             <button
@@ -1673,7 +2046,9 @@ const createdAt = parseExcelDate(
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between">
-                      <span className={`text-xs font-bold leading-snug ${isActive ? "text-orange-600 dark:text-orange-400" : "text-slate-900 dark:text-white"}`}>
+                      <span
+                        className={`text-xs font-bold leading-snug ${isActive ? "text-orange-600 dark:text-orange-400" : "text-slate-900 dark:text-white"}`}
+                      >
                         {label}
                       </span>
                       {isActive && (
@@ -1749,7 +2124,17 @@ const createdAt = parseExcelDate(
                 }}
                 className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400 dark:text-zinc-500">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="text-slate-400 dark:text-zinc-500"
+                >
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
@@ -1761,7 +2146,16 @@ const createdAt = parseExcelDate(
               onClick={handleLogout}
               className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
                 <polyline points="16 17 21 12 16 7" />
                 <line x1="21" y1="12" x2="9" y2="12" />
@@ -1775,11 +2169,30 @@ const createdAt = parseExcelDate(
       {/* Main content viewport */}
       {isLoading ? (
         <div className="flex-1 flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400">
-          <svg className="animate-spin w-6 h-6 mb-3 text-orange-600" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
-            <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
+          <svg
+            className="animate-spin w-6 h-6 mb-3 text-orange-600"
+            viewBox="0 0 24 24"
+            fill="none"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+              stroke="currentColor"
+              strokeWidth="3"
+              className="opacity-25"
+            />
+            <path
+              d="M4 12a8 8 0 018-8"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              className="opacity-75"
+            />
           </svg>
-          <span className="text-xs font-medium tracking-wide">Syncing with Supabase…</span>
+          <span className="text-xs font-medium tracking-wide">
+            Syncing with Supabase…
+          </span>
         </div>
       ) : displayedTickets.length === 0 &&
         tickets.length === 0 &&
@@ -1792,13 +2205,47 @@ const createdAt = parseExcelDate(
         <div className="flex-1 flex flex-col items-center justify-center text-center px-4 sm:px-6">
           <div className="w-14 h-14 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/8 shadow-xs flex items-center justify-center mb-4">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <rect x="3" y="3" width="8" height="8" rx="1.5" stroke="#94a3b8" strokeWidth="1.5" />
-              <rect x="13" y="3" width="8" height="8" rx="1.5" stroke="#94a3b8" strokeWidth="1.5" />
-              <rect x="3" y="13" width="8" height="8" rx="1.5" stroke="#94a3b8" strokeWidth="1.5" />
-              <rect x="13" y="13" width="8" height="8" rx="1.5" stroke="#94a3b8" strokeWidth="1.5" />
+              <rect
+                x="3"
+                y="3"
+                width="8"
+                height="8"
+                rx="1.5"
+                stroke="#94a3b8"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="13"
+                y="3"
+                width="8"
+                height="8"
+                rx="1.5"
+                stroke="#94a3b8"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="3"
+                y="13"
+                width="8"
+                height="8"
+                rx="1.5"
+                stroke="#94a3b8"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="13"
+                y="13"
+                width="8"
+                height="8"
+                rx="1.5"
+                stroke="#94a3b8"
+                strokeWidth="1.5"
+              />
             </svg>
           </div>
-          <h2 className="text-base font-semibold text-slate-800 dark:text-zinc-300 mb-1">No NGN tickets yet</h2>
+          <h2 className="text-base font-semibold text-slate-800 dark:text-zinc-300 mb-1">
+            No NGN tickets yet
+          </h2>
           <p className="text-sm text-slate-500 dark:text-zinc-600 mb-5 max-w-xs">
             {isViewer
               ? "There are currently no tickets available to display."
@@ -1828,25 +2275,25 @@ const createdAt = parseExcelDate(
           onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
       ) : tab === "home" ? (
-        <CardView 
-  tickets={displayedTickets} 
-  readOnly={isViewer}
-  onOpen={(t) => setEditingTicket(t)} 
-  onOpenGantt={(t) => setGanttTicket(t)} 
-  onDeleteAll={() => setShowClearConfirm(true)}
-  onDeleteSelected={handleBatchDelete}
-  onExportMonth={handleExportMonth}
-  onExportSelected={handleExportMonth} // <-- Passes selected tickets to the export modal
-/>
-      ) : tab === "board" ? (
-        <BoardView 
-          tickets={displayedTickets} 
+        <CardView
+          tickets={displayedTickets}
           readOnly={isViewer}
-          onOpen={(t) => setEditingTicket(t)} 
+          onOpen={(t) => setEditingTicket(t)}
+          onOpenGantt={(t) => setGanttTicket(t)}
+          onDeleteAll={() => setShowClearConfirm(true)}
+          onDeleteSelected={handleBatchDelete}
+          onExportMonth={handleExportMonth}
+          onExportSelected={handleExportMonth} // <-- Passes selected tickets to the export modal
+        />
+      ) : tab === "board" ? (
+        <BoardView
+          tickets={displayedTickets}
+          readOnly={isViewer}
+          onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
         />
-) : tab === "records" ? (
+      ) : tab === "records" ? (
         <ListView
           tickets={displayedTickets}
           readOnly={isViewer}
@@ -1858,7 +2305,7 @@ const createdAt = parseExcelDate(
           onExportMonth={handleExportMonth}
           onExportSelected={handleExportMonth}
         />
-) : tab === "roadmap" ? (
+      ) : tab === "roadmap" ? (
         <RoadmapView
           tickets={tickets}
           readOnly={isViewer}
@@ -1876,9 +2323,9 @@ const createdAt = parseExcelDate(
           onOpenGantt={(t) => setGanttTicket(t)}
         />
       ) : (
-        <CalendarView 
-          tickets={displayedTickets} 
-          onOpen={(t) => setEditingTicket(t)} 
+        <CalendarView
+          tickets={displayedTickets}
+          onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
         />
       )}
@@ -1898,18 +2345,22 @@ const createdAt = parseExcelDate(
 
       {/* Solo Gantt modal */}
       {ganttTicket && (
-        <div 
+        <div
           onClick={() => setGanttTicket(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm cursor-pointer"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden cursor-default max-h-[90dvh]"
           >
             <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
               <div className="flex items-center gap-2 sm:gap-3">
-                <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">{ganttTicket.ticketId}</span>
-                <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate max-w-xs sm:max-w-md">{ganttTicket.title}</h3>
+                <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">
+                  {ganttTicket.ticketId}
+                </span>
+                <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate max-w-xs sm:max-w-md">
+                  {ganttTicket.title}
+                </h3>
               </div>
               <button
                 onClick={() => setGanttTicket(null)}
@@ -1945,7 +2396,8 @@ const createdAt = parseExcelDate(
                     Export Tickets to Excel
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400">
-                    Choose which tickets and fields to include. The <b>SL</b> serial column is always placed first.
+                    Choose which tickets and fields to include. The <b>SL</b>{" "}
+                    serial column is always placed first.
                   </p>
                 </div>
               </div>
@@ -1974,7 +2426,9 @@ const createdAt = parseExcelDate(
                   >
                     <div className="flex items-center justify-between">
                       <span>All Tickets</span>
-                      <span className="font-mono text-[10px] opacity-75">{tickets.length}</span>
+                      <span className="font-mono text-[10px] opacity-75">
+                        {tickets.length}
+                      </span>
                     </div>
                   </button>
 
@@ -1989,7 +2443,9 @@ const createdAt = parseExcelDate(
                   >
                     <div className="flex items-center justify-between">
                       <span>Roadmap Only</span>
-                      <span className="font-mono text-[10px] opacity-75">{roadmapCount}</span>
+                      <span className="font-mono text-[10px] opacity-75">
+                        {roadmapCount}
+                      </span>
                     </div>
                   </button>
 
@@ -2025,7 +2481,9 @@ const createdAt = parseExcelDate(
                     <div className="flex items-center gap-1.5 justify-end">
                       <button
                         type="button"
-                        onClick={() => setExportSelectedTicketIds(tickets.map((t) => t.id))}
+                        onClick={() =>
+                          setExportSelectedTicketIds(tickets.map((t) => t.id))
+                        }
                         className="px-2 py-1 rounded bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[10.5px] font-semibold hover:bg-slate-300 cursor-pointer"
                       >
                         Select All
@@ -2042,10 +2500,14 @@ const createdAt = parseExcelDate(
 
                   <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5 border border-slate-200 dark:border-white/5 rounded-lg bg-white dark:bg-zinc-900">
                     {exportFilteredTickets.length === 0 ? (
-                      <div className="p-3 text-center text-slate-400 text-xs">No tickets match search.</div>
+                      <div className="p-3 text-center text-slate-400 text-xs">
+                        No tickets match search.
+                      </div>
                     ) : (
                       exportFilteredTickets.map((t) => {
-                        const isChecked = exportSelectedTicketIds.includes(t.id);
+                        const isChecked = exportSelectedTicketIds.includes(
+                          t.id,
+                        );
                         return (
                           <label
                             key={t.id}
@@ -2056,9 +2518,14 @@ const createdAt = parseExcelDate(
                               checked={isChecked}
                               onChange={(e) => {
                                 if (e.target.checked) {
-                                  setExportSelectedTicketIds((prev) => [...prev, t.id]);
+                                  setExportSelectedTicketIds((prev) => [
+                                    ...prev,
+                                    t.id,
+                                  ]);
                                 } else {
-                                  setExportSelectedTicketIds((prev) => prev.filter((id) => id !== t.id));
+                                  setExportSelectedTicketIds((prev) =>
+                                    prev.filter((id) => id !== t.id),
+                                  );
                                 }
                               }}
                               className="accent-orange-600 rounded"
@@ -2086,7 +2553,9 @@ const createdAt = parseExcelDate(
                     <button
                       type="button"
                       onClick={() =>
-                        setExportSelectedFieldKeys(EXPORT_AVAILABLE_COLUMNS.map((c) => c.key))
+                        setExportSelectedFieldKeys(
+                          EXPORT_AVAILABLE_COLUMNS.map((c) => c.key),
+                        )
                       }
                       className="text-[11px] text-orange-600 dark:text-orange-400 font-semibold hover:underline cursor-pointer"
                     >
@@ -2101,7 +2570,7 @@ const createdAt = parseExcelDate(
                       Deselect All
                     </button>
                   </div>
-                </div>  
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                   {EXPORT_AVAILABLE_COLUMNS.map((col) => {
@@ -2120,9 +2589,14 @@ const createdAt = parseExcelDate(
                           checked={isChecked}
                           onChange={(e) => {
                             if (e.target.checked) {
-                              setExportSelectedFieldKeys((prev) => [...prev, col.key]);
+                              setExportSelectedFieldKeys((prev) => [
+                                ...prev,
+                                col.key,
+                              ]);
                             } else {
-                              setExportSelectedFieldKeys((prev) => prev.filter((k) => k !== col.key));
+                              setExportSelectedFieldKeys((prev) =>
+                                prev.filter((k) => k !== col.key),
+                              );
                             }
                           }}
                           className="accent-orange-600 rounded"
@@ -2140,8 +2614,8 @@ const createdAt = parseExcelDate(
                 {exportScope === "all"
                   ? `${tickets.length} tickets`
                   : exportScope === "roadmap"
-                  ? `${roadmapCount} tickets`
-                  : `${exportSelectedTicketIds.length} tickets`}{" "}
+                    ? `${roadmapCount} tickets`
+                    : `${exportSelectedTicketIds.length} tickets`}{" "}
                 · {exportSelectedFieldKeys.length + 1} columns
               </span>
 
@@ -2158,7 +2632,8 @@ const createdAt = parseExcelDate(
                   onClick={handlePerformExport}
                   disabled={
                     exportSelectedFieldKeys.length === 0 ||
-                    (exportScope === "selected" && exportSelectedTicketIds.length === 0)
+                    (exportScope === "selected" &&
+                      exportSelectedTicketIds.length === 0)
                   }
                   className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-all shadow-sm shadow-orange-600/30 cursor-pointer"
                 >
@@ -2177,17 +2652,26 @@ const createdAt = parseExcelDate(
 
       {/* Delete All Records Confirmation Modal */}
       {!isViewer && showClearConfirm && (
-        <div 
+        <div
           onClick={() => setShowClearConfirm(false)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/70 backdrop-blur-xs cursor-pointer"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden cursor-default"
           >
             <div className="flex items-center gap-3 mb-3">
               <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/50 flex items-center justify-center text-red-600 dark:text-red-400 flex-shrink-0">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M3 6h18" />
                   <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                   <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -2206,7 +2690,12 @@ const createdAt = parseExcelDate(
             </div>
 
             <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
-              Are you sure you want to permanently delete all <b className="text-rose-600 dark:text-rose-400">{tickets.length} tickets</b>? We strongly recommend exporting your current dataset via the <b>Export</b> button before proceeding.
+              Are you sure you want to permanently delete all{" "}
+              <b className="text-rose-600 dark:text-rose-400">
+                {tickets.length} tickets
+              </b>
+              ? We strongly recommend exporting your current dataset via the{" "}
+              <b>Export</b> button before proceeding.
             </p>
 
             <div className="flex items-center justify-end gap-2.5">
@@ -2229,11 +2718,11 @@ const createdAt = parseExcelDate(
 
       {/* Clear All from Roadmap Confirmation Modal */}
       {!isViewer && showClearRoadmapConfirm && (
-        <div 
+        <div
           onClick={() => setShowClearRoadmapConfirm(false)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-150 cursor-pointer"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-5 sm:p-6 overflow-hidden cursor-default animate-in zoom-in-95 duration-150"
           >
@@ -2252,7 +2741,12 @@ const createdAt = parseExcelDate(
             </div>
 
             <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
-              Are you sure you want to remove all <b className="text-rose-600 dark:text-rose-400 font-bold">{roadmapCount} tickets</b> from the Roadmap? The tickets themselves will remain safely in the system, but their Roadmap status will be cleared.
+              Are you sure you want to remove all{" "}
+              <b className="text-rose-600 dark:text-rose-400 font-bold">
+                {roadmapCount} tickets
+              </b>{" "}
+              from the Roadmap? The tickets themselves will remain safely in the
+              system, but their Roadmap status will be cleared.
             </p>
 
             <div className="flex items-center justify-end gap-2.5">
@@ -2297,12 +2791,15 @@ const createdAt = parseExcelDate(
 
             {jiraSyncResult.added === 0 && jiraSyncResult.updated === 0 ? (
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed mb-5">
-                All recent 20 tickets from Jira are already in sync. No new tickets were added.
+                All recent 20 tickets from Jira are already in sync. No new
+                tickets were added.
               </p>
             ) : (
               <div className="my-4 bg-slate-50 dark:bg-zinc-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-white/5 space-y-2.5 text-left text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-600 dark:text-zinc-400">New tickets added:</span>
+                  <span className="text-slate-600 dark:text-zinc-400">
+                    New tickets added:
+                  </span>
                   <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                     +{jiraSyncResult.added}
                   </span>
