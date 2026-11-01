@@ -1626,8 +1626,12 @@ const createdAt = parseExcelDate(
         >
           <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100 dark:border-white/8 mb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-orange-600 flex items-center justify-center shadow-sm shadow-orange-600/30 text-white font-bold text-xs">
-                NGN
+ <div className="w-7 h-7 rounded-lg bg-white-600 flex items-center justify-center shadow-sm shadow-orange-600/30 overflow-hidden p-1 flex-shrink-0">
+                <img
+                  src="/n-logo.svg"
+                  alt="Logo"
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white leading-none">Navigation</h2>
