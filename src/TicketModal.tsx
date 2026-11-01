@@ -311,8 +311,8 @@ export default function TicketModal({
     });
   }, [jiraData, jiraTab, sortAscending]);
 
-  const [remarkEntries, setRemarkEntries] = useState<RemarkEntry[]>(() =>
-    parseRemarks(ticket?.notes || "")
+const [remarkEntries, setRemarkEntries] = useState<RemarkEntry[]>(() =>
+    parseRemarks(ticket?.notes || "").sort((a, b) => (b.date || "").localeCompare(a.date || ""))
   );
   const [showRemarksPopout, setShowRemarksPopout] = useState(false);
   const [addingRemark, setAddingRemark] = useState(false);
@@ -509,14 +509,16 @@ export default function TicketModal({
     setShowAddOwnerModal(false);
   }
 
-  function handleAddRemark() {
+function handleAddRemark() {
     if (readOnly || !newRemarkText.trim()) return;
     const entry: RemarkEntry = {
       id: newId(),
       date: newRemarkDate || getTodayString(),
       text: newRemarkText.trim(),
     };
-    setRemarkEntries((prev) => [...prev, entry]);
+    setRemarkEntries((prev) =>
+      [entry, ...prev].sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+    );
     setNewRemarkText("");
     setAddingRemark(false);
   }
@@ -531,14 +533,16 @@ export default function TicketModal({
     setAddingRemark(false);
   }
 
-  function handleSaveEditRemark() {
+function handleSaveEditRemark() {
     if (readOnly || !editingRemarkId || !editRemarkDraft.text.trim()) return;
     setRemarkEntries((prev) =>
-      prev.map((r) =>
-        r.id === editingRemarkId
-          ? { ...r, date: editRemarkDraft.date, text: editRemarkDraft.text.trim() }
-          : r
-      )
+      prev
+        .map((r) =>
+          r.id === editingRemarkId
+            ? { ...r, date: editRemarkDraft.date, text: editRemarkDraft.text.trim() }
+            : r
+        )
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
     );
     setEditingRemarkId(null);
   }

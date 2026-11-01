@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Ticket, Stage, STAGES, STAGE_META } from "./types";
-import { formatDateShort, daysSince } from "./utils";
+import { formatDateShort, daysSince, parseRemarks } from "./utils";
 
 interface Props {
   tickets: Ticket[];
@@ -30,9 +30,10 @@ function lastActivity(t: Ticket): string {
   const today = getTodayString();
 
   if (t.goLiveDate) {
-    return t.goLiveDate > today
-      ? `Target Live ${formatDateShort(t.goLiveDate)}`
-      : `Live ${formatDateShort(t.goLiveDate)}`;
+    if (t.currentStage === "Projected to Go Live") {
+      return `Target Live ${formatDateShort(t.goLiveDate)}`;
+    }
+    return `Live ${formatDateShort(t.goLiveDate)}`;
   }
   if (t.uatDate) {
     return t.uatDate > today
@@ -260,16 +261,23 @@ function CompactTicketCard({
             </div>
           </div>
 
-          <div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-white/5">
-            {t.notes && t.notes.trim() ? (
-              <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 line-clamp-1 font-bold">
-                {t.notes}
-              </p>
-            ) : (
-              <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 font-bold italic">
-                No remarks
-              </p>
-            )}
+<div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-white/5">
+            {(() => {
+              const remarks = parseRemarks(t.notes || "").sort((a, b) =>
+                (b.date || "").localeCompare(a.date || "")
+              );
+              const latestText = remarks[0]?.text;
+
+              return latestText ? (
+                <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 line-clamp-1 font-bold">
+                  {latestText}
+                </p>
+              ) : (
+                <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 font-bold italic">
+                  No remarks
+                </p>
+              );
+            })()}
           </div>
         </div>
       </div>

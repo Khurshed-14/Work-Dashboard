@@ -334,25 +334,27 @@ export default function ListView({
     }
   };
 
-  function openRemarksModal(t: Ticket) {
+function openRemarksModal(t: Ticket) {
     setEditingRemarksTicket(t);
-    setModalRemarkEntries(parseRemarks(t.notes || ""));
+    setModalRemarkEntries(
+      parseRemarks(t.notes || "").sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+    );
     setAddingRemark(false);
     setEditingRemarkId(null);
     setNewRemarkDate(getTodayString());
     setNewRemarkText("");
   }
 
-  function handleAddRemark() {
+function handleAddRemark() {
     if (readOnly || !newRemarkText.trim() || !editingRemarksTicket) return;
     const updated = [
-      ...modalRemarkEntries,
       {
         id: newId(),
         date: newRemarkDate || getTodayString(),
         text: newRemarkText.trim(),
       },
-    ];
+      ...modalRemarkEntries,
+    ].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     setModalRemarkEntries(updated);
     setNewRemarkText("");
     setAddingRemark(false);
@@ -370,13 +372,15 @@ export default function ListView({
     setAddingRemark(false);
   }
 
-  function handleSaveEditRemark() {
+function handleSaveEditRemark() {
     if (readOnly || !editingRemarkId || !editRemarkDraft.text.trim() || !editingRemarksTicket) return;
-    const updated = modalRemarkEntries.map((r) =>
-      r.id === editingRemarkId
-        ? { ...r, date: editRemarkDraft.date, text: editRemarkDraft.text.trim() }
-        : r
-    );
+    const updated = modalRemarkEntries
+      .map((r) =>
+        r.id === editingRemarkId
+          ? { ...r, date: editRemarkDraft.date, text: editRemarkDraft.text.trim() }
+          : r
+      )
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     setModalRemarkEntries(updated);
     setEditingRemarkId(null);
 
@@ -1025,8 +1029,10 @@ export default function ListView({
                   const projectedDate = isProjected ? t.goLiveDate : "";
                   const liveDate = isLive ? t.goLiveDate : "";
 
-                  const parsedList = parseRemarks(t.notes || "");
-                  const latestRemark = parsedList[parsedList.length - 1];
+const parsedList = parseRemarks(t.notes || "").sort((a, b) =>
+                    (b.date || "").localeCompare(a.date || "")
+                  );
+                  const latestRemark = parsedList[0];
                   const isSelected = selectedIds.has(t.id);
 
                   return (
@@ -1179,10 +1185,9 @@ export default function ListView({
                               <span className="px-1.5 py-0.2 rounded-md bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 font-bold font-mono text-[9px] flex-shrink-0">
                                 {parsedList.length}
                               </span>
-                              <span className="truncate group-hover/rem:underline">
-                                {latestRemark.date ? `[${formatDateShort(latestRemark.date)}] ` : ""}
-                                {latestRemark.text}
-                              </span>
+<span className="truncate group-hover/rem:underline">
+  {latestRemark.text}
+</span>
                             </div>
                           ) : (
                             <span className="italic text-slate-300 dark:text-zinc-600 group-hover/rem:underline">
