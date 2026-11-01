@@ -1842,7 +1842,7 @@ const createdAt = parseExcelDate(
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
         />
-      ) : tab === "records" ? (
+) : tab === "records" ? (
         <ListView
           tickets={displayedTickets}
           readOnly={isViewer}
@@ -1850,9 +1850,11 @@ const createdAt = parseExcelDate(
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
           onDeleteAll={() => setShowClearConfirm(true)}
+          onDeleteSelected={handleBatchDelete}
           onExportMonth={handleExportMonth}
+          onExportSelected={handleExportMonth}
         />
-      ) : tab === "roadmap" ? (
+) : tab === "roadmap" ? (
         <RoadmapView
           tickets={tickets}
           readOnly={isViewer}
@@ -1860,6 +1862,8 @@ const createdAt = parseExcelDate(
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
           onClearRoadmapAll={() => setShowClearRoadmapConfirm(true)}
+          onDeleteSelected={handleBatchDelete}
+          onExportSelected={handleExportMonth}
         />
       ) : tab === "releases" ? (
         <ReleaseDatesView
