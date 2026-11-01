@@ -14,8 +14,18 @@ interface Props {
 }
 
 const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December"
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 
 function getTodayString(): string {
@@ -80,7 +90,10 @@ function lastActivity(t: Ticket): string {
   return "No activity yet";
 }
 
-function getConceptNoteMonthMeta(dateStr?: string): { key: string; label: string } {
+function getConceptNoteMonthMeta(dateStr?: string): {
+  key: string;
+  label: string;
+} {
   if (!dateStr || dateStr.trim() === "" || dateStr === "N/A") {
     return { key: "0000-00", label: "No Concept Note Date" };
   }
@@ -134,7 +147,7 @@ function CompactTicketCard({
         root: scrollContainer,
         threshold: 0.05,
         rootMargin: "0px 0px -30px 0px",
-      }
+      },
     );
 
     observer.observe(node);
@@ -146,8 +159,8 @@ function CompactTicketCard({
     t.conceptNoteDate && t.conceptNoteDate !== "N/A"
       ? daysSince(t.conceptNoteDate)
       : t.createdAt && t.createdAt !== "N/A"
-      ? daysSince(t.createdAt)
-      : null;
+        ? daysSince(t.createdAt)
+        : null;
   const activity = lastActivity(t);
 
   return (
@@ -162,7 +175,8 @@ function CompactTicketCard({
       }}
       onContextMenu={(e) => onContextMenu(e, t)}
       style={{
-        transition: "opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 380ms cubic-bezier(0.16, 1, 0.3, 1)",
+        transition:
+          "opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 380ms cubic-bezier(0.16, 1, 0.3, 1)",
         willChange: "opacity, transform",
       }}
       className={`relative w-full text-left bg-white dark:bg-zinc-900 border rounded-xl overflow-hidden shadow-2xs hover:shadow-sm cursor-pointer group flex flex-col justify-between ${
@@ -170,7 +184,9 @@ function CompactTicketCard({
           ? "border-orange-500 ring-2 ring-orange-500/20 dark:ring-orange-500/30"
           : "border-slate-200 dark:border-white/8 hover:border-slate-300 dark:hover:border-white/20"
       } ${
-        inView ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-5 scale-[0.97] pointer-events-none"
+        inView
+          ? "opacity-100 translate-y-0 scale-100"
+          : "opacity-0 translate-y-5 scale-[0.97] pointer-events-none"
       }`}
     >
       <div className={`h-1 ${meta.dotColor}`} />
@@ -261,10 +277,10 @@ function CompactTicketCard({
             </div>
           </div>
 
-<div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-white/5">
+          <div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-white/5">
             {(() => {
               const remarks = parseRemarks(t.notes || "").sort((a, b) =>
-                (b.date || "").localeCompare(a.date || "")
+                (b.date || "").localeCompare(a.date || ""),
               );
               const latestText = remarks[0]?.text;
 
@@ -297,12 +313,17 @@ export default function CardView({
 }: Props) {
   const [selectedStage, setSelectedStage] = useState<Stage | "All">("All");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
+  const [scrollContainerNode, setScrollContainerNode] =
+    useState<HTMLDivElement | null>(null);
 
   // Selection & Right-click menu state
   const [isSelectionActive, setIsSelectionActive] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; ticket: Ticket } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    ticket: Ticket;
+  } | null>(null);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
   useEffect(() => {
@@ -362,12 +383,20 @@ export default function CardView({
 
     return sortedKeys.map((key) => {
       const sortedTickets = [...map.get(key)!.tickets].sort((a, b) => {
-        const dateA = a.conceptNoteDate && a.conceptNoteDate !== "N/A" ? a.conceptNoteDate : a.createdAt || "";
-        const dateB = b.conceptNoteDate && b.conceptNoteDate !== "N/A" ? b.conceptNoteDate : b.createdAt || "";
+        const dateA =
+          a.conceptNoteDate && a.conceptNoteDate !== "N/A"
+            ? a.conceptNoteDate
+            : a.createdAt || "";
+        const dateB =
+          b.conceptNoteDate && b.conceptNoteDate !== "N/A"
+            ? b.conceptNoteDate
+            : b.createdAt || "";
         const dateCompare = dateB.localeCompare(dateA);
         if (dateCompare !== 0) return dateCompare;
 
-        return b.ticketId.localeCompare(a.ticketId, undefined, { numeric: true });
+        return b.ticketId.localeCompare(a.ticketId, undefined, {
+          numeric: true,
+        });
       });
 
       return {
@@ -471,7 +500,8 @@ export default function CardView({
 
           <div className="flex items-center gap-3">
             <span className="text-xs text-slate-500 dark:text-zinc-500 tabular-nums font-medium">
-              {stageFilteredTickets.length} of {tickets.length} ticket{tickets.length !== 1 ? "s" : ""}
+              {stageFilteredTickets.length} of {tickets.length} ticket
+              {tickets.length !== 1 ? "s" : ""}
             </span>
 
             {!readOnly && onDeleteAll && tickets.length > 0 && (
@@ -515,7 +545,9 @@ export default function CardView({
                 onClick={handleSelectAllFiltered}
                 className="text-xs font-medium text-orange-700 dark:text-orange-300 underline hover:text-orange-900 dark:hover:text-orange-100 cursor-pointer ml-1"
               >
-                {selectedIds.size === stageFilteredTickets.length ? "Deselect All" : "Select All"}
+                {selectedIds.size === stageFilteredTickets.length
+                  ? "Deselect All"
+                  : "Select All"}
               </button>
             </div>
 
@@ -524,13 +556,24 @@ export default function CardView({
                 <button
                   type="button"
                   onClick={() => {
-                    const toExport = tickets.filter((t) => selectedIds.has(t.id));
+                    const toExport = tickets.filter((t) =>
+                      selectedIds.has(t.id),
+                    );
                     if (toExport.length > 0) onExportSelected(toExport);
                   }}
                   disabled={selectedIds.size === 0}
                   className="px-2.5 py-1 bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-lg border border-slate-200 dark:border-white/10 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
                 >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="7 10 12 15 17 10" />
                     <line x1="12" y1="15" x2="12" y2="3" />
@@ -554,7 +597,16 @@ export default function CardView({
                   disabled={selectedIds.size === 0}
                   className="px-3 py-1 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg shadow-xs shadow-rose-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
                 >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M3 6h18" />
                     <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                     <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -569,73 +621,79 @@ export default function CardView({
         )}
 
         {/* Scrollable Month-Grouped Cards View */}
-        <div ref={setScrollContainerNode} className="flex-1 overflow-y-auto px-4 sm:px-6 pb-6">
+        <div
+          ref={setScrollContainerNode}
+          className="flex-1 overflow-y-auto px-4 sm:px-6 pb-6"
+        >
           {stageFilteredTickets.length === 0 ? (
             <div className="h-full flex items-center justify-center text-slate-400 dark:text-zinc-600 text-xs sm:text-sm">
               No tickets found for this stage.
             </div>
           ) : (
             <div>
-              {monthGroups.map(({ key, label, tickets: groupTickets }, groupIdx) => (
-                <div key={key} className={groupIdx === 0 ? "mb-6" : "my-6"}>
-                  {/* Sticky Month group header */}
-                  <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                        {label}
-                      </h2>
-                    </div>
+              {monthGroups.map(
+                ({ key, label, tickets: groupTickets }, groupIdx) => (
+                  <div key={key} className={groupIdx === 0 ? "mb-6" : "my-6"}>
+                    {/* Sticky Month group header */}
+                    <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                          {label}
+                        </h2>
+                      </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-200 bg-gray-200 dark:bg-gray-800/80 px-2 py-0.5 rounded-full">
-                        {groupTickets.length} {groupTickets.length === 1 ? "ticket" : "tickets"}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-200 bg-gray-200 dark:bg-gray-800/80 px-2 py-0.5 rounded-full">
+                          {groupTickets.length}{" "}
+                          {groupTickets.length === 1 ? "ticket" : "tickets"}
+                        </span>
 
-                      {onExportMonth && (
-                        <button
-                          type="button"
-                          onClick={() => onExportMonth(groupTickets)}
-                          title={`Export ${label} tickets to Excel`}
-                          className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
-                        >
-                          <svg
-                            width="11"
-                            height="11"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
+                        {onExportMonth && (
+                          <button
+                            type="button"
+                            onClick={() => onExportMonth(groupTickets)}
+                            title={`Export ${label} tickets to Excel`}
+                            className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
                           >
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="7 10 12 15 17 10" />
-                            <line x1="12" y1="15" x2="12" y2="3" />
-                          </svg>
-                          <span>Export</span>
-                        </button>
-                      )}
+                            <svg
+                              width="11"
+                              height="11"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                              <polyline points="7 10 12 15 17 10" />
+                              <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                            <span>Export</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Cards Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 pt-3">
+                      {groupTickets.map((t) => (
+                        <CompactTicketCard
+                          key={t.id}
+                          t={t}
+                          scrollContainer={scrollContainerNode}
+                          isSelected={selectedIds.has(t.id)}
+                          isSelectionActive={isSelectionActive}
+                          onContextMenu={handleCardContextMenu}
+                          onToggleSelect={() => toggleSelect(t.id)}
+                          onOpen={() => onOpen(t)}
+                          onOpenGantt={() => onOpenGantt(t)}
+                        />
+                      ))}
                     </div>
                   </div>
-
-                  {/* Cards Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 pt-3">
-                    {groupTickets.map((t) => (
-                      <CompactTicketCard
-                        key={t.id}
-                        t={t}
-                        scrollContainer={scrollContainerNode}
-                        isSelected={selectedIds.has(t.id)}
-                        isSelectionActive={isSelectionActive}
-                        onContextMenu={handleCardContextMenu}
-                        onToggleSelect={() => toggleSelect(t.id)}
-                        onOpen={() => onOpen(t)}
-                        onOpenGantt={() => onOpenGantt(t)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
+                ),
+              )}
             </div>
           )}
         </div>
@@ -657,11 +715,24 @@ export default function CardView({
             onClick={() => handleContextMenuSelect(contextMenu.ticket)}
             className="w-full text-left px-3 py-2 text-slate-700 dark:text-zinc-200 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 dark:hover:text-orange-400 flex items-center gap-2 cursor-pointer transition-colors"
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <rect x="3" y="3" width="18" height="18" rx="2" />
-              {selectedIds.has(contextMenu.ticket.id) && <polyline points="9 11 12 14 22 4" />}
+              {selectedIds.has(contextMenu.ticket.id) && (
+                <polyline points="9 11 12 14 22 4" />
+              )}
             </svg>
-            <span>{selectedIds.has(contextMenu.ticket.id) ? "Deselect" : "Select"}</span>
+            <span>
+              {selectedIds.has(contextMenu.ticket.id) ? "Deselect" : "Select"}
+            </span>
           </button>
 
           {/* Export via right-click option */}
@@ -671,13 +742,25 @@ export default function CardView({
               onClick={() => handleContextMenuExport(contextMenu.ticket)}
               className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-zinc-200 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 dark:hover:text-orange-400 flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
               <span>
-                Export {selectedIds.has(contextMenu.ticket.id) && selectedIds.size > 1 ? `(${selectedIds.size})` : ""}
+                Export{" "}
+                {selectedIds.has(contextMenu.ticket.id) && selectedIds.size > 1
+                  ? `(${selectedIds.size})`
+                  : ""}
               </span>
             </button>
           )}
@@ -690,7 +773,16 @@ export default function CardView({
             }}
             className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer"
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
@@ -711,7 +803,16 @@ export default function CardView({
           >
             <div className="flex items-center gap-3 mb-3">
               <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/50 flex items-center justify-center text-rose-600 dark:text-rose-400 flex-shrink-0">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M3 6h18" />
                   <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
                   <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
@@ -724,14 +825,19 @@ export default function CardView({
                   Delete Selected Cards?
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
-                  {selectedIds.size} ticket{selectedIds.size !== 1 ? "s" : ""} chosen
+                  {selectedIds.size} ticket{selectedIds.size !== 1 ? "s" : ""}{" "}
+                  chosen
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-600 dark:text-zinc-300 mb-5 leading-relaxed">
               Are you sure you want to permanently delete these{" "}
-              <b className="text-rose-600 dark:text-rose-400">{selectedIds.size} selected ticket{selectedIds.size !== 1 ? "s" : ""}</b>? This action cannot be undone.
+              <b className="text-rose-600 dark:text-rose-400">
+                {selectedIds.size} selected ticket
+                {selectedIds.size !== 1 ? "s" : ""}
+              </b>
+              ? This action cannot be undone.
             </p>
 
             <div className="flex items-center justify-end gap-2.5">
@@ -804,7 +910,16 @@ export default function CardView({
           }`}
         >
           <div className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
             </svg>
           </div>
@@ -821,7 +936,9 @@ export default function CardView({
             transition: "opacity 250ms ease-out, transform 250ms ease-out",
           }}
           className={`w-52 sm:w-60 h-full flex flex-col overflow-hidden ${
-            isSidebarOpen ? "opacity-100 translate-x-0" : "opacity-0 translate-x-2 pointer-events-none"
+            isSidebarOpen
+              ? "opacity-100 translate-x-0"
+              : "opacity-0 translate-x-2 pointer-events-none"
           }`}
         >
           <div className="p-3 border-b border-slate-100 dark:border-white/8 flex items-center justify-between flex-shrink-0">
@@ -829,7 +946,9 @@ export default function CardView({
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
                 Stages
               </span>
-              <span className="text-[10px] text-slate-400 font-mono">({STAGES.length})</span>
+              <span className="text-[10px] text-slate-400 font-mono">
+                ({STAGES.length})
+              </span>
             </div>
 
             {selectedStage !== "All" && (
@@ -855,10 +974,10 @@ export default function CardView({
             >
               <span>All Stages</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums font-mono ${
+                className={`text-xs px-2 py-0.5 rounded-full tabular-nums font-mono font-bold ${
                   selectedStage === "All"
-                    ? "bg-white/20 text-white font-bold"
-                    : "bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400"
+                    ? "bg-white/25 text-white"
+                    : "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
                 }`}
               >
                 {tickets.length}
@@ -892,12 +1011,12 @@ export default function CardView({
                     <span className="truncate">{s}</span>
                   </div>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums font-mono flex-shrink-0 ${
+                    className={`text-[11px] px-1.5 py-0.5 rounded-full tabular-nums font-mono font-bold flex-shrink-0 ${
                       isSelected
-                        ? "bg-white/20 text-white font-bold"
-                        : count >= 0
-                        ? "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300"
-                        : "text-slate-400 dark:text-zinc-600"
+                        ? "bg-white/25 text-white"
+                        : count > 0
+                          ? "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
+                          : "bg-slate-100 dark:bg-zinc-800/60 text-slate-400 dark:text-zinc-500"
                     }`}
                   >
                     {count}

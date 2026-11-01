@@ -1338,7 +1338,7 @@ const createdAt = parseExcelDate(
   <button
     onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
     title="Show only Roadmap-active tickets"
-    className={`cursor-pointer flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+    className={`cursor-pointer flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all shadow-2xs ${
       roadmapOnlyFilter
         ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
         : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
@@ -1366,7 +1366,7 @@ const createdAt = parseExcelDate(
     onClick={handleSyncRecentJira}
     disabled={isSyncingJira}
     title="Fetch recent 20 tickets from Jira and set Concept Note Date"
-    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900/40 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900/40 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
   >
     {isSyncingJira ? (
       <svg className="animate-spin w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none">
@@ -1387,11 +1387,11 @@ const createdAt = parseExcelDate(
 
             {/* Notification Bell Popover (Placed directly to the left of the theme toggle) */}
             <div className="relative" ref={notifDropdownRef}>
-  <button
+<button
     onClick={() => setShowNotificationPopover((prev) => !prev)}
     aria-label="View notifications"
     title={duePrompts.length > 0 ? `${duePrompts.length} milestone date reminder(s)` : "No pending date notifications"}
-    className={`relative p-1.5 sm:p-2 rounded-xl border transition-all cursor-pointer ${
+    className={`relative h-[30px] w-[30px] flex items-center justify-center rounded-xl border transition-all cursor-pointer shadow-2xs ${
       showNotificationPopover
         ? "bg-orange-50 dark:bg-orange-500/15 border-orange-500/50 text-orange-600 dark:text-orange-400 shadow-sm shadow-orange-500/10"
         : "bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border-slate-200 dark:border-white/10 hover:dark:border-white/20 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white"
@@ -1523,12 +1523,12 @@ const createdAt = parseExcelDate(
               )}
             </div>
 
-            {/* Theme Toggle */}
+        {/* Theme Toggle */}
             <button
   onClick={toggleTheme}
   aria-label="Toggle theme"
   title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-  className="p-1.5 sm:p-2 rounded-xl bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 text-slate-600 dark:text-amber-400 hover:text-slate-900 dark:hover:text-amber-300 transition-all cursor-pointer shadow-2xs"
+  className="h-[30px] w-[30px] flex items-center justify-center rounded-xl bg-slate-100/80 dark:bg-zinc-900 hover:bg-slate-200/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-white/10 hover:dark:border-white/20 text-slate-600 dark:text-amber-400 hover:text-slate-900 dark:hover:text-amber-300 transition-all cursor-pointer shadow-2xs"
 >
   {theme === "dark" ? (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
