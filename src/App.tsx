@@ -1598,10 +1598,10 @@ const createdAt = parseExcelDate(
   </>
 )}
 
-            {!isViewer && (
+{!isViewer && (
               <button
                 onClick={() => setEditingTicket(null)}
-                className="flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 active:scale-95 transition-all text-xs font-semibold text-white shadow-sm shadow-orange-600/25 flex-shrink-0 cursor-pointer"
               >
                 <span className="text-sm leading-none font-bold">+</span>
                 <span className="hidden sm:inline">New Ticket</span>
