@@ -107,16 +107,16 @@ export default function ReleaseDatesView({ tickets, onOpen, onOpenGantt }: Props
             )}
           </div>
 
-          <button
-            onClick={() => setShowPast((p) => !p)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-              showPast
-                ? "bg-fuchsia-600 text-white border-fuchsia-600 shadow-sm shadow-fuchsia-600/30"
-                : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-fuchsia-500"
-            }`}
-          >
-            Past Deliveries ({past.length})
-          </button>
+<button
+  onClick={() => setShowPast((p) => !p)}
+  className={`cursor-pointer px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+    showPast
+      ? "bg-fuchsia-600 text-white border-fuchsia-600 shadow-sm shadow-fuchsia-600/30"
+      : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-fuchsia-500"
+  }`}
+>
+  Past Deliveries ({past.length})
+</button>
         </div>
       </div>
 

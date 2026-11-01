@@ -1334,16 +1334,16 @@ const createdAt = parseExcelDate(
             )}
 
             {/* Roadmap Only Toggle */}
-            {tab !== "roadmap" && tab !== "releases" && tab !== "multigantt" && tab !== "chat" && (
-              <button
-                onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
-                title="Show only Roadmap-active tickets"
-                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
-                  roadmapOnlyFilter
-                    ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
-                    : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
-                }`}
-              >
+{tab !== "roadmap" && tab !== "releases" && tab !== "multigantt" && tab !== "chat" && (
+  <button
+    onClick={() => setRoadmapOnlyFilter((prev) => !prev)}
+    title="Show only Roadmap-active tickets"
+    className={`cursor-pointer flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+      roadmapOnlyFilter
+        ? "bg-orange-600 text-white border-orange-600 shadow-sm shadow-orange-600/30"
+        : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-orange-500 dark:hover:border-orange-500"
+    }`}
+  >
                 <span className="text-[11px]">⚑</span>
                 <span className="hidden xl:inline">Roadmap Only</span>
                 <span
