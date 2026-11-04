@@ -110,8 +110,8 @@ function BoardCard({
             ) : t.brdApprovalDate ? (
               <span>BRD {formatDateShort(t.brdApprovalDate)}</span>
             ) : t.createdAt ? (
-  <span>Concept from Business {formatDateShort(t.createdAt)}</span>
-) : null}
+              <span>Concept from Business {formatDateShort(t.createdAt)}</span>
+            ) : null}
           </div>
           <button
             onClick={(e) => {
@@ -435,7 +435,35 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
       <div className="flex gap-2 sm:gap-2.5 h-full px-2 sm:px-3 py-2 sm:py-3 w-full overflow-x-auto overflow-y-hidden pb-2 snap-x snap-mandatory sm:snap-none">
         {STAGES.map((stage) => {
           const meta = STAGE_META[stage];
-          const cards = tickets.filter((t) => t.currentStage === stage);
+          const cards = tickets
+            .filter((t) => t.currentStage === stage)
+            .sort((a, b) => {
+              const rawA = a.conceptNoteDate?.trim() || "";
+              const rawB = b.conceptNoteDate?.trim() || "";
+
+              // Treat empty or 'N/A' as not having a valid date
+              const hasDateA = rawA !== "" && rawA.toUpperCase() !== "N/A";
+              const hasDateB = rawB !== "" && rawB.toUpperCase() !== "N/A";
+
+              // Push items without a date to the bottom
+              if (hasDateA && !hasDateB) return -1;
+              if (!hasDateA && hasDateB) return 1;
+              if (!hasDateA && !hasDateB) {
+                return (b.ticketId || "").localeCompare(a.ticketId || "", undefined, {
+                  numeric: true,
+                });
+              }
+
+              // Latest date on top (descending)
+              if (rawA !== rawB) {
+                return rawB.localeCompare(rawA);
+              }
+
+              // Secondary tie-breaker by ticket ID
+              return (b.ticketId || "").localeCompare(a.ticketId || "", undefined, {
+                numeric: true,
+              });
+            });
           const isOver = dragOverStage === stage;
 
           return (
