@@ -231,24 +231,24 @@ function CompactTicketCard({
           </h3>
 
           {/* Ownership tags */}
-          <div className="flex items-center gap-1 mb-2 flex-wrap">
-            {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
-              <span
-                className={`text-[8px] font-bold uppercase tracking-wider px-1 py-0.2 rounded border ${
-                  t.responsibleParty === "KonaSL"
-                    ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
-                    : "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
-                }`}
-              >
-                {t.responsibleParty}
-              </span>
-            )}
-            {t.functionalOwner && (
-              <span className="text-[8.5px] text-slate-500 dark:text-zinc-400 font-medium truncate max-w-[130px]">
-                {t.functionalOwner}
-              </span>
-            )}
-          </div>
+<div className="flex items-center gap-1.5 mb-2 flex-wrap">
+  {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
+    <span
+      className={`text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+        t.responsibleParty === "KonaSL"
+          ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
+          : "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
+      }`}
+    >
+      {t.responsibleParty}
+    </span>
+  )}
+  {t.functionalOwner && (
+    <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate font-medium max-w-[150px]">
+      {t.functionalOwner}
+    </span>
+  )}
+</div>
         </div>
 
         {/* Footer date activity & Remarks */}
