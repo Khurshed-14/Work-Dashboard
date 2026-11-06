@@ -861,172 +861,178 @@ export default function CardView({
       )}
 
       {/* Right Sidebar for Stage Filter */}
-      <aside
-        style={{
-          transition: "width 300ms cubic-bezier(0.16, 1, 0.3, 1)",
-        }}
-        className={`relative flex-shrink-0 h-full border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900 z-20 select-none ${
-          isSidebarOpen
-            ? "w-52 sm:w-60"
-            : "w-10 bg-white hover:bg-slate-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 cursor-pointer"
-        }`}
-        onClick={() => {
-          if (!isSidebarOpen) setIsSidebarOpen(true);
-        }}
+      {/* Right Sidebar for Stage Filter */}
+<aside
+  style={{
+    transition: "width 100ms cubic-bezier(0, 0, 0.2, 1)",
+    willChange: "width",
+  }}
+  className={`relative flex-shrink-0 h-full border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900 z-30 select-none ${
+    isSidebarOpen ? "w-52 sm:w-60" : "w-10"
+  }`}
+  onClick={() => {
+    if (!isSidebarOpen) setIsSidebarOpen(true);
+  }}
+>
+  {/* Toggle Button */}
+  <button
+    type="button"
+    onClick={(e) => {
+      e.stopPropagation();
+      setIsSidebarOpen((prev) => !prev);
+    }}
+    title={isSidebarOpen ? "Fold stage filter" : "Unfold stage filter"}
+    className="absolute top-1/2 -left-6 -translate-y-1/2 z-40 w-6 h-12 rounded-l-xl flex items-center justify-center bg-white dark:bg-zinc-900 border-y border-l border-slate-300 dark:border-white/15 text-slate-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 shadow-md hover:shadow-lg transition-colors cursor-pointer"
+  >
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{
+        transition: "transform 100ms ease-out",
+      }}
+      className={isSidebarOpen ? "rotate-0" : "rotate-180"}
+    >
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  </button>
+
+  {/* Collapsed Bar */}
+  <div
+    style={{
+      transition: "opacity 80ms ease",
+    }}
+    className={`absolute inset-0 w-10 flex flex-col items-center justify-between py-4 select-none overflow-hidden ${
+      isSidebarOpen
+        ? "opacity-0 pointer-events-none"
+        : "opacity-100"
+    }`}
+  >
+    <div className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       >
+        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+      </svg>
+    </div>
+
+    <div className="flex-1 flex items-center justify-center py-4">
+      <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+        Filter by Stage
+      </span>
+    </div>
+  </div>
+
+  {/* Expanded Panel */}
+  <div
+    style={{
+      transition: "opacity 90ms ease",
+    }}
+    className={`w-52 sm:w-60 h-full flex flex-col overflow-hidden ${
+      isSidebarOpen
+        ? "opacity-100"
+        : "opacity-0 pointer-events-none"
+    }`}
+  >
+    {/* Header & Stage list */}
+    <div className="p-3 border-b border-slate-100 dark:border-white/8 flex items-center justify-between flex-shrink-0">
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+          Stages
+        </span>
+        <span className="text-[10px] text-slate-400 font-mono">
+          ({STAGES.length})
+        </span>
+      </div>
+
+      {selectedStage !== "All" && (
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsSidebarOpen((prev) => !prev);
-          }}
-          title={isSidebarOpen ? "Fold stage filter" : "Unfold stage filter"}
-          className="absolute top-1/2 -left-6 -translate-y-1/2 z-30 w-6 h-12 rounded-l-xl flex items-center justify-center bg-white dark:bg-zinc-900 border-y border-l border-slate-300 dark:border-white/15 text-slate-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 shadow-md hover:shadow-lg transition-colors cursor-pointer"
+          onClick={() => setSelectedStage("All")}
+          className="text-[10px] text-orange-600 dark:text-orange-400 font-semibold hover:underline cursor-pointer"
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              transition: "transform 300ms cubic-bezier(0.16, 1, 0.3, 1)",
-            }}
-            className={isSidebarOpen ? "rotate-0" : "rotate-180"}
-          >
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
+          Reset
         </button>
+      )}
+    </div>
 
-        <div
-          style={{
-            transition: "opacity 200ms ease-out",
-          }}
-          className={`absolute inset-0 flex flex-col items-center justify-between py-4 select-none ${
-            isSidebarOpen ? "opacity-0 pointer-events-none" : "opacity-100"
+    <div className="flex-1 overflow-y-auto p-2 space-y-1">
+      <button
+        type="button"
+        onClick={() => setSelectedStage("All")}
+        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer ${
+          selectedStage === "All"
+            ? "bg-orange-500 text-white font-bold shadow-xs"
+            : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
+        }`}
+      >
+        <span>All Stages</span>
+        <span
+          className={`text-xs px-2 py-0.5 rounded-full tabular-nums font-mono font-bold ${
+            selectedStage === "All"
+              ? "bg-white/25 text-white"
+              : "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
           }`}
         >
-          <div className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-            </svg>
-          </div>
+          {tickets.length}
+        </span>
+      </button>
 
-          <div className="flex-1 flex items-center justify-center py-4">
-            <div className="flex items-center gap-1.5 [writing-mode:vertical-rl] rotate-180 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap">
-              <span>Filter by Stage</span>
+      <div className="my-1.5 border-t border-slate-100 dark:border-white/5" />
+
+      {STAGES.map((s) => {
+        const isSelected = selectedStage === s;
+        const count = stageCounts[s] || 0;
+        const meta = STAGE_META[s];
+
+        return (
+          <button
+            type="button"
+            key={s}
+            onClick={() => setSelectedStage(s)}
+            className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
+              isSelected
+                ? "bg-orange-500 text-white font-bold shadow-xs"
+                : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0 mr-1.5 flex-1">
+              <span
+                className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                  isSelected ? "bg-white" : meta.dotColor
+                }`}
+              />
+              <span className="truncate">{s}</span>
             </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            transition: "opacity 250ms ease-out, transform 250ms ease-out",
-          }}
-          className={`w-52 sm:w-60 h-full flex flex-col overflow-hidden ${
-            isSidebarOpen
-              ? "opacity-100 translate-x-0"
-              : "opacity-0 translate-x-2 pointer-events-none"
-          }`}
-        >
-          <div className="p-3 border-b border-slate-100 dark:border-white/8 flex items-center justify-between flex-shrink-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
-                Stages
-              </span>
-              <span className="text-[10px] text-slate-400 font-mono">
-                ({STAGES.length})
-              </span>
-            </div>
-
-            {selectedStage !== "All" && (
-              <button
-                type="button"
-                onClick={() => setSelectedStage("All")}
-                className="text-[10px] text-orange-600 dark:text-orange-400 font-semibold hover:underline cursor-pointer"
-              >
-                Reset
-              </button>
-            )}
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
-            <button
-              type="button"
-              onClick={() => setSelectedStage("All")}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer ${
-                selectedStage === "All"
-                  ? "bg-orange-500 text-white font-bold shadow-xs"
-                  : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
+            <span
+              className={`text-[11px] px-1.5 py-0.5 rounded-full tabular-nums font-mono font-bold flex-shrink-0 ${
+                isSelected
+                  ? "bg-white/25 text-white"
+                  : count > 0
+                    ? "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
+                    : "bg-slate-100 dark:bg-zinc-800/60 text-slate-400 dark:text-zinc-500"
               }`}
             >
-              <span>All Stages</span>
-              <span
-                className={`text-xs px-2 py-0.5 rounded-full tabular-nums font-mono font-bold ${
-                  selectedStage === "All"
-                    ? "bg-white/25 text-white"
-                    : "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
-                }`}
-              >
-                {tickets.length}
-              </span>
-            </button>
-
-            <div className="my-1.5 border-t border-slate-100 dark:border-white/5" />
-
-            {STAGES.map((s) => {
-              const isSelected = selectedStage === s;
-              const count = stageCounts[s] || 0;
-              const meta = STAGE_META[s];
-
-              return (
-                <button
-                  type="button"
-                  key={s}
-                  onClick={() => setSelectedStage(s)}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
-                    isSelected
-                      ? "bg-orange-500 text-white font-bold shadow-xs"
-                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0 mr-1.5 flex-1">
-                    <span
-                      className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                        isSelected ? "bg-white" : meta.dotColor
-                      }`}
-                    />
-                    <span className="truncate">{s}</span>
-                  </div>
-                  <span
-                    className={`text-[11px] px-1.5 py-0.5 rounded-full tabular-nums font-mono font-bold flex-shrink-0 ${
-                      isSelected
-                        ? "bg-white/25 text-white"
-                        : count > 0
-                          ? "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
-                          : "bg-slate-100 dark:bg-zinc-800/60 text-slate-400 dark:text-zinc-500"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </aside>
+              {count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+</aside>  
     </div>
   );
 }
