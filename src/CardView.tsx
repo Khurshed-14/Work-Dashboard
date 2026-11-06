@@ -179,7 +179,7 @@ function CompactTicketCard({
           "opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 380ms cubic-bezier(0.16, 1, 0.3, 1)",
         willChange: "opacity, transform",
       }}
-      className={`relative w-full text-left bg-white dark:bg-zinc-900 border rounded-xl overflow-hidden shadow-2xs hover:shadow-sm cursor-pointer group flex flex-col justify-between ${
+      className={`relative w-full text-left bg-white dark:bg-zinc-900 border rounded-lg overflow-hidden shadow-2xs hover:shadow-sm cursor-pointer group flex flex-col justify-between ${
         isSelected
           ? "border-orange-500 ring-2 ring-orange-500/20 dark:ring-orange-500/30"
           : "border-slate-200 dark:border-white/8 hover:border-slate-300 dark:hover:border-white/20"
@@ -189,7 +189,7 @@ function CompactTicketCard({
           : "opacity-0 translate-y-5 scale-[0.97] pointer-events-none"
       }`}
     >
-      <div className={`h-1 ${meta.dotColor}`} />
+      <div className={`h-0.5 ${meta.dotColor}`} />
 
       <div className="p-3 flex-1 flex flex-col justify-between">
         <div>
