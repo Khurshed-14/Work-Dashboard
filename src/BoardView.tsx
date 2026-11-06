@@ -478,17 +478,20 @@ export default function BoardView({ tickets, readOnly = false, onOpen, onOpenGan
                   : "bg-slate-200/60 dark:bg-zinc-900/40 border-slate-200/80 dark:border-white/5"
               }`}
             >
-              <div className="flex items-center justify-between px-2.5 py-2 border-b border-slate-200/80 dark:border-white/5 flex-shrink-0">
-                <div className="flex items-center gap-1.5 min-w-0 mr-1">
-                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${meta.dotColor}`} />
-                  <span className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300 truncate" title={stage}>
-                    {stage}
-                  </span>
-                </div>
-                <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-bold tabular-nums flex-shrink-0">
-                  {cards.length}
-                </span>
-              </div>
+              <div className="flex items-start justify-between px-3 pt-3 h-[52px] bg-slate-100 dark:bg-zinc-800/80 border-b border-slate-200 dark:border-white/10 flex-shrink-0 gap-2">
+  <div className="flex items-start gap-2 min-w-0 flex-1">
+    <span className="relative flex h-2 w-2 flex-shrink-0 mt-0.5">
+      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-30 ${meta.dotColor}`} />
+      <span className={`relative inline-flex rounded-full h-2 w-2 ${meta.dotColor}`} />
+    </span>
+    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-200 break-words leading-tight" title={stage}>
+      {stage}
+    </span>
+  </div>
+  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300 tabular-nums flex-shrink-0">
+    {cards.length}
+  </span>
+</div>
 
               <div className="flex-1 overflow-y-auto overflow-x-hidden p-1.5 sm:p-2 space-y-1.5">
                 {cards.length === 0 && (

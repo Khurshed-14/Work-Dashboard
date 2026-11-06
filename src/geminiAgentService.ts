@@ -119,7 +119,7 @@ OUTPUT JSON FORMAT (STRICT):
   ],
   "orFilter": "optional postgrest or string",
   "order": { "column": "created_timestamp", "ascending": false },
-  "limit": 50
+  "limit": 100
 }
 `;
 
