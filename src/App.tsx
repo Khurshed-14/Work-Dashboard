@@ -2347,29 +2347,46 @@ export default function App() {
       {ganttTicket && (
         <div
           onClick={() => setGanttTicket(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-sm cursor-pointer animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden cursor-default max-h-[90dvh]"
+            className="w-full max-w-4xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden cursor-default max-h-[94dvh] animate-in zoom-in-95 duration-150"
           >
-            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/8 flex-shrink-0">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">
+            {/* Compact Executive Modal Header */}
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-2.5 border-b border-slate-200/80 dark:border-white/8 bg-slate-50/70 dark:bg-zinc-900/80 flex-shrink-0">
+              <div className="min-w-0 flex-1 flex items-center gap-2.5 flex-wrap">
+                <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400 flex-shrink-0">
                   {ganttTicket.ticketId}
                 </span>
-                <h3 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate max-w-xs sm:max-w-md">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug truncate">
                   {ganttTicket.title}
                 </h3>
               </div>
-              <button
-                onClick={() => setGanttTicket(null)}
-                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/8 text-slate-400 dark:text-zinc-500 hover:text-slate-900 dark:hover:text-white transition-colors text-lg cursor-pointer"
-              >
-                ×
-              </button>
+
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ganttTicket;
+                    setGanttTicket(null);
+                    setEditingTicket(target);
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-white/10 transition-colors cursor-pointer shadow-2xs"
+                >
+                  Open Details
+                </button>
+                <button
+                  onClick={() => setGanttTicket(null)}
+                  aria-label="Close timeline"
+                  className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200/70 dark:hover:bg-white/10 text-slate-400 dark:text-zinc-500 hover:text-slate-900 dark:hover:text-white transition-colors text-lg cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
             </div>
-            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
+
+            <div className="p-3.5 sm:p-4 overflow-y-auto flex-1">
               <TicketGantt ticket={ganttTicket} />
             </div>
           </div>

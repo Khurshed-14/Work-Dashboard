@@ -263,8 +263,19 @@ export default function MultiGanttView({
     const startMonth = new Date(timelineMin.getFullYear(), timelineMin.getMonth(), 1, 0, 0, 0, 0);
     const endMonth = new Date(timelineMax.getFullYear(), timelineMax.getMonth(), 1, 0, 0, 0, 0);
 
+    // Calculate total months in timeline to pick a clean step size
+    const totalMonths =
+      (endMonth.getFullYear() - startMonth.getFullYear()) * 12 +
+      (endMonth.getMonth() - startMonth.getMonth()) + 1;
+
+    // Determine interval step so labels never collide
+    const monthStep = totalMonths > 24 ? 4 : totalMonths > 14 ? 3 : totalMonths > 7 ? 2 : 1;
+    // Only show mid-month (15th) markers on very short ranges (4 months or less)
+    const showMidMarkers = totalMonths <= 4;
+
     const cols: MonthColumn[] = [];
     let cur = new Date(startMonth.getTime());
+    let mIdx = 0;
 
     while (cur.getTime() <= endMonth.getTime()) {
       const y = cur.getFullYear();
@@ -281,8 +292,9 @@ export default function MultiGanttView({
 
       const midPct = ((mMid.getTime() - timelineMin.getTime()) / totalDuration) * 100;
 
-      const isStartVisible = startPct >= 0 && startPct <= 100;
-      const isMidVisible = midPct >= 0 && midPct <= 100;
+      // Only display the label on intervals determined by monthStep
+      const isStartVisible = startPct >= 0 && startPct <= 100 && mIdx % monthStep === 0;
+      const isMidVisible = showMidMarkers && midPct >= 0 && midPct <= 100;
 
       cols.push({
         label: `${MONTH_NAMES[m]} '${String(y).slice(-2)}`,
@@ -291,13 +303,14 @@ export default function MultiGanttView({
         widthPct,
         centerPct,
         isStartVisible,
-        startLabel: `${MONTH_NAMES[m]} 01`,
+        startLabel: `${MONTH_NAMES[m]} '${String(y).slice(-2)}`, // Clean Month Year tag (e.g., "Apr '25")
         midPct: Math.max(0, Math.min(100, midPct)),
         midLabel: `${MONTH_NAMES[m]} 15`,
         isMidVisible,
       });
 
       cur.setMonth(cur.getMonth() + 1);
+      mIdx++;
     }
 
     return {

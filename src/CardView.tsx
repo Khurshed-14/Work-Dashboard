@@ -163,6 +163,14 @@ function CompactTicketCard({
         : null;
   const activity = lastActivity(t);
 
+  const isUrgent = /^\[URGENT\]/i.test(t.title || "");
+  const cleanTitle = (t.title || "").replace(/^\[URGENT\]\s*/i, "");
+
+  const remarks = parseRemarks(t.notes || "").sort((a, b) =>
+    (b.date || "").localeCompare(a.date || ""),
+  );
+  const latestText = remarks[0]?.text;
+
   return (
     <div
       ref={cardRef}
@@ -176,25 +184,23 @@ function CompactTicketCard({
       onContextMenu={(e) => onContextMenu(e, t)}
       style={{
         transition:
-          "opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 380ms cubic-bezier(0.16, 1, 0.3, 1)",
+          "opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 380ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, border-color 200ms ease",
         willChange: "opacity, transform",
       }}
-      className={`relative w-full text-left bg-white dark:bg-zinc-900 border rounded-lg overflow-hidden shadow-2xs hover:shadow-sm cursor-pointer group flex flex-col justify-between ${
+      className={`relative w-full text-left ${meta.badgeBg} border rounded-xl overflow-hidden shadow-2xs hover:shadow-md hover:-translate-y-0.5 cursor-pointer group flex flex-col justify-between ${
         isSelected
           ? "border-orange-500 ring-2 ring-orange-500/20 dark:ring-orange-500/30"
-          : "border-slate-200 dark:border-white/8 hover:border-slate-300 dark:hover:border-white/20"
+          : "border-slate-200/80 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25"
       } ${
         inView
           ? "opacity-100 translate-y-0 scale-100"
           : "opacity-0 translate-y-5 scale-[0.97] pointer-events-none"
       }`}
     >
-      <div className={`h-0.5 ${meta.dotColor}`} />
-
-      <div className="p-3 flex-1 flex flex-col justify-between">
+      <div className="p-4 flex-1 flex flex-col justify-between bg-gradient-to-br from-white/80 via-white/60 to-white/35 dark:from-zinc-900/85 dark:via-zinc-900/75 dark:to-zinc-900/60">
+        {/* Top Section: Stage, Urgent Flag, ID, Title & Ownership */}
         <div>
-          {/* Top Row: Checkbox, Stage pill & Ticket ID */}
-          <div className="flex items-center justify-between gap-1.5 mb-1.5">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
             <div className="flex items-center gap-1.5 min-w-0">
               {isSelectionActive && (
                 <input
@@ -209,58 +215,64 @@ function CompactTicketCard({
                 />
               )}
               <span
-                className={`inline-flex items-center gap-1 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-full ${meta.badgeBg} ${meta.badgeText}`}
+                className={`inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-wide px-2 py-0.5 rounded-md bg-white/90 dark:bg-zinc-800/90 border border-slate-200/60 dark:border-white/10 shadow-2xs ${meta.badgeText}`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${meta.dotColor}`} />
-                <span className="truncate max-w-[100px]">{t.currentStage}</span>
+                <span className="truncate max-w-[110px]">{t.currentStage}</span>
               </span>
+
+              {isUrgent && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 flex-shrink-0">
+                  Urgent
+                </span>
+              )}
             </div>
 
-            <span className="font-mono text-[13px] text-blue-900 dark:text-zinc-400 flex-shrink-0 font-bold">
+            <span className="font-mono text-[11px] font-medium tracking-wider text-slate-400 dark:text-zinc-500 flex-shrink-0">
               {t.ticketId}
             </span>
           </div>
 
           {/* Title */}
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 leading-snug line-clamp-2 min-h-[2rem] mb-1.5 group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors">
-            {t.title || (
-              <span className="italic text-slate-400 dark:text-zinc-600 font-normal">
-                Untitled ticket
+          <h3 className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 leading-snug line-clamp-2 mb-2 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+            {cleanTitle || (
+              <span className="italic text-slate-400 dark:text-zinc-500 font-normal">
+                Untitled initiative
               </span>
             )}
           </h3>
 
-          {/* Ownership tags */}
-<div className="flex items-center gap-1.5 mb-2 flex-wrap">
-  {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
-    <span
-      className={`text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
-        t.responsibleParty === "KonaSL"
-          ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
-          : "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
-      }`}
-    >
-      {t.responsibleParty}
-    </span>
-  )}
-  {t.functionalOwner && (
-    <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate font-medium max-w-[150px]">
-      {t.functionalOwner}
-    </span>
-  )}
-</div>
+          {/* Ownership Subtitle */}
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-zinc-400 min-w-0">
+            {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
+              <span className="font-semibold text-slate-700 dark:text-zinc-200 flex-shrink-0">
+                {t.responsibleParty}
+              </span>
+            )}
+            {t.responsibleParty &&
+              t.responsibleParty !== "Unassigned" &&
+              t.functionalOwner && (
+                <span className="text-slate-300 dark:text-zinc-600">·</span>
+              )}
+            {t.functionalOwner && (
+              <span className="truncate text-slate-500 dark:text-zinc-400">
+                {t.functionalOwner}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Footer date activity & Remarks */}
-        <div>
-          <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-100 dark:border-white/5">
-            <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate font-bold">
+        {/* Bottom Section: Milestone & Latest Note */}
+        <div className="mt-4 pt-2.5 border-t border-slate-900/6 dark:border-white/10">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="text-[11px] font-medium text-slate-700 dark:text-zinc-300 truncate">
               {activity}
             </span>
+
             <div className="flex items-center gap-1.5 flex-shrink-0">
               {age !== null && (
-                <span className="text-[9px] text-slate-500 dark:text-zinc-400 tabular-nums font-bold px-1 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">
-                  {age === 0 ? "today" : `${age}d`}
+                <span className="text-[10px] font-medium text-slate-500 dark:text-zinc-400 tabular-nums">
+                  {age === 0 ? "Today" : `${age}d`}
                 </span>
               )}
               <button
@@ -269,32 +281,24 @@ function CompactTicketCard({
                   e.stopPropagation();
                   onOpenGantt(t);
                 }}
-                title="View Gantt Chart"
-                className="flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-black-200 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                title="View Timeline"
+                className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/95 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/80 dark:border-white/15 hover:bg-white dark:hover:bg-zinc-700 hover:border-slate-300 transition-colors cursor-pointer shadow-2xs"
               >
-                Gantt
+                Timeline
               </button>
             </div>
           </div>
 
-          <div className="mt-1.5 pt-1 border-t border-slate-100 dark:border-white/5">
-            {(() => {
-              const remarks = parseRemarks(t.notes || "").sort((a, b) =>
-                (b.date || "").localeCompare(a.date || ""),
-              );
-              const latestText = remarks[0]?.text;
-
-              return latestText ? (
-                <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 line-clamp-1 font-bold">
-                  {latestText}
-                </p>
-              ) : (
-                <p className="text-[9.5px] text-slate-600 dark:text-zinc-500 font-bold italic">
-                  No remarks
-                </p>
-              );
-            })()}
-          </div>
+          {/* Latest Update Note */}
+          <p
+            className={`text-[11px] line-clamp-1 ${
+              latestText
+                ? "text-slate-600 dark:text-zinc-400"
+                : "text-slate-400 dark:text-zinc-500 italic"
+            }`}
+          >
+            {latestText || "No status updates logged"}
+          </p>
         </div>
       </div>
     </div>
@@ -479,13 +483,13 @@ export default function CardView({
   };
 
   return (
-    <div className="flex-1 flex h-full overflow-hidden bg-slate-50 dark:bg-zinc-950 relative">
+    <div className="flex-1 min-h-0 flex h-full overflow-hidden bg-slate-50 dark:bg-zinc-950 relative">
       {/* Main card list area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
- {/* Top bar */}
+      <div className="flex-1 min-h-0 flex flex-col h-full overflow-hidden min-w-0">
+        {/* Top bar */}
         <div className="flex-shrink-0 px-4 sm:px-6 py-2.5 sm:py-3 border-b border-slate-200/80 dark:border-white/8 bg-white dark:bg-zinc-950 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <span className="text-xs sm:text-sm font-bold text-slate-700 dark:text-zinc-300">
+            <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-zinc-200">
               Concept Note Schedule
             </span>
             {selectedStage !== "All" && (
@@ -498,9 +502,9 @@ export default function CardView({
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 pr-10">
             <span className="text-xs text-slate-500 dark:text-zinc-500 tabular-nums font-medium">
-              {stageFilteredTickets.length} of {tickets.length} ticket
+              {stageFilteredTickets.length} of {tickets.length} initiative
               {tickets.length !== 1 ? "s" : ""}
             </span>
 
@@ -551,7 +555,7 @@ export default function CardView({
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 pr-10">
               {onExportSelected && (
                 <button
                   type="button"
@@ -623,37 +627,63 @@ export default function CardView({
         {/* Scrollable Month-Grouped Cards View */}
         <div
           ref={setScrollContainerNode}
-          className="flex-1 overflow-y-auto px-4 sm:px-6 pb-6"
+          className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pb-6 pr-12 sm:pr-14"
         >
           {stageFilteredTickets.length === 0 ? (
             <div className="h-full flex items-center justify-center text-slate-400 dark:text-zinc-600 text-xs sm:text-sm">
-              No tickets found for this stage.
+              No initiatives found for this stage.
             </div>
           ) : (
             <div>
               {monthGroups.map(
                 ({ key, label, tickets: groupTickets }, groupIdx) => (
                   <div key={key} className={groupIdx === 0 ? "mb-6" : "my-6"}>
-{/* Sticky Month group header */}
-                  <div className="sticky top-0 z-20 bg-slate-50 dark:bg-zinc-950 backdrop-blur-md py-2.5 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">
-                        {label}
-                      </h2>
-                    </div>
+                    {/* Sticky Month group header with Stage Breakdown */}
+                    <div className="sticky top-0 z-10 bg-slate-50/95 dark:bg-zinc-950/95 backdrop-blur-md py-3 -mx-4 sm:-mx-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                          {label}
+                        </h2>
+
+                        {/* Stage distribution pills for quick CXO scanning */}
+                        <div className="hidden md:flex items-center gap-1.5">
+                          {STAGES.map((stage) => {
+                            const count = groupTickets.filter(
+                              (item) => item.currentStage === stage,
+                            ).length;
+                            if (count === 0) return null;
+                            const sMeta = STAGE_META[stage];
+                            return (
+                              <span
+                                key={stage}
+                                className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-white/10 px-2 py-0.5 rounded-full"
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${sMeta.dotColor}`}
+                                />
+                                <span>
+                                  {count} {stage}
+                                </span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-200 bg-gray-200 dark:bg-gray-800/80 px-2 py-0.5 rounded-full">
+                        <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-zinc-300 bg-slate-200/70 dark:bg-zinc-800 px-2.5 py-0.5 rounded-full">
                           {groupTickets.length}{" "}
-                          {groupTickets.length === 1 ? "ticket" : "tickets"}
+                          {groupTickets.length === 1
+                            ? "initiative"
+                            : "initiatives"}
                         </span>
 
                         {onExportMonth && (
                           <button
                             type="button"
                             onClick={() => onExportMonth(groupTickets)}
-                            title={`Export ${label} tickets to Excel`}
-                            className="flex items-center gap-1 text-[10.5px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer ml-1"
+                            title={`Export ${label} initiatives to Excel`}
+                            className="flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-zinc-300 hover:text-orange-600 dark:hover:text-orange-400 bg-white dark:bg-zinc-800 hover:bg-orange-50 dark:hover:bg-orange-950/40 border border-slate-200 dark:border-white/10 hover:border-orange-300 dark:hover:border-orange-800 px-2.5 py-0.5 rounded-lg transition-colors shadow-2xs cursor-pointer"
                           >
                             <svg
                               width="11"
@@ -676,7 +706,7 @@ export default function CardView({
                     </div>
 
                     {/* Cards Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2.5 pt-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5 pt-3.5">
                       {groupTickets.map((t) => (
                         <CompactTicketCard
                           key={t.id}
@@ -698,6 +728,183 @@ export default function CardView({
           )}
         </div>
       </div>
+
+      {/* Smooth Fade Stage Filter Drawer */}
+      {/* Collapsed Slim Rail */}
+      <div
+        onClick={() => setIsSidebarOpen(true)}
+        className={`absolute right-0 inset-y-0 z-20 w-10 border-l border-slate-200 dark:border-white/8 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xs flex flex-col items-center justify-between py-4 select-none cursor-pointer transition-opacity duration-200 ease-out ${
+          isSidebarOpen
+            ? "opacity-0 pointer-events-none"
+            : "opacity-100 delay-100"
+        }`}
+      >
+        <div className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+          </svg>
+        </div>
+
+        <div className="flex-1 flex items-center justify-center py-4">
+          <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+            Filter by Stage
+          </span>
+        </div>
+      </div>
+
+      {/* Collapsed Rail Toggle Handle */}
+      <button
+        type="button"
+        onClick={() => setIsSidebarOpen(true)}
+        title="Unfold stage filter"
+        className={`absolute top-1/2 right-10 -translate-y-1/2 z-20 w-6 h-12 rounded-l-xl flex items-center justify-center bg-white dark:bg-zinc-900 border-y border-l border-slate-300 dark:border-white/15 text-slate-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 shadow-md transition-opacity duration-200 ease-out cursor-pointer ${
+          isSidebarOpen
+            ? "opacity-0 pointer-events-none"
+            : "opacity-100 delay-100"
+        }`}
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="rotate-180"
+        >
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
+
+      {/* Expanded Drawer Panel */}
+      <aside
+        aria-hidden={!isSidebarOpen}
+        className={`absolute right-0 inset-y-0 z-30 w-56 sm:w-64 border-l border-slate-200 dark:border-white/10 bg-white dark:bg-zinc-900 shadow-xl select-none transition-all duration-250 ease-out ${
+          isSidebarOpen
+            ? "opacity-100 translate-x-0 pointer-events-auto"
+            : "opacity-0 translate-x-3 pointer-events-none"
+        }`}
+      >
+        {/* Attached Toggle Tab Handle */}
+        <button
+          type="button"
+          onClick={() => setIsSidebarOpen(false)}
+          title="Fold stage filter"
+          className="absolute top-1/2 -left-6 -translate-y-1/2 z-40 w-6 h-12 rounded-l-xl flex items-center justify-center bg-white dark:bg-zinc-900 border-y border-l border-slate-300 dark:border-white/15 text-slate-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 shadow-md cursor-pointer"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+
+        {/* Header & Stage list */}
+        <div className="w-full h-full flex flex-col overflow-hidden">
+          <div className="px-3 py-2.5 sm:py-3 border-b border-slate-200/80 dark:border-white/8 flex items-center justify-between flex-shrink-0 bg-white dark:bg-zinc-900">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                Stages
+              </span>
+              <span className="text-[10px] text-slate-400 font-mono">
+                ({STAGES.length})
+              </span>
+            </div>
+
+            {selectedStage !== "All" && (
+              <button
+                type="button"
+                onClick={() => setSelectedStage("All")}
+                className="text-[10px] text-orange-600 dark:text-orange-400 font-semibold hover:underline cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+            <button
+              type="button"
+              onClick={() => setSelectedStage("All")}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer ${
+                selectedStage === "All"
+                  ? "bg-orange-500 text-white font-bold shadow-xs"
+                  : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <span>All Stages</span>
+              <span
+                className={`text-xs px-2 py-0.5 rounded-full tabular-nums font-mono font-bold ${
+                  selectedStage === "All"
+                    ? "bg-white/25 text-white"
+                    : "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
+                }`}
+              >
+                {tickets.length}
+              </span>
+            </button>
+
+            <div className="my-1.5 border-t border-slate-100 dark:border-white/5" />
+
+            {STAGES.map((s) => {
+              const isSelected = selectedStage === s;
+              const count = stageCounts[s] || 0;
+              const meta = STAGE_META[s];
+
+              return (
+                <button
+                  type="button"
+                  key={s}
+                  onClick={() => setSelectedStage(s)}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
+                    isSelected
+                      ? "bg-orange-500 text-white font-bold shadow-xs"
+                      : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 mr-1.5 flex-1">
+                    <span
+                      className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                        isSelected ? "bg-white" : meta.dotColor
+                      }`}
+                    />
+                    <span className="truncate">{s}</span>
+                  </div>
+                  <span
+                    className={`text-[11px] px-1.5 py-0.5 rounded-full tabular-nums font-mono font-bold flex-shrink-0 ${
+                      isSelected
+                        ? "bg-white/25 text-white"
+                        : count > 0
+                          ? "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
+                          : "bg-slate-100 dark:bg-zinc-800/60 text-slate-400 dark:text-zinc-500"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
 
       {/* Right-Click Context Menu */}
       {contextMenu && (
@@ -859,180 +1066,6 @@ export default function CardView({
           </div>
         </div>
       )}
-
-      {/* Right Sidebar for Stage Filter */}
-      {/* Right Sidebar for Stage Filter */}
-<aside
-  style={{
-    transition: "width 100ms cubic-bezier(0, 0, 0.2, 1)",
-    willChange: "width",
-  }}
-  className={`relative flex-shrink-0 h-full border-l border-slate-200 dark:border-white/8 bg-white dark:bg-zinc-900 z-30 select-none ${
-    isSidebarOpen ? "w-52 sm:w-60" : "w-10"
-  }`}
-  onClick={() => {
-    if (!isSidebarOpen) setIsSidebarOpen(true);
-  }}
->
-  {/* Toggle Button */}
-  <button
-    type="button"
-    onClick={(e) => {
-      e.stopPropagation();
-      setIsSidebarOpen((prev) => !prev);
-    }}
-    title={isSidebarOpen ? "Fold stage filter" : "Unfold stage filter"}
-    className="absolute top-1/2 -left-6 -translate-y-1/2 z-40 w-6 h-12 rounded-l-xl flex items-center justify-center bg-white dark:bg-zinc-900 border-y border-l border-slate-300 dark:border-white/15 text-slate-500 hover:text-orange-600 dark:text-zinc-400 dark:hover:text-orange-400 shadow-md hover:shadow-lg transition-colors cursor-pointer"
-  >
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      style={{
-        transition: "transform 100ms ease-out",
-      }}
-      className={isSidebarOpen ? "rotate-0" : "rotate-180"}
-    >
-      <polyline points="9 18 15 12 9 6" />
-    </svg>
-  </button>
-
-  {/* Collapsed Bar */}
-  <div
-    style={{
-      transition: "opacity 80ms ease",
-    }}
-    className={`absolute inset-0 w-10 flex flex-col items-center justify-between py-4 select-none overflow-hidden ${
-      isSidebarOpen
-        ? "opacity-0 pointer-events-none"
-        : "opacity-100"
-    }`}
-  >
-    <div className="w-6 h-6 flex items-center justify-center text-slate-400 hover:text-orange-600 dark:hover:text-orange-400 transition-colors">
-      <svg
-        width="13"
-        height="13"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-      </svg>
-    </div>
-
-    <div className="flex-1 flex items-center justify-center py-4">
-      <span className="[writing-mode:vertical-rl] rotate-180 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 whitespace-nowrap">
-        Filter by Stage
-      </span>
-    </div>
-  </div>
-
-  {/* Expanded Panel */}
-  <div
-    style={{
-      transition: "opacity 90ms ease",
-    }}
-    className={`w-52 sm:w-60 h-full flex flex-col overflow-hidden ${
-      isSidebarOpen
-        ? "opacity-100"
-        : "opacity-0 pointer-events-none"
-    }`}
-  >
-    {/* Header & Stage list */}
-    <div className="p-3 border-b border-slate-100 dark:border-white/8 flex items-center justify-between flex-shrink-0">
-      <div className="flex items-center gap-1.5">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
-          Stages
-        </span>
-        <span className="text-[10px] text-slate-400 font-mono">
-          ({STAGES.length})
-        </span>
-      </div>
-
-      {selectedStage !== "All" && (
-        <button
-          type="button"
-          onClick={() => setSelectedStage("All")}
-          className="text-[10px] text-orange-600 dark:text-orange-400 font-semibold hover:underline cursor-pointer"
-        >
-          Reset
-        </button>
-      )}
-    </div>
-
-    <div className="flex-1 overflow-y-auto p-2 space-y-1">
-      <button
-        type="button"
-        onClick={() => setSelectedStage("All")}
-        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer ${
-          selectedStage === "All"
-            ? "bg-orange-500 text-white font-bold shadow-xs"
-            : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
-        }`}
-      >
-        <span>All Stages</span>
-        <span
-          className={`text-xs px-2 py-0.5 rounded-full tabular-nums font-mono font-bold ${
-            selectedStage === "All"
-              ? "bg-white/25 text-white"
-              : "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
-          }`}
-        >
-          {tickets.length}
-        </span>
-      </button>
-
-      <div className="my-1.5 border-t border-slate-100 dark:border-white/5" />
-
-      {STAGES.map((s) => {
-        const isSelected = selectedStage === s;
-        const count = stageCounts[s] || 0;
-        const meta = STAGE_META[s];
-
-        return (
-          <button
-            type="button"
-            key={s}
-            onClick={() => setSelectedStage(s)}
-            className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer group ${
-              isSelected
-                ? "bg-orange-500 text-white font-bold shadow-xs"
-                : "text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800"
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0 mr-1.5 flex-1">
-              <span
-                className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                  isSelected ? "bg-white" : meta.dotColor
-                }`}
-              />
-              <span className="truncate">{s}</span>
-            </div>
-            <span
-              className={`text-[11px] px-1.5 py-0.5 rounded-full tabular-nums font-mono font-bold flex-shrink-0 ${
-                isSelected
-                  ? "bg-white/25 text-white"
-                  : count > 0
-                    ? "bg-slate-200 dark:bg-zinc-700 text-slate-800 dark:text-zinc-100 border border-slate-300/70 dark:border-white/10"
-                    : "bg-slate-100 dark:bg-zinc-800/60 text-slate-400 dark:text-zinc-500"
-              }`}
-            >
-              {count}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  </div>
-</aside>  
     </div>
   );
 }

@@ -44,111 +44,93 @@ function BoardCard({
   const lastCommercial =
     t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
 
+  const isUrgent = /^\[URGENT\]/i.test(t.title || "");
+  const cleanTitle = (t.title || "").replace(/^\[URGENT\]\s*/i, "");
+
   return (
     <div
       draggable={!readOnly}
       onDragStart={!readOnly ? onDragStart : undefined}
       onClick={onOpen}
-      className={`w-full min-h-[105px] h-[105px] flex flex-col justify-between text-left bg-white dark:bg-zinc-800/90 hover:dark:bg-zinc-800 border border-slate-200 dark:border-white/10 ${meta.cardAccent} border-l-2 rounded-md p-1.5 overflow-hidden shadow-xs hover:shadow-md dark:shadow-none hover:border-slate-300 dark:hover:border-white/20 transition-all ${
+      className={`w-full flex flex-col justify-between text-left ${meta.badgeBg} border border-slate-200/80 dark:border-white/10 rounded-lg overflow-hidden shadow-2xs hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-white/25 transition-all duration-150 ${
         readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
       } group select-none`}
     >
-      {/* Top Section: Ticket ID, Responsible Tag & Full Title */}
-      <div>
-        <div className="flex items-center justify-between gap-1 mb-1">
-          <span className="text-[10.5px] font-mono font-bold text-blue-900 dark:text-zinc-300 shrink-0 whitespace-nowrap">
-            {t.ticketId}
-          </span>
-          {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
-            <span
-              className={`text-[7.5px] font-bold uppercase tracking-wider px-1 py-0.5 rounded border shrink-0 ${
-                t.responsibleParty === "KonaSL"
-                  ? "bg-fuchsia-50 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-800/40"
-                  : "bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800/40"
-              }`}
-            >
-              {t.responsibleParty}
-            </span>
-          )}
-        </div>
-
+      <div className="p-2 flex-1 flex flex-col justify-between bg-gradient-to-br from-white/85 via-white/70 to-white/45 dark:from-zinc-900/90 dark:via-zinc-900/80 dark:to-zinc-900/65">
+        {/* Top Section: Ticket ID, Urgent Flag, Owner & Title */}
         <div>
-          <p className="text-[10px] font-semibold text-slate-800 dark:text-zinc-200 leading-tight break-words line-clamp-3 group-hover:text-violet-600 dark:group-hover:text-violet-300 transition-colors">
-            {t.title || (
-              <span className="italic text-slate-400 dark:text-zinc-400 font-normal">
-                Untitled
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="text-[9.5px] font-mono font-medium tracking-wide text-slate-400 dark:text-zinc-500 shrink-0 whitespace-nowrap">
+                {t.ticketId}
+              </span>
+              {isUrgent && (
+                <span
+                  title="Urgent Initiative"
+                  className="inline-flex items-center px-1 py-0.2 rounded text-[7.5px] font-bold uppercase tracking-wider bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 shrink-0"
+                >
+                  Urgent
+                </span>
+              )}
+            </div>
+
+            {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
+              <span className="text-[8px] font-semibold tracking-wide px-1.5 py-0.2 rounded bg-white/80 dark:bg-white/5 text-slate-600 dark:text-zinc-300 border border-slate-200/70 dark:border-white/10 shrink-0 truncate max-w-[54px]">
+                {t.responsibleParty}
+              </span>
+            )}
+          </div>
+
+          <p className="text-[10.5px] font-semibold text-slate-900 dark:text-zinc-100 leading-snug break-words line-clamp-3 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+            {cleanTitle || (
+              <span className="italic text-slate-400 dark:text-zinc-500 font-normal">
+                Untitled initiative
               </span>
             )}
           </p>
         </div>
-      </div>
 
-      {/* Bottom Section: Milestone Date & Gantt Button */}
-      <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 dark:border-white/5 shrink-0">
-        <div className="text-[8px] text-slate-500 dark:text-zinc-400 font-bold truncate">
-          {t.goLiveDate ? (
-            <span>Live {formatDateShort(t.goLiveDate)}</span>
-          ) : t.uatDate ? (
-            <span>UAT {formatDateShort(t.uatDate)}</span>
-          ) : t.qaDate ? (
-            <span>QA {formatDateShort(t.qaDate)}</span>
-          ) : t.qaStartDate ? (
-            <span>QA Start {formatDateShort(t.qaStartDate)}</span>
-          ) : t.stagingDate ? (
-            <span>Staging {formatDateShort(t.stagingDate)}</span>
-          ) : t.kslReleaseDate ? (
-            <span>KSL Rel. {formatDateShort(t.kslReleaseDate)}</span>
-          ) : lastCommercial ? (
-            <span>
-              Comm:{" "}
-              {lastCommercial.status === "Returned for Revision"
-                ? "Returned"
-                : lastCommercial.status}
-            </span>
-          ) : t.brdApprovalDate ? (
-            <span>BRD {formatDateShort(t.brdApprovalDate)}</span>
-          ) : t.createdAt ? (
-            <span>Concept from Business {formatDateShort(t.createdAt)}</span>
-          ) : null}
+        {/* Bottom Section: Milestone Date & Hover Timeline Action */}
+        <div className="flex items-center justify-between gap-1 mt-2 pt-1.5 border-t border-slate-900/6 dark:border-white/10 shrink-0">
+          <div className="text-[8.5px] text-slate-600 dark:text-zinc-400 font-medium truncate">
+            {t.goLiveDate ? (
+              <span>Live {formatDateShort(t.goLiveDate)}</span>
+            ) : t.uatDate ? (
+              <span>UAT {formatDateShort(t.uatDate)}</span>
+            ) : t.qaDate ? (
+              <span>QA {formatDateShort(t.qaDate)}</span>
+            ) : t.qaStartDate ? (
+              <span>QA Start {formatDateShort(t.qaStartDate)}</span>
+            ) : t.stagingDate ? (
+              <span>Staging {formatDateShort(t.stagingDate)}</span>
+            ) : t.kslReleaseDate ? (
+              <span>KSL Rel. {formatDateShort(t.kslReleaseDate)}</span>
+            ) : lastCommercial ? (
+              <span>
+                Comm:{" "}
+                {lastCommercial.status === "Returned for Revision"
+                  ? "Returned"
+                  : lastCommercial.status}
+              </span>
+            ) : t.brdApprovalDate ? (
+              <span>BRD {formatDateShort(t.brdApprovalDate)}</span>
+            ) : t.createdAt ? (
+              <span>Concept {formatDateShort(t.createdAt)}</span>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenGantt();
+            }}
+            title="View Timeline"
+            className="flex items-center gap-0.5 text-[8px] font-semibold px-1.5 py-0.5 rounded transition-colors shrink-0 bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/80 dark:border-white/15 hover:border-slate-300 shadow-2xs cursor-pointer"
+          >
+            Timeline
+          </button>
         </div>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenGantt();
-          }}
-          title="Open Gantt Chart"
-          className="flex items-center gap-0.5 text-[7.5px] font-semibold px-1 py-0.5 rounded transition-colors shrink-0 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200 hover:bg-slate-200 dark:hover:bg-zinc-700 cursor-pointer"
-        >
-          <svg width="7" height="7" viewBox="0 0 10 10" fill="none">
-            <rect
-              x="0"
-              y="2"
-              width="4"
-              height="2"
-              rx="0.5"
-              fill="currentColor"
-              opacity="0.6"
-            />
-            <rect
-              x="2"
-              y="5"
-              width="6"
-              height="2"
-              rx="0.5"
-              fill="currentColor"
-            />
-            <rect
-              x="1"
-              y="8"
-              width="5"
-              height="1.5"
-              rx="0.5"
-              fill="currentColor"
-              opacity="0.7"
-            />
-          </svg>
-          Gantt
-        </button>
       </div>
     </div>
   );
@@ -525,12 +507,27 @@ export default function BoardView({
   }
 
   return (
-    <div className="flex-1 w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
-      {/* 
-        Grid layout distributes the 10 columns equally across screen width 
-        with zero horizontal overflow on wide screens.
-      */}
-      <div className="grid grid-flow-col auto-cols-[minmax(0,1fr)] gap-1.5 h-full px-1.5 py-1.5 w-full overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
+      {/* Executive Portfolio Summary Bar */}
+      <div className="flex-shrink-0 px-3 sm:px-4 py-2 border-b border-slate-200/80 dark:border-white/8 bg-white dark:bg-zinc-950 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-zinc-200">
+            Delivery Pipeline
+          </span>
+          <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-zinc-400 bg-slate-100 dark:bg-zinc-800 px-2 py-0.5 rounded-full tabular-nums">
+            {tickets.length} {tickets.length === 1 ? "initiative" : "initiatives"}
+          </span>
+        </div>
+
+        <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-zinc-500">
+          {readOnly
+            ? "Select any initiative to inspect milestones"
+            : "Drag initiatives across stages to update lifecycle status"}
+        </span>
+      </div>
+
+      {/* Equal-width Kanban Columns */}
+      <div className="flex-1 min-h-0 grid grid-flow-col auto-cols-[minmax(0,1fr)] gap-1.5 px-2 py-2 w-full overflow-hidden">
         {STAGES.map((stage) => {
           const meta = STAGE_META[stage];
           const cards = tickets
@@ -576,35 +573,37 @@ export default function BoardView({
               }
               onDragLeave={!readOnly ? handleDragLeave : undefined}
               onDrop={!readOnly ? (e) => handleDrop(e, stage) : undefined}
-              className={`flex flex-col min-w-0 w-full h-full rounded-lg border transition-colors overflow-hidden ${
+              className={`flex flex-col min-w-0 w-full h-full rounded-xl border transition-all duration-150 overflow-hidden ${
                 isOver && !readOnly
-                  ? "bg-violet-500/10 border-violet-500/50 dark:border-violet-500/40"
-                  : "bg-slate-200/60 dark:bg-zinc-900/40 border-slate-200/80 dark:border-white/5"
+                  ? "bg-orange-500/8 border-dashed border-orange-500/60 dark:border-orange-400/50 ring-2 ring-orange-500/15"
+                  : "bg-slate-100/80 dark:bg-zinc-900/50 border-slate-200/80 dark:border-white/8"
               }`}
             >
-              {/* Header */}
-              <div className="flex items-center justify-between px-1.5 py-1.5 h-[38px] bg-slate-100 dark:bg-zinc-800/80 border-b border-slate-200 dark:border-white/10 shrink-0 gap-1">
-                <div className="flex items-center gap-1 min-w-0 flex-1">
-                  <span
-                    className={`inline-flex rounded-full h-1.5 w-1.5 shrink-0 ${meta.dotColor}`}
-                  />
-                  <span
-                    className="text-[9.5px] font-bold uppercase tracking-tight text-slate-700 dark:text-zinc-200 truncate leading-none"
-                    title={stage}
-                  >
-                    {stage}
+              {/* Stage-Tinted Column Header */}
+              <div className={`${meta.badgeBg} shrink-0 border-b border-slate-200/70 dark:border-white/10`}>
+                <div className="flex items-center justify-between px-2 py-2 bg-white/55 dark:bg-zinc-900/65 gap-1">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <span
+                      className={`inline-flex rounded-full h-1.5 w-1.5 shrink-0 ${meta.dotColor}`}
+                    />
+                    <span
+                      className={`text-[9.5px] font-bold uppercase tracking-tight truncate leading-none ${meta.badgeText}`}
+                      title={stage}
+                    >
+                      {stage}
+                    </span>
+                  </div>
+                  <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-white/90 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/60 dark:border-white/10 tabular-nums shrink-0 shadow-2xs">
+                    {cards.length}
                   </span>
                 </div>
-                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-200/70 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300 tabular-nums shrink-0">
-                  {cards.length}
-                </span>
               </div>
 
-              {/* Cards Container with slim scrollbars */}
-              <div className="flex-1 overflow-y-auto overflow-x-hidden p-1 space-y-1.5 scrollbar-thin">
+              {/* Cards Container */}
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-1.5 space-y-1.5 scrollbar-thin">
                 {cards.length === 0 && (
-                  <div className="text-center py-6 text-slate-400 dark:text-zinc-500 text-[10px] font-medium">
-                    No tickets
+                  <div className="h-20 flex items-center justify-center rounded-lg border border-dashed border-slate-200/80 dark:border-white/8 text-slate-400 dark:text-zinc-600 text-[9.5px] font-medium">
+                    No initiatives
                   </div>
                 )}
                 {cards.map((t) => (
@@ -624,6 +623,7 @@ export default function BoardView({
         })}
       </div>
 
+      {/* Stage Transition Confirmation Modal */}
       {!readOnly && pendingMove && (
         <div
           onClick={() => setPendingMove(null)}
@@ -635,11 +635,13 @@ export default function BoardView({
           >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2 shrink-0">
               {pendingMove.error ? (
-                <span className="text-red-500">🚫 Invalid Transition</span>
+                <span className="text-red-500">Invalid Transition</span>
               ) : pendingMove.isBackward ? (
-                <span className="text-amber-500">⚠️ Reverting Stage</span>
+                <span className="text-amber-500">Reverting Stage</span>
               ) : (
-                <span className="text-blue-500">ℹ️ Advancing Stage</span>
+                <span className="text-blue-600 dark:text-blue-400">
+                  Advancing Stage
+                </span>
               )}
             </h3>
 
@@ -690,7 +692,7 @@ export default function BoardView({
                     max="2099-12-31"
                     value={pendingMove.targetStageDate}
                     onChange={(e) => handleStageDateChange(e.target.value)}
-                    className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+                    className="w-full bg-white dark:bg-zinc-800 border border-slate-300 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
                   />
                   <p className="text-[10px] text-slate-500 dark:text-zinc-400">
                     {pendingMove.toStage === "Release from KSL"
@@ -768,7 +770,7 @@ export default function BoardView({
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-white/8 mt-2 shrink-0">
               <button
                 onClick={() => setPendingMove(null)}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-xs font-semibold text-slate-700 dark:text-zinc-300 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -779,7 +781,7 @@ export default function BoardView({
                   (pendingMove.requiresExplicitDate &&
                     !pendingMove.targetStageDate)
                 }
-                className="px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-colors shadow-sm"
+                className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-white transition-colors shadow-sm cursor-pointer"
               >
                 Confirm Move
               </button>
