@@ -245,12 +245,14 @@ const NAV_ITEMS: {
   label: string;
   icon: string;
   description: string;
+  adminOnly?: boolean;
 }[] = [
   {
     key: "master",
     label: "Master Dashboard",
     icon: "❖",
     description: "Complete portfolio, lifecycle & KPI rollups by year/quarter",
+    adminOnly: true,
   },
   {
     key: "home",
@@ -281,6 +283,7 @@ const NAV_ITEMS: {
     label: "KPI",
     icon: "◈",
     description: "Quarterly KPI points and BDT valuation",
+    adminOnly: true,
   },
   {
     key: "multigantt",
@@ -410,6 +413,7 @@ export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isViewer, setIsViewer] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [userEmail, setUserEmail] = useState<string>("");
   const [showNavDrawer, setShowNavDrawer] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
@@ -469,24 +473,35 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
+      const role = session?.user?.user_metadata?.role;
       setLoggedIn(!!session);
       setUserEmail(session?.user?.email || "");
-      setIsViewer(session?.user?.user_metadata?.role === "viewer");
+      setIsViewer(role === "viewer");
+      setIsAdmin(role === "admin");
       setCheckingAuth(false);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      const role = session?.user?.user_metadata?.role;
       setLoggedIn(!!session);
       setUserEmail(session?.user?.email || "");
-      setIsViewer(session?.user?.user_metadata?.role === "viewer");
+      setIsViewer(role === "viewer");
+      setIsAdmin(role === "admin");
     });
 
     return () => {
       subscription.unsubscribe();
     };
   }, []);
+
+  // Redirect non-admin users away from admin-only tabs
+  useEffect(() => {
+    if (!checkingAuth && loggedIn && !isAdmin && (tab === "master" || tab === "kpi")) {
+      setTab("home");
+    }
+  }, [checkingAuth, loggedIn, isAdmin, tab]);
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -527,6 +542,13 @@ export default function App() {
       supabase.removeChannel(ticketChannel);
     };
   }, [loggedIn]);
+
+  // Refresh KPI & app config whenever Master Dashboard or KPI view is opened
+  useEffect(() => {
+    if (loggedIn && isAdmin && (tab === "master" || tab === "kpi")) {
+      fetchAppConfig().then(setAppConfig);
+    }
+  }, [loggedIn, isAdmin, tab]);
 
   useEffect(() => {
     setSearch("");
@@ -705,6 +727,7 @@ export default function App() {
     setLoggedIn(false);
     setUserEmail("");
     setIsViewer(false);
+    setIsAdmin(false);
     setTickets([]);
   }
 
@@ -813,7 +836,7 @@ export default function App() {
   }
 
   async function handleUpdateKpiRate(newRate: number) {
-    if (isViewer) return;
+    if (isViewer || !isAdmin) return;
     const prevRate = appConfig.kpi_point_rate;
     setAppConfig((prev) => ({ ...prev, kpi_point_rate: newRate }));
     try {
@@ -828,7 +851,7 @@ export default function App() {
     year: number,
     points: number | null,
   ) {
-    if (isViewer) return;
+    if (isViewer || !isAdmin) return;
     const prevOverrides = appConfig.year_points_overrides;
     const nextOverrides = { ...prevOverrides };
     if (points === null) {
@@ -856,7 +879,7 @@ export default function App() {
   async function handleUpdateSeparateTicketIdsByYear(
     nextMapping: Record<number, string[]>,
   ) {
-    if (isViewer) return;
+    if (isViewer || !isAdmin) return;
     const prevMapping = appConfig.separate_ticket_ids_by_year;
 
     setAppConfig((prev) => ({
@@ -1454,9 +1477,16 @@ export default function App() {
     return list;
   }, [tickets, roadmapOnlyFilter, tab, search]);
 
+  const visibleNavItems = useMemo(() => {
+    if (isAdmin) return NAV_ITEMS;
+    return NAV_ITEMS.filter((item) => !item.adminOnly);
+  }, [isAdmin]);
+
   const currentTabMeta = useMemo(() => {
-    return NAV_ITEMS.find((item) => item.key === tab) || NAV_ITEMS[0];
-  }, [tab]);
+    return (
+      visibleNavItems.find((item) => item.key === tab) || visibleNavItems[0]
+    );
+  }, [visibleNavItems, tab]);
 
   const exportFilteredTickets = useMemo(() => {
     const q = exportTicketSearch.toLowerCase().trim();
@@ -1596,6 +1626,11 @@ export default function App() {
                       Viewer
                     </span>
                   )}
+                  {isAdmin && (
+                    <span className="text-[9px] font-semibold tracking-wider uppercase px-1 py-0.2 bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 rounded">
+                      Admin
+                    </span>
+                  )}
                 </div>
                 <span className="text-[10px] text-slate-500 dark:text-zinc-400 block leading-tight">
                   SPD Tracker
@@ -1674,7 +1709,7 @@ export default function App() {
               )}
           </div>
 
-          {/* Right section: Uncheck All, Roadmap toggle, Jira Sync, Notifications, Theme, Export, Import & New Ticket */}
+          {/* Right section */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {/* Clear All from Roadmap Button */}
             {!isViewer &&
@@ -1776,7 +1811,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Notification Bell Popover (Placed directly to the left of the theme toggle) */}
+            {/* Notification Bell Popover */}
             <div className="relative" ref={notifDropdownRef}>
               <button
                 onClick={() => setShowNotificationPopover((prev) => !prev)}
@@ -1812,7 +1847,6 @@ export default function App() {
                 )}
               </button>
 
-              {/* Notification Popover Dropdown (z-50) */}
               {showNotificationPopover && (
                 <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/8 bg-slate-50/60 dark:bg-zinc-800/40">
@@ -2098,7 +2132,7 @@ export default function App() {
           </div>
 
           <div className="space-y-1 sm:space-y-1.5 flex-1 py-1">
-            {NAV_ITEMS.map(({ key, label, icon, description }) => {
+            {visibleNavItems.map(({ key, label, icon, description }) => {
               const isActive = tab === key;
               return (
                 <button
@@ -2184,6 +2218,11 @@ export default function App() {
                     {isViewer && (
                       <span className="text-[9px] font-semibold uppercase px-1.5 py-0.2 bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 rounded">
                         Viewer
+                      </span>
+                    )}
+                    {isAdmin && (
+                      <span className="text-[9px] font-semibold uppercase px-1.5 py-0.2 bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 rounded">
+                        Admin
                       </span>
                     )}
                   </div>
@@ -2353,7 +2392,7 @@ export default function App() {
           onOpenTicket={(t) => setEditingTicket(t)}
           onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
-      ) : tab === "master" ? (
+      ) : tab === "master" && isAdmin ? (
         <MasterDashboardView
           tickets={tickets}
           pointRate={appConfig.kpi_point_rate}
@@ -2406,7 +2445,7 @@ export default function App() {
           onDeleteSelected={handleBatchDelete}
           onExportSelected={handleExportMonth}
         />
-      ) : tab === "kpi" ? (
+      ) : tab === "kpi" && isAdmin ? (
         <KpiView
           tickets={tickets}
           pointRate={appConfig.kpi_point_rate}

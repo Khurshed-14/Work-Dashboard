@@ -66,11 +66,15 @@ export async function fetchAppConfig(): Promise<AppConfig> {
   }
 
   // 2. Fetch KPI settings from kpi_settings (id = 1)
-  const { data: kpiRow } = await supabase
+  const { data: kpiRow, error: kpiError } = await supabase
     .from("kpi_settings")
     .select("point_rate, year_points_overrides, separate_ticket_ids_by_year")
     .eq("id", 1)
     .maybeSingle();
+
+  if (kpiError) {
+    console.error("Failed to fetch kpi_settings from Supabase:", kpiError.message);
+  }
 
   return {
     enable_jira_fetch: enableJiraFetch,

@@ -206,7 +206,6 @@ export default function MasterDashboardView({
     }
   }, [separateTicketIdsByYear]);
 
-  // Exact same year-set resolution logic as KpiView
   function getYearTicketSets(yr: number) {
     const quarterlyTickets = tickets.filter(
       (t) => t.kpiYear === yr && Boolean(t.kpiQuarter),
@@ -266,7 +265,7 @@ export default function MasterDashboardView({
   }, [allYears.descending, selectedYearForQuarterCharts, currentYear]);
 
   // =========================================================================
-  // DATASET A: YEAR-WISE METRICS (EXACT MATCH WITH KPI VIEW)
+  // DATASET A: YEAR-WISE METRICS
   // =========================================================================
   const yearlyData = useMemo(() => {
     const years = allYears.chronological;
@@ -361,7 +360,6 @@ export default function MasterDashboardView({
     effectiveSeparateIdsByYear,
   ]);
 
-  // Top KPI strip numbers (aggregated across all KPI-allocated years)
   const globalMetrics = useMemo(() => {
     const allAllocated = yearlyData.flatMap((y) => y.items);
     const total = allAllocated.length;
@@ -662,8 +660,9 @@ export default function MasterDashboardView({
                         const activeSegments = QUARTER_KEYS.filter(
                           (qKey) => yr.itemsByQuarter[qKey].length > 0,
                         );
-                        // Top-to-bottom order so Q1 sits at the bottom and Sep. sits at the top
                         const stackedTopToBottom = [...activeSegments].reverse();
+                        const isManualOnly =
+                          yr.hasOverride && yr.totalCount === 0;
 
                         return (
                           <div
@@ -686,7 +685,9 @@ export default function MasterDashboardView({
                               title={
                                 yr.totalCount > 0
                                   ? `View all ${yr.totalCount} items in FY ${yr.year}`
-                                  : undefined
+                                  : isManualOnly
+                                    ? `FY ${yr.year} manual annual override: ${yr.totalPoints} pts`
+                                    : undefined
                               }
                               className={`text-center mb-2.5 ${
                                 yr.totalCount > 0
@@ -695,11 +696,15 @@ export default function MasterDashboardView({
                               }`}
                             >
                               <div className="text-xs font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                                {yr.totalCount} items
+                                {isManualOnly
+                                  ? `${yr.totalPoints} pts`
+                                  : `${yr.totalCount} items`}
                               </div>
-                              <div className="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-400">
-                                {yr.liveCount} live
-                              </div>
+                              {!isManualOnly && (
+  <div className="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-400">
+    {yr.liveCount} live
+  </div>
+)}
                             </div>
 
                             {stackedTopToBottom.length > 0 ? (
@@ -758,6 +763,13 @@ export default function MasterDashboardView({
                                   );
                                 })}
                               </div>
+                            ) : isManualOnly ? (
+                              <div
+                                title={`FY ${yr.year} Manual KPI Override (${yr.totalPoints} pts)`}
+                                className="w-16 sm:w-20 h-4 rounded-t bg-indigo-500/80 dark:bg-indigo-500/70 flex items-center justify-center text-[9px] font-mono font-bold text-white"
+                              >
+                                {yr.totalPoints}p
+                              </div>
                             ) : (
                               <div className="w-16 sm:w-20 h-1.5 rounded-t bg-slate-300 dark:bg-slate-700" />
                             )}
@@ -768,16 +780,22 @@ export default function MasterDashboardView({
 
                     {/* X-Axis */}
                     <div className="grid grid-flow-col auto-cols-fr gap-4 pt-3.5 px-3">
-                      {yearlyData.map((yr) => (
-                        <div key={yr.year} className="text-center">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                            FY {yr.year}
-                          </span>
-                          <span className="text-[10.5px] text-slate-500">
-                            {yr.liveRatePct}% live rate
-                          </span>
-                        </div>
-                      ))}
+                      {yearlyData.map((yr) => {
+                        const isManualOnly =
+                          yr.hasOverride && yr.totalCount === 0;
+                        return (
+                          <div key={yr.year} className="text-center">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                              FY {yr.year}
+                            </span>
+                            <span className="text-[10.5px] text-slate-500">
+                              {isManualOnly
+                                ? formatBDT(yr.totalAmount, true)
+                                : `${yr.liveRatePct}% live rate`}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -795,63 +813,79 @@ export default function MasterDashboardView({
                         {QUARTER_META[qKey].shortLabel}
                       </th>
                     ))}
+                    <th className="py-2.5 px-3 text-right">KPI Points</th>
                     <th className="py-2.5 px-4 text-right">Live / Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
-                  {[...yearlyData].reverse().map((yr) => (
-                    <tr
-                      key={yr.year}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                    >
-                      <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
-                        FY {yr.year}
-                      </td>
-                      {QUARTER_KEYS.map((qKey) => {
-                        const list = yr.itemsByQuarter[qKey];
-                        const liveInQ = list.filter(
-                          (t) => t.currentStage === "Live",
-                        ).length;
-                        return (
-                          <td
-                            key={qKey}
-                            onClick={() =>
-                              list.length > 0 &&
-                              setDrilldownModal({
-                                title: `FY ${yr.year} · ${QUARTER_META[qKey].fullLabel}`,
-                                subtitle: `${list.length} initiatives (${liveInQ} went Live)`,
-                                tickets: list,
-                              })
-                            }
-                            className={`py-2.5 px-3 text-right font-mono tabular-nums ${
-                              list.length > 0
-                                ? "font-semibold text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            {list.length}
-                          </td>
-                        );
-                      })}
-                      <td
-                        onClick={() =>
-                          yr.totalCount > 0 &&
-                          setDrilldownModal({
-                            title: `FY ${yr.year} — All Allocated Items`,
-                            subtitle: `${yr.liveCount} of ${yr.totalCount} went Live`,
-                            tickets: yr.items,
-                          })
-                        }
-                        className={`py-2.5 px-4 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums ${
-                          yr.totalCount > 0
-                            ? "hover:underline cursor-pointer"
-                            : ""
-                        }`}
+                  {[...yearlyData].reverse().map((yr) => {
+                    const isManualOnly =
+                      yr.hasOverride && yr.totalCount === 0;
+
+                    return (
+                      <tr
+                        key={yr.year}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
                       >
-                        {yr.liveCount} / {yr.totalCount}
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <span>FY {yr.year}</span>
+                          {yr.hasOverride && (
+                            <span className="text-[9.5px] font-medium px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
+                              Manual
+                            </span>
+                          )}
+                        </td>
+                        {QUARTER_KEYS.map((qKey) => {
+                          const list = yr.itemsByQuarter[qKey];
+                          const liveInQ = list.filter(
+                            (t) => t.currentStage === "Live",
+                          ).length;
+                          return (
+                            <td
+                              key={qKey}
+                              onClick={() =>
+                                list.length > 0 &&
+                                setDrilldownModal({
+                                  title: `FY ${yr.year} · ${QUARTER_META[qKey].fullLabel}`,
+                                  subtitle: `${list.length} initiatives (${liveInQ} went Live)`,
+                                  tickets: list,
+                                })
+                              }
+                              className={`py-2.5 px-3 text-right font-mono tabular-nums ${
+                                list.length > 0
+                                  ? "font-semibold text-indigo-700 dark:text-indigo-400 hover:underline cursor-pointer"
+                                  : "text-slate-400"
+                              }`}
+                            >
+                              {isManualOnly ? "—" : list.length}
+                            </td>
+                          );
+                        })}
+                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-indigo-700 dark:text-indigo-400 tabular-nums">
+                          {yr.totalPoints} pts
+                        </td>
+                        <td
+                          onClick={() =>
+                            yr.totalCount > 0 &&
+                            setDrilldownModal({
+                              title: `FY ${yr.year} — All Allocated Items`,
+                              subtitle: `${yr.liveCount} of ${yr.totalCount} went Live`,
+                              tickets: yr.items,
+                            })
+                          }
+                          className={`py-2.5 px-4 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums ${
+                            yr.totalCount > 0
+                              ? "hover:underline cursor-pointer"
+                              : ""
+                          }`}
+                        >
+                          {isManualOnly
+                            ? "Manual Total"
+                            : `${yr.liveCount} / ${yr.totalCount}`}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
