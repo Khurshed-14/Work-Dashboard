@@ -1579,7 +1579,7 @@ export default function MasterDashboardView({
                         </span>
                         {t.goLiveDate && (
                           <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
-                            Live: {formatDateShort(t.goLiveDate)}
+                            {formatDateShort(t.goLiveDate)}
                           </span>
                         )}
                       </div>
