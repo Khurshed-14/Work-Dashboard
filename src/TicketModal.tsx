@@ -687,6 +687,9 @@ function handleSaveEditRemark() {
       id: ticket?.id ?? newId(),
       createdTimestamp: ticket?.createdTimestamp ?? Date.now(),
       isRoadmapActivity: ticket?.isRoadmapActivity ?? false,
+      kpiPoints: ticket?.kpiPoints,
+      kpiYear: ticket?.kpiYear,
+      kpiQuarter: ticket?.kpiQuarter,
       ...form,
     };
     onSave(saved);

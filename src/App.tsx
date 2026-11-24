@@ -16,6 +16,8 @@ import RoadmapView from "./RoadmapView";
 import ReleaseDatesView from "./ReleaseDatesView";
 import ChatbotView from "./ChatbotView";
 import MultiGanttView from "./MultiGanttView";
+import KpiView from "./KpiView";
+import MasterDashboardView from "./MasterDashboardView";
 import TicketModal from "./TicketModal";
 import LoginPage from "./LoginPage";
 import TicketGantt from "./TicketGantt";
@@ -34,6 +36,7 @@ import { fetchRecentJiraTickets, normalizeJiraKey } from "./jiraService";
 import {
   fetchAppConfig,
   subscribeToAppConfig,
+  updateKpiPointRate,
   AppConfig,
 } from "./configService";
 
@@ -211,10 +214,12 @@ function parseCommercialEntries(
 }
 
 type Tab =
+  | "master"
   | "home"
   | "board"
   | "records"
   | "roadmap"
+  | "kpi"
   | "multigantt"
   | "releases"
   | "calendar"
@@ -240,6 +245,12 @@ const NAV_ITEMS: {
   description: string;
 }[] = [
   {
+    key: "master",
+    label: "Master Dashboard",
+    icon: "❖",
+    description: "Complete portfolio, lifecycle & KPI rollups by year/quarter",
+  },
+  {
     key: "home",
     label: "Home",
     icon: "⊞",
@@ -262,6 +273,12 @@ const NAV_ITEMS: {
     label: "Roadmap",
     icon: "⚑",
     description: "Selected roadmap activities and milestones",
+  },
+  {
+    key: "kpi",
+    label: "KPI",
+    icon: "◈",
+    description: "Quarterly KPI points and BDT valuation",
   },
   {
     key: "multigantt",
@@ -322,7 +339,7 @@ const EXPORT_AVAILABLE_COLUMNS: ExportColumnOption[] = [
     key: "createdAt",
     label: "Concept Note from Business Date",
     getValue: (t) => t.createdAt || "",
-  }, // <-- Updated label
+  },
   {
     key: "conceptNoteDate",
     label: "Concept Note to KSL Date",
@@ -398,6 +415,7 @@ export default function App() {
   const [appConfig, setAppConfig] = useState<AppConfig>({
     enable_jira_fetch: false,
     show_jira_history: false,
+    kpi_point_rate: 10000,
   });
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -587,7 +605,6 @@ export default function App() {
     }[] = [
       {
         type: "ksl",
-        // Prompts if still in 'Release from KSL' and release target date has passed
         match: (t) =>
           t.currentStage === "Release from KSL" &&
           Boolean(t.kslReleaseDate && t.kslReleaseDate <= today),
@@ -599,7 +616,6 @@ export default function App() {
       },
       {
         type: "staging",
-        // Prompts if in 'Staging', staging target date has passed, and QA hasn't started yet
         match: (t) =>
           t.currentStage === "Staging" &&
           Boolean(t.stagingDate && t.stagingDate <= today && !t.qaStartDate),
@@ -611,8 +627,6 @@ export default function App() {
       },
       {
         type: "qastart",
-        // Prompts if ticket is in 'Staging' and the targeted qaStartDate has arrived/passed.
-        // Once QA Start is confirmed, deriveStage() moves the stage to 'QA Start', making this match false!
         match: (t) =>
           t.currentStage === "Staging" &&
           Boolean(t.qaStartDate && t.qaStartDate <= today),
@@ -624,7 +638,6 @@ export default function App() {
       },
       {
         type: "qa",
-        // Prompts if in 'QA Start' (or 'QA Completion') and targeted qaDate has arrived/passed
         match: (t) =>
           (t.currentStage === "QA Start" ||
             t.currentStage === "QA Completion") &&
@@ -637,7 +650,6 @@ export default function App() {
       },
       {
         type: "uat",
-        // Prompts if in 'UAT' and targeted uatDate has arrived/passed
         match: (t) =>
           t.currentStage === "UAT" && Boolean(t.uatDate && t.uatDate <= today),
         titleText: "Was UAT Approved?",
@@ -648,7 +660,6 @@ export default function App() {
       },
       {
         type: "golive",
-        // Prompts if in 'Projected to Go Live' and goLiveDate has arrived/passed
         match: (t) =>
           t.currentStage === "Projected to Go Live" &&
           Boolean(t.goLiveDate && t.goLiveDate <= today),
@@ -697,7 +708,6 @@ export default function App() {
     if (isViewer) return;
     const today = getTodayString();
 
-    // stageOverride remains false so stage derivation works automatically from dates
     const updated: Ticket = {
       ...prompt.ticket,
       stageOverride: false,
@@ -713,8 +723,6 @@ export default function App() {
         break;
 
       case "qastart":
-        // Keep the original scheduled qaStartDate (e.g., 10/25/26) or default to today if empty.
-        // deriveStage() will automatically shift currentStage to "QA Start" because qaStartDate is set!
         if (!updated.qaStartDate) updated.qaStartDate = today;
         break;
 
@@ -731,7 +739,6 @@ export default function App() {
         break;
     }
 
-    // Automatically recalculate stage and responsible party
     updated.currentStage = deriveStage(updated);
     if (!updated.responsiblePartyOverride) {
       const derived = deriveResponsibleParty(updated.currentStage, updated);
@@ -799,6 +806,18 @@ export default function App() {
         root.classList.remove("disable-transitions");
       });
     });
+  }
+
+  async function handleUpdateKpiRate(newRate: number) {
+    if (isViewer) return;
+    const prevRate = appConfig.kpi_point_rate;
+    setAppConfig((prev) => ({ ...prev, kpi_point_rate: newRate }));
+    try {
+      await updateKpiPointRate(newRate);
+    } catch (err: any) {
+      setAppConfig((prev) => ({ ...prev, kpi_point_rate: prevRate }));
+      alert(`Failed to update KPI rate in Supabase: ${err.message}`);
+    }
   }
 
   async function handleSave(t: Ticket) {
@@ -1556,9 +1575,11 @@ export default function App() {
 
           {/* Centered Search Bar */}
           <div className="flex-1 max-w-xs md:max-w-sm lg:max-w-md mx-2 sm:mx-4 hidden sm:flex items-center justify-center">
-            {tab !== "calendar" &&
+            {tab !== "master" &&
+              tab !== "calendar" &&
               tab !== "records" &&
               tab !== "roadmap" &&
+              tab !== "kpi" &&
               tab !== "releases" &&
               tab !== "multigantt" &&
               tab !== "chat" && (
@@ -1628,6 +1649,7 @@ export default function App() {
 
             {/* Roadmap Only Toggle */}
             {tab !== "roadmap" &&
+              tab !== "kpi" &&
               tab !== "releases" &&
               tab !== "multigantt" &&
               tab !== "chat" && (
@@ -1654,7 +1676,6 @@ export default function App() {
                 </button>
               )}
 
-            {/* Fetch Recent 20 from Jira Button */}
             {/* Fetch Recent 20 from Jira Button */}
             {appConfig.enable_jira_fetch && !isViewer && (
               <button
@@ -2199,6 +2220,7 @@ export default function App() {
         tab !== "calendar" &&
         tab !== "records" &&
         tab !== "roadmap" &&
+        tab !== "kpi" &&
         tab !== "releases" &&
         tab !== "multigantt" &&
         tab !== "chat" ? (
@@ -2274,6 +2296,15 @@ export default function App() {
           onOpenTicket={(t) => setEditingTicket(t)}
           onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
+      ) : tab === "master" ? (
+  <MasterDashboardView
+    tickets={tickets}
+    pointRate={appConfig.kpi_point_rate}
+    readOnly={isViewer}
+    onOpen={(t) => setEditingTicket(t)}
+    onOpenGantt={(t) => setGanttTicket(t)}
+    onExportSelected={handleExportMonth}
+  />
       ) : tab === "home" ? (
         <CardView
           tickets={displayedTickets}
@@ -2283,7 +2314,7 @@ export default function App() {
           onDeleteAll={() => setShowClearConfirm(true)}
           onDeleteSelected={handleBatchDelete}
           onExportMonth={handleExportMonth}
-          onExportSelected={handleExportMonth} // <-- Passes selected tickets to the export modal
+          onExportSelected={handleExportMonth}
         />
       ) : tab === "board" ? (
         <BoardView
@@ -2315,6 +2346,16 @@ export default function App() {
           onClearRoadmapAll={() => setShowClearRoadmapConfirm(true)}
           onDeleteSelected={handleBatchDelete}
           onExportSelected={handleExportMonth}
+        />
+      ) : tab === "kpi" ? (
+        <KpiView
+          tickets={tickets}
+          pointRate={appConfig.kpi_point_rate}
+          readOnly={isViewer}
+          onOpen={(t) => setEditingTicket(t)}
+          onOpenGantt={(t) => setGanttTicket(t)}
+          onUpdateTicket={handleUpdateTicket}
+          onUpdatePointRate={handleUpdateKpiRate}
         />
       ) : tab === "releases" ? (
         <ReleaseDatesView

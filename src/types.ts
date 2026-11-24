@@ -1,3 +1,5 @@
+export type KpiQuarter = "Q1" | "Q2" | "Q3" | "Q4";
+
 export type Stage =
   | "Concept"
   | "BRD Drafting"
@@ -90,6 +92,9 @@ export interface Ticket {
   stageOverride: boolean;
   notes?: string;
   isRoadmapActivity?: boolean;
+kpiYear?: number | null;
+  kpiQuarter?: KpiQuarter | null;
+  kpiPoints?: number;
 
   // Responsible Party & Ownership
   responsibleParty?: ResponsibleParty;

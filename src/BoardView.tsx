@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Ticket,
   Stage,
@@ -18,12 +18,41 @@ interface Props {
   onUpdateTicket: (ticket: Ticket) => void;
 }
 
+type QaSubStage = "QA Start" | "QA Completion";
+type ColumnKey = Stage | "QA Testing";
+
 function getTodayString(): string {
   const d = new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function getQaCardTheme(stage: QaSubStage) {
+  if (stage === "QA Completion") {
+    return {
+      alignClass: "ml-auto w-[calc(50%-3px)] text-right",
+      cardBg: "bg-emerald-500/12 dark:bg-emerald-500/15",
+      borderClass:
+        "border-emerald-300/80 dark:border-emerald-400/25 border-r-[3px] border-r-emerald-500 dark:border-r-emerald-400",
+      pillClass:
+        "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+      dotClass: "bg-emerald-500 dark:bg-emerald-400",
+      label: "QA Complete",
+    };
+  }
+
+  return {
+    alignClass: "mr-auto w-[calc(50%-3px)] text-left",
+    cardBg: "bg-amber-500/12 dark:bg-amber-500/15",
+    borderClass:
+      "border-amber-300/80 dark:border-amber-400/25 border-l-[3px] border-l-amber-500 dark:border-l-amber-400",
+    pillClass:
+      "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    dotClass: "bg-amber-500 dark:bg-amber-400",
+    label: "QA Start",
+  };
 }
 
 function BoardCard({
@@ -44,38 +73,55 @@ function BoardCard({
   const lastCommercial =
     t.commercialApprovalLog[t.commercialApprovalLog.length - 1];
 
-  const isUrgent = /^\[URGENT\]/i.test(t.title || "");
   const cleanTitle = (t.title || "").replace(/^\[URGENT\]\s*/i, "");
+
+  const isQaStage =
+    t.currentStage === "QA Start" || t.currentStage === "QA Completion";
+  const qaTheme = isQaStage
+    ? getQaCardTheme(t.currentStage as QaSubStage)
+    : null;
 
   return (
     <div
       draggable={!readOnly}
       onDragStart={!readOnly ? onDragStart : undefined}
       onClick={onOpen}
-      className={`w-full flex flex-col justify-between text-left ${meta.badgeBg} border border-slate-200/80 dark:border-white/10 rounded-lg overflow-hidden shadow-2xs hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-white/25 transition-all duration-150 ${
+      className={`flex flex-col justify-between ${
+        qaTheme
+          ? `${qaTheme.alignClass} ${qaTheme.cardBg} ${qaTheme.borderClass}`
+          : `w-full text-left ${meta.badgeBg} border border-slate-200/80 dark:border-white/10`
+      } rounded-lg overflow-hidden shadow-2xs hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-white/25 transition-all duration-150 ${
         readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
       } group select-none`}
     >
       <div className="p-2 flex-1 flex flex-col justify-between bg-gradient-to-br from-white/85 via-white/70 to-white/45 dark:from-zinc-900/90 dark:via-zinc-900/80 dark:to-zinc-900/65">
-        {/* Top Section: Ticket ID, Urgent Flag, Owner & Title */}
+        {qaTheme && (
+          <div
+            className={`flex items-center ${
+              t.currentStage === "QA Completion"
+                ? "justify-end"
+                : "justify-start"
+            } mb-1.5`}
+          >
+            <span
+              className={`inline-flex items-center gap-1 text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full border shrink-0 ${qaTheme.pillClass}`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${qaTheme.dotClass}`}
+              />
+              {qaTheme.label}
+            </span>
+          </div>
+        )}
+
         <div>
           <div className="flex items-center justify-between gap-1 mb-1">
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="text-[9.5px] font-mono font-medium tracking-wide text-slate-400 dark:text-zinc-500 shrink-0 whitespace-nowrap">
-                {t.ticketId}
-              </span>
-              {isUrgent && (
-                <span
-                  title="Urgent Initiative"
-                  className="inline-flex items-center px-1 py-0.2 rounded text-[7.5px] font-bold uppercase tracking-wider bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 shrink-0"
-                >
-                  Urgent
-                </span>
-              )}
-            </div>
+            <span className="text-[9.5px] font-mono font-medium tracking-wide text-slate-400 dark:text-zinc-500 shrink-0 whitespace-nowrap">
+              {t.ticketId}
+            </span>
 
             {t.responsibleParty && t.responsibleParty !== "Unassigned" && (
-              <span className="text-[8px] font-semibold tracking-wide px-1.5 py-0.2 rounded bg-white/80 dark:bg-white/5 text-slate-600 dark:text-zinc-300 border border-slate-200/70 dark:border-white/10 shrink-0 truncate max-w-[54px]">
+              <span className="text-[8px] font-semibold tracking-wide px-1.5 py-0.2 rounded bg-white/80 dark:bg-white/5 text-slate-600 dark:text-zinc-300 border border-slate-200/70 dark:border-white/10 shrink-0 truncate max-w-[68px]">
                 {t.responsibleParty}
               </span>
             )}
@@ -90,15 +136,14 @@ function BoardCard({
           </p>
         </div>
 
-        {/* Bottom Section: Milestone Date & Hover Timeline Action */}
-        <div className="flex items-center justify-between gap-1 mt-2 pt-1.5 border-t border-slate-900/6 dark:border-white/10 shrink-0">
+        <div className="flex items-center justify-between gap-1.5 mt-2 pt-1.5 border-t border-slate-900/6 dark:border-white/10 shrink-0">
           <div className="text-[8.5px] text-slate-600 dark:text-zinc-400 font-medium truncate">
             {t.goLiveDate ? (
               <span>Live {formatDateShort(t.goLiveDate)}</span>
             ) : t.uatDate ? (
               <span>UAT {formatDateShort(t.uatDate)}</span>
             ) : t.qaDate ? (
-              <span>QA {formatDateShort(t.qaDate)}</span>
+              <span>QA Done {formatDateShort(t.qaDate)}</span>
             ) : t.qaStartDate ? (
               <span>QA Start {formatDateShort(t.qaStartDate)}</span>
             ) : t.stagingDate ? (
@@ -159,8 +204,56 @@ export default function BoardView({
   onUpdateTicket,
 }: Props) {
   const [draggedTicketId, setDraggedTicketId] = useState<string | null>(null);
-  const [dragOverStage, setDragOverStage] = useState<Stage | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<ColumnKey | null>(null);
+  const [dragOverQaHalf, setDragOverQaHalf] = useState<QaSubStage>("QA Start");
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
+  const [normalColWidth, setNormalColWidth] = useState<number>(0);
+
+  const standardColRef = useRef<HTMLDivElement | null>(null);
+
+  const displayColumns: {
+    key: ColumnKey;
+    label: string;
+    stages: Stage[];
+  }[] = STAGES.reduce<{ key: ColumnKey; label: string; stages: Stage[] }[]>(
+    (acc, stage) => {
+      if (stage === "QA Start") {
+        acc.push({
+          key: "QA Testing",
+          label: "QA Testing",
+          stages: ["QA Start", "QA Completion"],
+        });
+      } else if (stage === "QA Completion") {
+        // Grouped under QA Testing
+      } else {
+        acc.push({
+          key: stage,
+          label: stage,
+          stages: [stage],
+        });
+      }
+      return acc;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const el = standardColRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) {
+        setNormalColWidth(w);
+      }
+    };
+
+    updateWidth();
+
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -179,18 +272,37 @@ export default function BoardView({
     e.dataTransfer.effectAllowed = "move";
   }
 
-  function handleDragOver(e: React.DragEvent, stage: Stage) {
+  function resolveQaHalfFromPointer(
+    e: React.DragEvent<HTMLDivElement>,
+  ): QaSubStage {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relativeX = e.clientX - rect.left;
+    return relativeX >= rect.width / 2 ? "QA Completion" : "QA Start";
+  }
+
+  function handleDragOver(
+    e: React.DragEvent<HTMLDivElement>,
+    colKey: ColumnKey,
+  ) {
     if (readOnly) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    if (dragOverStage !== stage) {
-      setDragOverStage(stage);
+    if (dragOverColumn !== colKey) {
+      setDragOverColumn(colKey);
+    }
+    if (colKey === "QA Testing") {
+      const nextHalf = resolveQaHalfFromPointer(e);
+      if (dragOverQaHalf !== nextHalf) {
+        setDragOverQaHalf(nextHalf);
+      }
     }
   }
 
-  function handleDragLeave() {
+  function handleDragLeave(e: React.DragEvent<HTMLDivElement>) {
     if (readOnly) return;
-    setDragOverStage(null);
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDragOverColumn(null);
+    }
   }
 
   function getMilestoneChain(
@@ -260,14 +372,28 @@ export default function BoardView({
     return null;
   }
 
-  function handleDrop(e: React.DragEvent, targetStage: Stage) {
+  function handleDrop(
+    e: React.DragEvent<HTMLDivElement>,
+    colKey: ColumnKey,
+    explicitQaStage?: QaSubStage,
+  ) {
     if (readOnly) return;
     e.preventDefault();
-    setDragOverStage(null);
+    const resolvedQaStage =
+      colKey === "QA Testing"
+        ? explicitQaStage || resolveQaHalfFromPointer(e)
+        : null;
+
+    setDragOverColumn(null);
     const ticketId = e.dataTransfer.getData("text/plain") || draggedTicketId;
     if (!ticketId) return;
 
     const ticket = tickets.find((t) => t.id === ticketId);
+    const targetStage: Stage =
+      colKey === "QA Testing"
+        ? resolvedQaStage || "QA Start"
+        : (colKey as Stage);
+
     if (!ticket || ticket.currentStage === targetStage) return;
 
     const fromIndex = STAGES.indexOf(ticket.currentStage);
@@ -506,6 +632,34 @@ export default function BoardView({
     setPendingMove(null);
   }
 
+  function sortStageTickets(list: Ticket[]): Ticket[] {
+    return [...list].sort((a, b) => {
+      const rawA = a.conceptNoteDate?.trim() || "";
+      const rawB = b.conceptNoteDate?.trim() || "";
+
+      const hasDateA = rawA !== "" && rawA.toUpperCase() !== "N/A";
+      const hasDateB = rawB !== "" && rawB.toUpperCase() !== "N/A";
+
+      if (hasDateA && !hasDateB) return -1;
+      if (!hasDateA && hasDateB) return 1;
+      if (!hasDateA && !hasDateB) {
+        return (b.ticketId || "").localeCompare(a.ticketId || "", undefined, {
+          numeric: true,
+        });
+      }
+
+      if (rawA !== rawB) {
+        return rawB.localeCompare(rawA);
+      }
+
+      return (b.ticketId || "").localeCompare(a.ticketId || "", undefined, {
+        numeric: true,
+      });
+    });
+  }
+
+  let assignedStandardRef = false;
+
   return (
     <div className="flex-1 min-h-0 flex flex-col w-full h-full overflow-hidden bg-slate-50 dark:bg-zinc-950">
       {/* Executive Portfolio Summary Bar */}
@@ -526,61 +680,64 @@ export default function BoardView({
         </span>
       </div>
 
-      {/* Equal-width Kanban Columns */}
-      <div className="flex-1 min-h-0 grid grid-flow-col auto-cols-[minmax(0,1fr)] gap-1.5 px-2 py-2 w-full overflow-hidden">
-        {STAGES.map((stage) => {
-          const meta = STAGE_META[stage];
-          const cards = tickets
-            .filter((t) => t.currentStage === stage)
-            .sort((a, b) => {
-              const rawA = a.conceptNoteDate?.trim() || "";
-              const rawB = b.conceptNoteDate?.trim() || "";
+      {/* Kanban Columns: QA Testing is strictly 2x a normal column */}
+      <div className="flex-1 min-h-0 flex gap-1.5 px-2 py-2 w-full overflow-x-auto overflow-y-hidden">
+        {displayColumns.map((col) => {
+          const isQaColumn = col.key === "QA Testing";
+          const primaryStage = col.stages[0];
+          const meta = STAGE_META[primaryStage];
 
-              const hasDateA = rawA !== "" && rawA.toUpperCase() !== "N/A";
-              const hasDateB = rawB !== "" && rawB.toUpperCase() !== "N/A";
+          const cards = sortStageTickets(
+            tickets.filter((t) => col.stages.includes(t.currentStage)),
+          );
 
-              if (hasDateA && !hasDateB) return -1;
-              if (!hasDateA && hasDateB) return 1;
-              if (!hasDateA && !hasDateB) {
-                return (b.ticketId || "").localeCompare(
-                  a.ticketId || "",
-                  undefined,
-                  {
-                    numeric: true,
-                  },
-                );
-              }
+          const qaStartCards = isQaColumn
+            ? cards.filter((t) => t.currentStage === "QA Start")
+            : [];
+          const qaCompleteCards = isQaColumn
+            ? cards.filter((t) => t.currentStage === "QA Completion")
+            : [];
+          const qaRowCount = isQaColumn
+            ? Math.max(qaStartCards.length, qaCompleteCards.length)
+            : 0;
 
-              if (rawA !== rawB) {
-                return rawB.localeCompare(rawA);
-              }
+          const isOver = dragOverColumn === col.key;
 
-              return (b.ticketId || "").localeCompare(
-                a.ticketId || "",
-                undefined,
-                {
-                  numeric: true,
-                },
-              );
-            });
-          const isOver = dragOverStage === stage;
+          let refToAttach: React.RefObject<HTMLDivElement | null> | undefined;
+          if (!isQaColumn && !assignedStandardRef) {
+            assignedStandardRef = true;
+            refToAttach = standardColRef;
+          }
+
+          const qaColumnStyle =
+            isQaColumn && normalColWidth > 0
+              ? { width: `${normalColWidth * 2 + 6}px` }
+              : undefined;
 
           return (
             <div
-              key={stage}
+              key={col.key}
+              ref={refToAttach}
+              style={qaColumnStyle}
               onDragOver={
-                !readOnly ? (e) => handleDragOver(e, stage) : undefined
+                !readOnly ? (e) => handleDragOver(e, col.key) : undefined
               }
               onDragLeave={!readOnly ? handleDragLeave : undefined}
-              onDrop={!readOnly ? (e) => handleDrop(e, stage) : undefined}
-              className={`flex flex-col min-w-0 w-full h-full rounded-xl border transition-all duration-150 overflow-hidden ${
+              onDrop={!readOnly ? (e) => handleDrop(e, col.key) : undefined}
+              className={`flex flex-col h-full rounded-xl border transition-all duration-150 overflow-hidden ${
+                isQaColumn
+                  ? "shrink-0 w-[300px]"
+                  : "min-w-[140px] flex-1"
+              } ${
                 isOver && !readOnly
                   ? "bg-orange-500/8 border-dashed border-orange-500/60 dark:border-orange-400/50 ring-2 ring-orange-500/15"
                   : "bg-slate-100/80 dark:bg-zinc-900/50 border-slate-200/80 dark:border-white/8"
               }`}
             >
               {/* Stage-Tinted Column Header */}
-              <div className={`${meta.badgeBg} shrink-0 border-b border-slate-200/70 dark:border-white/10`}>
+              <div
+                className={`${meta.badgeBg} shrink-0 border-b border-slate-200/70 dark:border-white/10`}
+              >
                 <div className="flex items-center justify-between px-2 py-2 bg-white/55 dark:bg-zinc-900/65 gap-1">
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <span
@@ -588,9 +745,9 @@ export default function BoardView({
                     />
                     <span
                       className={`text-[9.5px] font-bold uppercase tracking-tight truncate leading-none ${meta.badgeText}`}
-                      title={stage}
+                      title={col.label}
                     >
-                      {stage}
+                      {col.label}
                     </span>
                   </div>
                   <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-white/90 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/60 dark:border-white/10 tabular-nums shrink-0 shadow-2xs">
@@ -600,23 +757,85 @@ export default function BoardView({
               </div>
 
               {/* Cards Container */}
-              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-1.5 space-y-1.5 scrollbar-thin">
+              <div className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-1.5 space-y-1.5 scrollbar-thin">
+                {isQaColumn && isOver && !readOnly && (
+                  <div className="grid grid-cols-2 gap-1.5 mb-1 text-[8.5px] font-bold uppercase tracking-wider">
+                    <div
+                      className={`px-2 py-1 rounded border text-left transition-colors ${
+                        dragOverQaHalf === "QA Start"
+                          ? "bg-amber-500/20 border-amber-500/50 text-amber-700 dark:text-amber-300"
+                          : "bg-white/50 dark:bg-zinc-900/40 border-slate-200/60 dark:border-white/10 text-slate-400"
+                      }`}
+                    >
+                      ← Drop: QA Start
+                    </div>
+                    <div
+                      className={`px-2 py-1 rounded border text-right transition-colors ${
+                        dragOverQaHalf === "QA Completion"
+                          ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-700 dark:text-emerald-300"
+                          : "bg-white/50 dark:bg-zinc-900/40 border-slate-200/60 dark:border-white/10 text-slate-400"
+                      }`}
+                    >
+                      Drop: QA Complete →
+                    </div>
+                  </div>
+                )}
+
                 {cards.length === 0 && (
                   <div className="h-20 flex items-center justify-center rounded-lg border border-dashed border-slate-200/80 dark:border-white/8 text-slate-400 dark:text-zinc-600 text-[9.5px] font-medium">
                     No initiatives
                   </div>
                 )}
-                {cards.map((t) => (
-                  <BoardCard
-                    key={t.id}
-                    t={t}
-                    meta={meta}
-                    readOnly={readOnly}
-                    onOpen={() => onOpen(t)}
-                    onOpenGantt={() => onOpenGantt(t)}
-                    onDragStart={(e) => handleDragStart(e, t.id)}
-                  />
-                ))}
+
+                {isQaColumn &&
+                  Array.from({ length: qaRowCount }).map((_, rowIdx) => {
+                    const leftCard = qaStartCards[rowIdx];
+                    const rightCard = qaCompleteCards[rowIdx];
+
+                    return (
+                      <div
+                        key={`qa-row-${rowIdx}`}
+                        className="flex items-stretch justify-between gap-1.5"
+                      >
+                        {leftCard && (
+                          <BoardCard
+                            key={leftCard.id}
+                            t={leftCard}
+                            meta={STAGE_META[leftCard.currentStage]}
+                            readOnly={readOnly}
+                            onOpen={() => onOpen(leftCard)}
+                            onOpenGantt={() => onOpenGantt(leftCard)}
+                            onDragStart={(e) => handleDragStart(e, leftCard.id)}
+                          />
+                        )}
+
+                        {rightCard && (
+                          <BoardCard
+                            key={rightCard.id}
+                            t={rightCard}
+                            meta={STAGE_META[rightCard.currentStage]}
+                            readOnly={readOnly}
+                            onOpen={() => onOpen(rightCard)}
+                            onOpenGantt={() => onOpenGantt(rightCard)}
+                            onDragStart={(e) => handleDragStart(e, rightCard.id)}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+
+                {!isQaColumn &&
+                  cards.map((t) => (
+                    <BoardCard
+                      key={t.id}
+                      t={t}
+                      meta={STAGE_META[t.currentStage]}
+                      readOnly={readOnly}
+                      onOpen={() => onOpen(t)}
+                      onOpenGantt={() => onOpenGantt(t)}
+                      onDragStart={(e) => handleDragStart(e, t.id)}
+                    />
+                  ))}
               </div>
             </div>
           );
