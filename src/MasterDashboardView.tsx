@@ -7,6 +7,7 @@ interface Props {
   pointRate: number;
   readOnly?: boolean;
   yearPointsOverrides?: Record<number, number>;
+  separateTicketIdsByYear?: Record<number, string[]>;
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
   onExportSelected?: (tickets: Ticket[]) => void;
@@ -27,9 +28,9 @@ const CHART_TABS: {
 }[] = [
   {
     id: "golive-year-quarter",
-    label: "Go-Live Year & Quarter",
+    label: "Year & Quarter Breakdown",
     subtitle:
-      "Year-wise quarterly breakdown (Q1–Q4 & Separate) of items that went Live",
+      "Year-wise quarterly breakdown (Q1–Q4 & Separate) matching KPI View allocations",
   },
   {
     id: "kpi-yearly",
@@ -46,7 +47,7 @@ const CHART_TABS: {
   {
     id: "total-yearly",
     label: "Total Items Year-Wise",
-    subtitle: "Total portfolio initiative volume per fiscal year",
+    subtitle: "Total KPI portfolio initiative volume per fiscal year",
   },
   {
     id: "live-vs-not-yearly",
@@ -117,6 +118,7 @@ const QUARTER_META: Record<
 };
 
 const YEAR_OVERRIDES_STORAGE_KEY = "kpi_year_points_overrides_v1";
+const SEPARATE_TICKET_IDS_STORAGE_KEY = "kpi_separate_ngn_ticket_ids_v1";
 
 function formatBDT(amount: number, compact = false): string {
   if (compact && Math.abs(amount) >= 100000) {
@@ -127,16 +129,6 @@ function formatBDT(amount: number, compact = false): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   })}`;
-}
-
-function getTicketFiscalYear(t: Ticket): number | null {
-  if (t.kpiYear) return t.kpiYear;
-  const fallbackDate =
-    t.goLiveDate || t.kslReleaseDate || t.conceptNoteDate || t.createdAt;
-  if (fallbackDate && /^\d{4}/.test(fallbackDate)) {
-    return Number(fallbackDate.slice(0, 4));
-  }
-  return null;
 }
 
 function getTicketQuarterBucket(t: Ticket): QuarterBucketKey {
@@ -177,12 +169,15 @@ export default function MasterDashboardView({
   tickets,
   pointRate,
   yearPointsOverrides,
+  separateTicketIdsByYear,
   onOpen,
   onExportSelected,
 }: Props) {
   const currentYear = new Date().getFullYear();
 
   const [activeTab, setActiveTab] = useState<ChartTab>("golive-year-quarter");
+  const [highlightedQuarter, setHighlightedQuarter] =
+    useState<QuarterBucketKey | null>(null);
   const [selectedYearForQuarterCharts, setSelectedYearForQuarterCharts] =
     useState<number>(currentYear);
   const [drilldownModal, setDrilldownModal] = useState<{
@@ -201,7 +196,37 @@ export default function MasterDashboardView({
     }
   }, [yearPointsOverrides]);
 
-  // Include all fiscal years from 2020 through current/max year (not truncated at 2023)
+  const effectiveSeparateIdsByYear = useMemo<Record<number, string[]>>(() => {
+    if (separateTicketIdsByYear) return separateTicketIdsByYear;
+    try {
+      const raw = localStorage.getItem(SEPARATE_TICKET_IDS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }, [separateTicketIdsByYear]);
+
+  // Exact same year-set resolution logic as KpiView
+  function getYearTicketSets(yr: number) {
+    const quarterlyTickets = tickets.filter(
+      (t) => t.kpiYear === yr && Boolean(t.kpiQuarter),
+    );
+    const quarterlyIdSet = new Set(quarterlyTickets.map((t) => t.id));
+    const separateIdSet = new Set(effectiveSeparateIdsByYear[yr] || []);
+
+    const separateTickets = tickets.filter(
+      (t) =>
+        !quarterlyIdSet.has(t.id) &&
+        ((t.kpiYear === yr && !t.kpiQuarter) || separateIdSet.has(t.id)),
+    );
+
+    return {
+      quarterlyTickets,
+      separateTickets,
+      allYearTickets: [...quarterlyTickets, ...separateTickets],
+    };
+  }
+
   const allYears = useMemo(() => {
     const yearSet = new Set<number>();
     const startYear = 2020;
@@ -210,10 +235,13 @@ export default function MasterDashboardView({
       yearSet.add(y);
     }
     tickets.forEach((t) => {
-      const yr = getTicketFiscalYear(t);
-      if (yr) yearSet.add(yr);
+      if (t.kpiYear) yearSet.add(t.kpiYear);
     });
     Object.keys(effectiveYearOverrides).forEach((yrKey) => {
+      const parsed = Number(yrKey);
+      if (!isNaN(parsed)) yearSet.add(parsed);
+    });
+    Object.keys(effectiveSeparateIdsByYear).forEach((yrKey) => {
       const parsed = Number(yrKey);
       if (!isNaN(parsed)) yearSet.add(parsed);
     });
@@ -223,7 +251,12 @@ export default function MasterDashboardView({
       chronological,
       descending: [...chronological].reverse(),
     };
-  }, [tickets, currentYear, effectiveYearOverrides]);
+  }, [
+    tickets,
+    currentYear,
+    effectiveYearOverrides,
+    effectiveSeparateIdsByYear,
+  ]);
 
   const activeQuarterYear = useMemo(() => {
     if (allYears.descending.includes(selectedYearForQuarterCharts)) {
@@ -233,15 +266,23 @@ export default function MasterDashboardView({
   }, [allYears.descending, selectedYearForQuarterCharts, currentYear]);
 
   // =========================================================================
-  // DATASET A: YEAR-WISE METRICS (ALL YEARS CHRONOLOGICAL FOR CHARTS)
+  // DATASET A: YEAR-WISE METRICS (EXACT MATCH WITH KPI VIEW)
   // =========================================================================
   const yearlyData = useMemo(() => {
     const years = allYears.chronological;
 
     return years.map((yr, idx) => {
-      const items = tickets.filter((t) => getTicketFiscalYear(t) === yr);
+      const { allYearTickets: items } = getYearTicketSets(yr);
       const liveItems = items.filter((t) => t.currentStage === "Live");
       const notLiveItems = items.filter((t) => t.currentStage !== "Live");
+
+      const itemsByQuarter = QUARTER_KEYS.reduce(
+        (acc, qKey) => {
+          acc[qKey] = items.filter((t) => getTicketQuarterBucket(t) === qKey);
+          return acc;
+        },
+        {} as Record<QuarterBucketKey, Ticket[]>,
+      );
 
       const liveByQuarter = QUARTER_KEYS.reduce(
         (acc, qKey) => {
@@ -276,9 +317,7 @@ export default function MasterDashboardView({
         if (prevOverride !== undefined && prevOverride !== null) {
           prevPoints = Number(prevOverride);
         } else {
-          const prevItems = tickets.filter(
-            (t) => getTicketFiscalYear(t) === prevYr,
-          );
+          const { allYearTickets: prevItems } = getYearTicketSets(prevYr);
           prevPoints = prevItems.reduce(
             (s, t) => s + (Number(t.kpiPoints) || 0),
             0,
@@ -298,6 +337,7 @@ export default function MasterDashboardView({
           items.length > 0
             ? Math.round((liveItems.length / items.length) * 100)
             : 0,
+        itemsByQuarter,
         liveByQuarter,
         hasOverride,
         totalPoints,
@@ -313,16 +353,24 @@ export default function MasterDashboardView({
         ),
       };
     });
-  }, [allYears.chronological, tickets, pointRate, effectiveYearOverrides]);
+  }, [
+    allYears.chronological,
+    tickets,
+    pointRate,
+    effectiveYearOverrides,
+    effectiveSeparateIdsByYear,
+  ]);
 
-  // Compact top KPI strip numbers (inclusive of annual overrides)
+  // Top KPI strip numbers (aggregated across all KPI-allocated years)
   const globalMetrics = useMemo(() => {
-    const total = tickets.length;
-    const live = tickets.filter((t) => t.currentStage === "Live");
+    const allAllocated = yearlyData.flatMap((y) => y.items);
+    const total = allAllocated.length;
+    const live = allAllocated.filter((t) => t.currentStage === "Live");
     const totalPts = yearlyData.reduce((s, y) => s + y.totalPoints, 0);
     const livePts = yearlyData.reduce((s, y) => s + y.livePoints, 0);
 
     return {
+      allAllocatedTickets: allAllocated,
       totalCount: total,
       liveCount: live.length,
       notLiveCount: total - live.length,
@@ -331,15 +379,13 @@ export default function MasterDashboardView({
       totalValuation: totalPts * pointRate,
       liveValuation: livePts * pointRate,
     };
-  }, [tickets, yearlyData, pointRate]);
+  }, [yearlyData, pointRate]);
 
   // =========================================================================
   // DATASET B: QUARTER-WISE METRICS FOR `activeQuarterYear`
   // =========================================================================
   const quarterlyData = useMemo(() => {
-    const yrItems = tickets.filter(
-      (t) => getTicketFiscalYear(t) === activeQuarterYear,
-    );
+    const { allYearTickets: yrItems } = getYearTicketSets(activeQuarterYear);
 
     return QUARTER_KEYS.map((qKey, idx) => {
       const items = yrItems.filter((t) => getTicketQuarterBucket(t) === qKey);
@@ -386,15 +432,14 @@ export default function MasterDashboardView({
         ptsDelta: formatDeltaBadge(totalPoints, prevPoints),
       };
     });
-  }, [tickets, activeQuarterYear, pointRate]);
+  }, [tickets, activeQuarterYear, pointRate, effectiveSeparateIdsByYear]);
 
   const currentTabMeta =
     CHART_TABS.find((t) => t.id === activeTab) || CHART_TABS[0];
 
   const CHART_HEIGHT_PX = 340;
-  const MIN_SEGMENT_PX = 16;
+  const MIN_SEGMENT_PX = 20;
 
-  // Shared Year Selector Pill for Quarter-based charts
   const renderQuarterYearSelector = () => (
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1">
@@ -451,15 +496,18 @@ export default function MasterDashboardView({
             </div>
           </div>
 
-          {onExportSelected && tickets.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onExportSelected(tickets)}
-              className="h-7 px-3 rounded-md bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-[11px] font-semibold transition-colors cursor-pointer"
-            >
-              Export ({tickets.length})
-            </button>
-          )}
+          {onExportSelected &&
+            globalMetrics.allAllocatedTickets.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onExportSelected(globalMetrics.allAllocatedTickets)
+                }
+                className="h-7 px-3 rounded-md bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+              >
+                Export ({globalMetrics.allAllocatedTickets.length})
+              </button>
+            )}
         </div>
 
         {/* ==============================================================
@@ -495,7 +543,7 @@ export default function MasterDashboardView({
           <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                Total Initiatives
+                KPI Initiatives
               </span>
               <span className="text-lg font-bold font-mono text-slate-900 dark:text-white tabular-nums">
                 {globalMetrics.totalCount}
@@ -556,36 +604,53 @@ export default function MasterDashboardView({
         </section>
 
         {/* ==============================================================
-            CHART 1: YEAR-WISE QUARTER BREAKDOWN OF GO-LIVE ITEMS
+            CHART 1: YEAR-WISE QUARTER BREAKDOWN (CLICKABLE PER QUARTER)
            ============================================================== */}
         {activeTab === "golive-year-quarter" && (
           <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 shadow-2xs space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-slate-800">
               <div>
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                  Go-Live Distribution
+                  Portfolio Distribution · Click any quarter segment to inspect
                 </span>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                   {currentTabMeta.subtitle}
                 </h2>
               </div>
 
-              {/* Legend */}
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                {QUARTER_KEYS.map((qKey) => (
-                  <span key={qKey} className="inline-flex items-center gap-1.5">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-xs ${QUARTER_META[qKey].barClass}`}
-                    />
-                    {QUARTER_META[qKey].shortLabel}
-                  </span>
-                ))}
+              {/* Interactive Quarter Legend */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+                {QUARTER_KEYS.map((qKey) => {
+                  const isHighlighted = highlightedQuarter === qKey;
+                  return (
+                    <button
+                      key={qKey}
+                      type="button"
+                      onClick={() =>
+                        setHighlightedQuarter((prev) =>
+                          prev === qKey ? null : qKey,
+                        )
+                      }
+                      title={`Highlight ${QUARTER_META[qKey].fullLabel}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border transition-all cursor-pointer ${
+                        isHighlighted
+                          ? "bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 font-semibold"
+                          : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      <span
+                        className={`w-2.5 h-2.5 rounded-xs ${QUARTER_META[qKey].barClass}`}
+                      />
+                      {QUARTER_META[qKey].shortLabel}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {(() => {
-              const maxLive = Math.max(
-                ...yearlyData.map((y) => y.liveCount),
+              const maxItems = Math.max(
+                ...yearlyData.map((y) => y.totalCount),
                 1,
               );
 
@@ -595,62 +660,98 @@ export default function MasterDashboardView({
                     <div className="grid grid-flow-col auto-cols-fr gap-4 items-end pt-8 px-3 border-b border-slate-200 dark:border-slate-800">
                       {yearlyData.map((yr) => {
                         const activeSegments = QUARTER_KEYS.filter(
-                          (qKey) => yr.liveByQuarter[qKey].length > 0,
+                          (qKey) => yr.itemsByQuarter[qKey].length > 0,
                         );
-                        const proportionalPx =
-                          yr.liveCount > 0
-                            ? Math.round(
-                                (yr.liveCount / maxLive) * CHART_HEIGHT_PX,
-                              )
-                            : 0;
-                        const minNeededPx =
-                          activeSegments.length * MIN_SEGMENT_PX;
-                        const totalBarPx =
-                          yr.liveCount > 0
-                            ? Math.max(proportionalPx, minNeededPx, 24)
-                            : 0;
+                        // Top-to-bottom order so Q1 sits at the bottom and Sep. sits at the top
+                        const stackedTopToBottom = [...activeSegments].reverse();
 
                         return (
                           <div
                             key={yr.year}
-                            onClick={() =>
-                              yr.liveCount > 0 &&
-                              setDrilldownModal({
-                                title: `FY ${yr.year} — Went Live Items`,
-                                subtitle: `${yr.liveCount} initiatives went Live across quarters`,
-                                tickets: yr.liveItems,
-                              })
-                            }
-                            className={`flex flex-col items-center justify-end group ${
-                              yr.liveCount > 0 ? "cursor-pointer" : ""
-                            }`}
+                            className="flex flex-col items-center justify-end"
                           >
-                            <div className="text-center mb-2.5">
+                            {/* Top label opens all items in that fiscal year */}
+                            <div
+                              role={yr.totalCount > 0 ? "button" : undefined}
+                              tabIndex={yr.totalCount > 0 ? 0 : undefined}
+                              onClick={() => {
+                                if (yr.totalCount > 0) {
+                                  setDrilldownModal({
+                                    title: `FY ${yr.year} — All Allocated Items`,
+                                    subtitle: `${yr.totalCount} total items · ${yr.liveCount} went Live`,
+                                    tickets: yr.items,
+                                  });
+                                }
+                              }}
+                              title={
+                                yr.totalCount > 0
+                                  ? `View all ${yr.totalCount} items in FY ${yr.year}`
+                                  : undefined
+                              }
+                              className={`text-center mb-2.5 ${
+                                yr.totalCount > 0
+                                  ? "cursor-pointer hover:opacity-75 transition-opacity"
+                                  : ""
+                              }`}
+                            >
                               <div className="text-xs font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                                {yr.liveCount} Live
+                                {yr.totalCount} items
                               </div>
-                              <div className="text-[10.5px] font-mono text-slate-500">
-                                of {yr.totalCount} total
+                              <div className="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-400">
+                                {yr.liveCount} live
                               </div>
                             </div>
 
-                            {totalBarPx > 0 ? (
-                              <div
-                                style={{ height: `${totalBarPx}px` }}
-                                className="w-16 sm:w-20 rounded-t overflow-hidden flex flex-col-reverse shadow-2xs group-hover:ring-2 group-hover:ring-indigo-500/40 transition-all"
-                              >
-                                {activeSegments.map((qKey) => {
-                                  const count = yr.liveByQuarter[qKey].length;
-                                  const weight = count / yr.liveCount;
+                            {stackedTopToBottom.length > 0 ? (
+                              <div className="w-16 sm:w-20 flex flex-col gap-[2px]">
+                                {stackedTopToBottom.map((qKey) => {
+                                  const quarterTickets =
+                                    yr.itemsByQuarter[qKey];
+                                  const count = quarterTickets.length;
+                                  const liveInQ = quarterTickets.filter(
+                                    (t) => t.currentStage === "Live",
+                                  ).length;
+                                  const segmentPx = Math.max(
+                                    Math.round(
+                                      (count / maxItems) * CHART_HEIGHT_PX,
+                                    ),
+                                    MIN_SEGMENT_PX,
+                                  );
+                                  const isDimmed =
+                                    highlightedQuarter !== null &&
+                                    highlightedQuarter !== qKey;
+
                                   return (
                                     <div
                                       key={qKey}
-                                      style={{
-                                        flexGrow: weight,
-                                        minHeight: `${MIN_SEGMENT_PX}px`,
+                                      role="button"
+                                      tabIndex={0}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setDrilldownModal({
+                                          title: `FY ${yr.year} · ${QUARTER_META[qKey].fullLabel}`,
+                                          subtitle: `${count} initiative${count === 1 ? "" : "s"} (${liveInQ} went Live)`,
+                                          tickets: quarterTickets,
+                                        });
                                       }}
-                                      title={`FY ${yr.year} ${QUARTER_META[qKey].fullLabel}: ${count} live`}
-                                      className={`w-full ${QUARTER_META[qKey].barClass} border-t border-white/25 first:border-t-0 flex items-center justify-center text-[10.5px] font-mono font-bold text-white leading-none`}
+                                      onKeyDown={(e) => {
+                                        if (
+                                          e.key === "Enter" ||
+                                          e.key === " "
+                                        ) {
+                                          e.preventDefault();
+                                          setDrilldownModal({
+                                            title: `FY ${yr.year} · ${QUARTER_META[qKey].fullLabel}`,
+                                            subtitle: `${count} initiative${count === 1 ? "" : "s"} (${liveInQ} went Live)`,
+                                            tickets: quarterTickets,
+                                          });
+                                        }
+                                      }}
+                                      style={{ height: `${segmentPx}px` }}
+                                      title={`Click to open FY ${yr.year} ${QUARTER_META[qKey].fullLabel} (${count} items, ${liveInQ} live)`}
+                                      className={`w-full ${QUARTER_META[qKey].barClass} first:rounded-t last:rounded-b-xs flex items-center justify-center text-[10.5px] font-mono font-bold text-white leading-none select-none cursor-pointer transition-all hover:scale-[1.04] hover:brightness-110 hover:ring-2 hover:ring-slate-900/30 dark:hover:ring-white/50 hover:z-10 ${
+                                        isDimmed ? "opacity-25" : "opacity-100"
+                                      }`}
                                     >
                                       {count}
                                     </div>
@@ -691,10 +792,10 @@ export default function MasterDashboardView({
                     <th className="py-2.5 px-4">Fiscal Year</th>
                     {QUARTER_KEYS.map((qKey) => (
                       <th key={qKey} className="py-2.5 px-3 text-right">
-                        {QUARTER_META[qKey].shortLabel} Live
+                        {QUARTER_META[qKey].shortLabel}
                       </th>
                     ))}
-                    <th className="py-2.5 px-4 text-right">Total Went Live</th>
+                    <th className="py-2.5 px-4 text-right">Live / Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
@@ -707,15 +808,18 @@ export default function MasterDashboardView({
                         FY {yr.year}
                       </td>
                       {QUARTER_KEYS.map((qKey) => {
-                        const list = yr.liveByQuarter[qKey];
+                        const list = yr.itemsByQuarter[qKey];
+                        const liveInQ = list.filter(
+                          (t) => t.currentStage === "Live",
+                        ).length;
                         return (
                           <td
                             key={qKey}
                             onClick={() =>
                               list.length > 0 &&
                               setDrilldownModal({
-                                title: `FY ${yr.year} · ${QUARTER_META[qKey].fullLabel} (Went Live)`,
-                                subtitle: `${list.length} initiatives went Live`,
+                                title: `FY ${yr.year} · ${QUARTER_META[qKey].fullLabel}`,
+                                subtitle: `${list.length} initiatives (${liveInQ} went Live)`,
                                 tickets: list,
                               })
                             }
@@ -731,15 +835,15 @@ export default function MasterDashboardView({
                       })}
                       <td
                         onClick={() =>
-                          yr.liveCount > 0 &&
+                          yr.totalCount > 0 &&
                           setDrilldownModal({
-                            title: `FY ${yr.year} — All Live Items`,
-                            subtitle: `${yr.liveCount} initiatives went Live`,
-                            tickets: yr.liveItems,
+                            title: `FY ${yr.year} — All Allocated Items`,
+                            subtitle: `${yr.liveCount} of ${yr.totalCount} went Live`,
+                            tickets: yr.items,
                           })
                         }
                         className={`py-2.5 px-4 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums ${
-                          yr.liveCount > 0
+                          yr.totalCount > 0
                             ? "hover:underline cursor-pointer"
                             : ""
                         }`}

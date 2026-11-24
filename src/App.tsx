@@ -37,6 +37,8 @@ import {
   fetchAppConfig,
   subscribeToAppConfig,
   updateKpiPointRate,
+  updateYearPointsOverrides,
+  updateSeparateTicketIdsByYear,
   AppConfig,
 } from "./configService";
 
@@ -416,6 +418,8 @@ export default function App() {
     enable_jira_fetch: false,
     show_jira_history: false,
     kpi_point_rate: 10000,
+    year_points_overrides: {},
+    separate_ticket_ids_by_year: {},
   });
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -817,6 +821,59 @@ export default function App() {
     } catch (err: any) {
       setAppConfig((prev) => ({ ...prev, kpi_point_rate: prevRate }));
       alert(`Failed to update KPI rate in Supabase: ${err.message}`);
+    }
+  }
+
+  async function handleUpdateYearPointsOverride(
+    year: number,
+    points: number | null,
+  ) {
+    if (isViewer) return;
+    const prevOverrides = appConfig.year_points_overrides;
+    const nextOverrides = { ...prevOverrides };
+    if (points === null) {
+      delete nextOverrides[year];
+    } else {
+      nextOverrides[year] = points;
+    }
+
+    setAppConfig((prev) => ({
+      ...prev,
+      year_points_overrides: nextOverrides,
+    }));
+
+    try {
+      await updateYearPointsOverrides(nextOverrides);
+    } catch (err: any) {
+      setAppConfig((prev) => ({
+        ...prev,
+        year_points_overrides: prevOverrides,
+      }));
+      alert(`Failed to update annual KPI points in Supabase: ${err.message}`);
+    }
+  }
+
+  async function handleUpdateSeparateTicketIdsByYear(
+    nextMapping: Record<number, string[]>,
+  ) {
+    if (isViewer) return;
+    const prevMapping = appConfig.separate_ticket_ids_by_year;
+
+    setAppConfig((prev) => ({
+      ...prev,
+      separate_ticket_ids_by_year: nextMapping,
+    }));
+
+    try {
+      await updateSeparateTicketIdsByYear(nextMapping);
+    } catch (err: any) {
+      setAppConfig((prev) => ({
+        ...prev,
+        separate_ticket_ids_by_year: prevMapping,
+      }));
+      alert(
+        `Failed to update separate NGN assignments in Supabase: ${err.message}`,
+      );
     }
   }
 
@@ -2297,14 +2354,16 @@ export default function App() {
           onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
       ) : tab === "master" ? (
-  <MasterDashboardView
-    tickets={tickets}
-    pointRate={appConfig.kpi_point_rate}
-    readOnly={isViewer}
-    onOpen={(t) => setEditingTicket(t)}
-    onOpenGantt={(t) => setGanttTicket(t)}
-    onExportSelected={handleExportMonth}
-  />
+        <MasterDashboardView
+          tickets={tickets}
+          pointRate={appConfig.kpi_point_rate}
+          readOnly={isViewer}
+          yearPointsOverrides={appConfig.year_points_overrides}
+          separateTicketIdsByYear={appConfig.separate_ticket_ids_by_year}
+          onOpen={(t) => setEditingTicket(t)}
+          onOpenGantt={(t) => setGanttTicket(t)}
+          onExportSelected={handleExportMonth}
+        />
       ) : tab === "home" ? (
         <CardView
           tickets={displayedTickets}
@@ -2352,10 +2411,14 @@ export default function App() {
           tickets={tickets}
           pointRate={appConfig.kpi_point_rate}
           readOnly={isViewer}
+          yearPointsOverrides={appConfig.year_points_overrides}
+          separateTicketIdsByYear={appConfig.separate_ticket_ids_by_year}
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
           onUpdatePointRate={handleUpdateKpiRate}
+          onUpdateYearPointsOverride={handleUpdateYearPointsOverride}
+          onUpdateSeparateTicketIdsByYear={handleUpdateSeparateTicketIdsByYear}
         />
       ) : tab === "releases" ? (
         <ReleaseDatesView
