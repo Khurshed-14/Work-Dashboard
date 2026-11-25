@@ -7,6 +7,7 @@ interface Props {
   readOnly?: boolean;
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
+  onUpdateTicket?: (ticket: Ticket) => void;
   onDeleteAll?: () => void;
   onDeleteSelected?: (ids: string[]) => void;
   onExportMonth?: (tickets: Ticket[]) => void;
@@ -310,6 +311,7 @@ export default function CardView({
   readOnly = false,
   onOpen,
   onOpenGantt,
+  onUpdateTicket,
   onDeleteAll,
   onDeleteSelected,
   onExportMonth,
@@ -427,8 +429,8 @@ export default function CardView({
     e.preventDefault();
     e.stopPropagation();
 
-    const x = Math.min(e.clientX, window.innerWidth - 175);
-    const y = Math.min(e.clientY, window.innerHeight - 150);
+    const x = Math.min(e.clientX, window.innerWidth - 205);
+    const y = Math.min(e.clientY, window.innerHeight - 190);
 
     setContextMenu({ x, y, ticket });
   };
@@ -443,6 +445,15 @@ export default function CardView({
         next.add(ticket.id);
       }
       return next;
+    });
+    setContextMenu(null);
+  };
+
+  const handleContextMenuToggleRoadmap = (ticket: Ticket) => {
+    if (readOnly || !onUpdateTicket) return;
+    onUpdateTicket({
+      ...ticket,
+      isRoadmapActivity: !ticket.isRoadmapActivity,
     });
     setContextMenu(null);
   };
@@ -911,7 +922,7 @@ export default function CardView({
         <div
           style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 min-w-[150px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/15 rounded-xl shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-100"
+          className="fixed z-50 min-w-[185px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/15 rounded-xl shadow-xl py-1 text-xs animate-in fade-in zoom-in-95 duration-100"
         >
           <div className="px-3 py-1 text-[10px] font-mono font-bold text-slate-400 dark:text-zinc-500 border-b border-slate-100 dark:border-white/5 truncate">
             {contextMenu.ticket.ticketId}
@@ -941,6 +952,34 @@ export default function CardView({
               {selectedIds.has(contextMenu.ticket.id) ? "Deselect" : "Select"}
             </span>
           </button>
+
+          {/* Add to / Remove from Roadmap option */}
+          {!readOnly && onUpdateTicket && (
+            <button
+              type="button"
+              onClick={() => handleContextMenuToggleRoadmap(contextMenu.ticket)}
+              className="w-full text-left px-3 py-1.5 text-slate-700 dark:text-zinc-200 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:text-orange-600 dark:hover:text-orange-400 flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                <line x1="4" y1="22" x2="4" y2="15" />
+              </svg>
+              <span>
+                {contextMenu.ticket.isRoadmapActivity
+                  ? "Remove from Roadmap"
+                  : "Add to Roadmap"}
+              </span>
+            </button>
+          )}
 
           {/* Export via right-click option */}
           {onExportSelected && (

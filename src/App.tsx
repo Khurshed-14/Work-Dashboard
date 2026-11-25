@@ -37,8 +37,6 @@ import {
   fetchAppConfig,
   subscribeToAppConfig,
   updateKpiPointRate,
-  updateYearPointsOverrides,
-  updateSeparateTicketIdsByYear,
   AppConfig,
 } from "./configService";
 
@@ -245,14 +243,12 @@ const NAV_ITEMS: {
   label: string;
   icon: string;
   description: string;
-  adminOnly?: boolean;
 }[] = [
   {
     key: "master",
     label: "Master Dashboard",
     icon: "❖",
     description: "Complete portfolio, lifecycle & KPI rollups by year/quarter",
-    adminOnly: true,
   },
   {
     key: "home",
@@ -283,7 +279,6 @@ const NAV_ITEMS: {
     label: "KPI",
     icon: "◈",
     description: "Quarterly KPI points and BDT valuation",
-    adminOnly: true,
   },
   {
     key: "multigantt",
@@ -413,7 +408,6 @@ export default function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isViewer, setIsViewer] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [userEmail, setUserEmail] = useState<string>("");
   const [showNavDrawer, setShowNavDrawer] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
@@ -473,35 +467,24 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      const role = session?.user?.user_metadata?.role;
       setLoggedIn(!!session);
       setUserEmail(session?.user?.email || "");
-      setIsViewer(role === "viewer");
-      setIsAdmin(role === "admin");
+      setIsViewer(session?.user?.user_metadata?.role === "viewer");
       setCheckingAuth(false);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      const role = session?.user?.user_metadata?.role;
       setLoggedIn(!!session);
       setUserEmail(session?.user?.email || "");
-      setIsViewer(role === "viewer");
-      setIsAdmin(role === "admin");
+      setIsViewer(session?.user?.user_metadata?.role === "viewer");
     });
 
     return () => {
       subscription.unsubscribe();
     };
   }, []);
-
-  // Redirect non-admin users away from admin-only tabs
-  useEffect(() => {
-    if (!checkingAuth && loggedIn && !isAdmin && (tab === "master" || tab === "kpi")) {
-      setTab("home");
-    }
-  }, [checkingAuth, loggedIn, isAdmin, tab]);
 
   useEffect(() => {
     if (!loggedIn) return;
@@ -542,13 +525,6 @@ export default function App() {
       supabase.removeChannel(ticketChannel);
     };
   }, [loggedIn]);
-
-  // Refresh KPI & app config whenever Master Dashboard or KPI view is opened
-  useEffect(() => {
-    if (loggedIn && isAdmin && (tab === "master" || tab === "kpi")) {
-      fetchAppConfig().then(setAppConfig);
-    }
-  }, [loggedIn, isAdmin, tab]);
 
   useEffect(() => {
     setSearch("");
@@ -727,7 +703,6 @@ export default function App() {
     setLoggedIn(false);
     setUserEmail("");
     setIsViewer(false);
-    setIsAdmin(false);
     setTickets([]);
   }
 
@@ -836,7 +811,7 @@ export default function App() {
   }
 
   async function handleUpdateKpiRate(newRate: number) {
-    if (isViewer || !isAdmin) return;
+    if (isViewer) return;
     const prevRate = appConfig.kpi_point_rate;
     setAppConfig((prev) => ({ ...prev, kpi_point_rate: newRate }));
     try {
@@ -844,59 +819,6 @@ export default function App() {
     } catch (err: any) {
       setAppConfig((prev) => ({ ...prev, kpi_point_rate: prevRate }));
       alert(`Failed to update KPI rate in Supabase: ${err.message}`);
-    }
-  }
-
-  async function handleUpdateYearPointsOverride(
-    year: number,
-    points: number | null,
-  ) {
-    if (isViewer || !isAdmin) return;
-    const prevOverrides = appConfig.year_points_overrides;
-    const nextOverrides = { ...prevOverrides };
-    if (points === null) {
-      delete nextOverrides[year];
-    } else {
-      nextOverrides[year] = points;
-    }
-
-    setAppConfig((prev) => ({
-      ...prev,
-      year_points_overrides: nextOverrides,
-    }));
-
-    try {
-      await updateYearPointsOverrides(nextOverrides);
-    } catch (err: any) {
-      setAppConfig((prev) => ({
-        ...prev,
-        year_points_overrides: prevOverrides,
-      }));
-      alert(`Failed to update annual KPI points in Supabase: ${err.message}`);
-    }
-  }
-
-  async function handleUpdateSeparateTicketIdsByYear(
-    nextMapping: Record<number, string[]>,
-  ) {
-    if (isViewer || !isAdmin) return;
-    const prevMapping = appConfig.separate_ticket_ids_by_year;
-
-    setAppConfig((prev) => ({
-      ...prev,
-      separate_ticket_ids_by_year: nextMapping,
-    }));
-
-    try {
-      await updateSeparateTicketIdsByYear(nextMapping);
-    } catch (err: any) {
-      setAppConfig((prev) => ({
-        ...prev,
-        separate_ticket_ids_by_year: prevMapping,
-      }));
-      alert(
-        `Failed to update separate NGN assignments in Supabase: ${err.message}`,
-      );
     }
   }
 
@@ -1477,16 +1399,9 @@ export default function App() {
     return list;
   }, [tickets, roadmapOnlyFilter, tab, search]);
 
-  const visibleNavItems = useMemo(() => {
-    if (isAdmin) return NAV_ITEMS;
-    return NAV_ITEMS.filter((item) => !item.adminOnly);
-  }, [isAdmin]);
-
   const currentTabMeta = useMemo(() => {
-    return (
-      visibleNavItems.find((item) => item.key === tab) || visibleNavItems[0]
-    );
-  }, [visibleNavItems, tab]);
+    return NAV_ITEMS.find((item) => item.key === tab) || NAV_ITEMS[0];
+  }, [tab]);
 
   const exportFilteredTickets = useMemo(() => {
     const q = exportTicketSearch.toLowerCase().trim();
@@ -1626,11 +1541,6 @@ export default function App() {
                       Viewer
                     </span>
                   )}
-                  {isAdmin && (
-                    <span className="text-[9px] font-semibold tracking-wider uppercase px-1 py-0.2 bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 rounded">
-                      Admin
-                    </span>
-                  )}
                 </div>
                 <span className="text-[10px] text-slate-500 dark:text-zinc-400 block leading-tight">
                   SPD Tracker
@@ -1709,7 +1619,7 @@ export default function App() {
               )}
           </div>
 
-          {/* Right section */}
+          {/* Right section: Uncheck All, Roadmap toggle, Jira Sync, Notifications, Theme, Export, Import & New Ticket */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {/* Clear All from Roadmap Button */}
             {!isViewer &&
@@ -1811,7 +1721,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Notification Bell Popover */}
+            {/* Notification Bell Popover (Placed directly to the left of the theme toggle) */}
             <div className="relative" ref={notifDropdownRef}>
               <button
                 onClick={() => setShowNotificationPopover((prev) => !prev)}
@@ -1847,6 +1757,7 @@ export default function App() {
                 )}
               </button>
 
+              {/* Notification Popover Dropdown (z-50) */}
               {showNotificationPopover && (
                 <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
                   <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/8 bg-slate-50/60 dark:bg-zinc-800/40">
@@ -2090,10 +2001,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* Slide-over Navigation Drawer */}
+      {/* Slide-over Navigation Drawer (GPU-composited, zero backdrop-blur repaints) */}
       <div
         onClick={() => setShowNavDrawer(false)}
-        className={`fixed inset-0 z-50 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs cursor-pointer transition-opacity duration-300 ease-in-out ${
+        aria-hidden={!showNavDrawer}
+        className={`fixed inset-0 z-50 bg-slate-950/55 dark:bg-black/75 cursor-pointer transition-opacity duration-200 ease-out will-change-[opacity] ${
           showNavDrawer
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none"
@@ -2101,7 +2013,7 @@ export default function App() {
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className={`w-72 sm:w-80 h-full bg-white dark:bg-zinc-900 border-r border-slate-200 dark:border-white/10 shadow-2xl flex flex-col p-4 sm:p-5 overflow-y-auto cursor-default transition-transform duration-300 ease-in-out ${
+          className={`w-72 sm:w-80 h-full bg-white dark:bg-zinc-900 border-r border-slate-200 dark:border-white/10 shadow-2xl flex flex-col p-4 sm:p-5 overflow-y-auto cursor-default transform-gpu will-change-transform transition-transform duration-200 ease-out ${
             showNavDrawer ? "translate-x-0" : "-translate-x-full"
           }`}
         >
@@ -2132,7 +2044,7 @@ export default function App() {
           </div>
 
           <div className="space-y-1 sm:space-y-1.5 flex-1 py-1">
-            {visibleNavItems.map(({ key, label, icon, description }) => {
+            {NAV_ITEMS.map(({ key, label, icon, description }) => {
               const isActive = tab === key;
               return (
                 <button
@@ -2141,7 +2053,7 @@ export default function App() {
                     setTab(key);
                     setShowNavDrawer(false);
                   }}
-                  className={`w-full text-left p-2.5 sm:p-3 rounded-xl border transition-all flex items-start gap-2.5 sm:gap-3 group cursor-pointer ${
+                  className={`w-full text-left p-2.5 sm:p-3 rounded-xl border transition-colors flex items-start gap-2.5 sm:gap-3 group cursor-pointer ${
                     isActive
                       ? "bg-orange-50 dark:bg-orange-950/40 border-orange-500/40 text-orange-950 dark:text-orange-200 shadow-xs"
                       : "bg-white dark:bg-zinc-900/50 hover:bg-slate-50 dark:hover:bg-zinc-800/80 border-transparent hover:border-slate-200 dark:hover:border-white/8 text-slate-700 dark:text-zinc-300"
@@ -2218,11 +2130,6 @@ export default function App() {
                     {isViewer && (
                       <span className="text-[9px] font-semibold uppercase px-1.5 py-0.2 bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 rounded">
                         Viewer
-                      </span>
-                    )}
-                    {isAdmin && (
-                      <span className="text-[9px] font-semibold uppercase px-1.5 py-0.2 bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-400 rounded">
-                        Admin
                       </span>
                     )}
                   </div>
@@ -2392,13 +2299,11 @@ export default function App() {
           onOpenTicket={(t) => setEditingTicket(t)}
           onOpenSoloGantt={(t) => setGanttTicket(t)}
         />
-      ) : tab === "master" && isAdmin ? (
+      ) : tab === "master" ? (
         <MasterDashboardView
           tickets={tickets}
           pointRate={appConfig.kpi_point_rate}
           readOnly={isViewer}
-          yearPointsOverrides={appConfig.year_points_overrides}
-          separateTicketIdsByYear={appConfig.separate_ticket_ids_by_year}
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onExportSelected={handleExportMonth}
@@ -2409,6 +2314,7 @@ export default function App() {
           readOnly={isViewer}
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
+          onUpdateTicket={handleUpdateTicket}
           onDeleteAll={() => setShowClearConfirm(true)}
           onDeleteSelected={handleBatchDelete}
           onExportMonth={handleExportMonth}
@@ -2445,19 +2351,15 @@ export default function App() {
           onDeleteSelected={handleBatchDelete}
           onExportSelected={handleExportMonth}
         />
-      ) : tab === "kpi" && isAdmin ? (
+      ) : tab === "kpi" ? (
         <KpiView
           tickets={tickets}
           pointRate={appConfig.kpi_point_rate}
           readOnly={isViewer}
-          yearPointsOverrides={appConfig.year_points_overrides}
-          separateTicketIdsByYear={appConfig.separate_ticket_ids_by_year}
           onOpen={(t) => setEditingTicket(t)}
           onOpenGantt={(t) => setGanttTicket(t)}
           onUpdateTicket={handleUpdateTicket}
           onUpdatePointRate={handleUpdateKpiRate}
-          onUpdateYearPointsOverride={handleUpdateYearPointsOverride}
-          onUpdateSeparateTicketIdsByYear={handleUpdateSeparateTicketIdsByYear}
         />
       ) : tab === "releases" ? (
         <ReleaseDatesView

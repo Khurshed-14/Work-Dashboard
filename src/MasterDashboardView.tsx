@@ -379,6 +379,52 @@ export default function MasterDashboardView({
     };
   }, [yearlyData, pointRate]);
 
+  // Top 4 cards switch to selected year metrics on Quarter-Wise KPI, Live vs Not Live (Year), and Live vs Not Live (Quarter)
+  const isYearScopedSummary =
+    activeTab === "kpi-quarterly" ||
+    activeTab === "live-vs-not-yearly" ||
+    activeTab === "live-vs-not-quarterly";
+
+  const summaryMetrics = useMemo(() => {
+    if (!isYearScopedSummary) {
+      return {
+        scopeLabel: null as string | null,
+        totalCount: globalMetrics.totalCount,
+        liveCount: globalMetrics.liveCount,
+        notLiveCount: globalMetrics.notLiveCount,
+        totalPoints: globalMetrics.totalPoints,
+        livePoints: globalMetrics.livePoints,
+        totalValuation: globalMetrics.totalValuation,
+        liveValuation: globalMetrics.liveValuation,
+      };
+    }
+
+    const yrEntry = yearlyData.find((y) => y.year === activeQuarterYear);
+    if (!yrEntry) {
+      return {
+        scopeLabel: `FY ${activeQuarterYear}`,
+        totalCount: 0,
+        liveCount: 0,
+        notLiveCount: 0,
+        totalPoints: 0,
+        livePoints: 0,
+        totalValuation: 0,
+        liveValuation: 0,
+      };
+    }
+
+    return {
+      scopeLabel: `FY ${activeQuarterYear}`,
+      totalCount: yrEntry.totalCount,
+      liveCount: yrEntry.liveCount,
+      notLiveCount: yrEntry.notLiveCount,
+      totalPoints: yrEntry.totalPoints,
+      livePoints: yrEntry.livePoints,
+      totalValuation: yrEntry.totalAmount,
+      liveValuation: yrEntry.liveAmount,
+    };
+  }, [isYearScopedSummary, globalMetrics, yearlyData, activeQuarterYear]);
+
   // =========================================================================
   // DATASET B: QUARTER-WISE METRICS FOR `activeQuarterYear`
   // =========================================================================
@@ -536,19 +582,20 @@ export default function MasterDashboardView({
           MAIN SINGLE-VIEW GRAPH STAGE
          ================================================================ */}
       <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-7 space-y-5">
-        {/* Compact 4-KPI Summary Strip */}
+        {/* Compact 4-KPI Summary Strip (Year-scoped on Quarter-Wise KPI & Live vs Not Live tabs) */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
                 KPI Initiatives
+                {summaryMetrics.scopeLabel ? ` · ${summaryMetrics.scopeLabel}` : ""}
               </span>
               <span className="text-lg font-bold font-mono text-slate-900 dark:text-white tabular-nums">
-                {globalMetrics.totalCount}
+                {summaryMetrics.totalCount}
               </span>
             </div>
             <span className="text-[11px] font-mono text-slate-500">
-              {globalMetrics.liveCount} Live · {globalMetrics.notLiveCount} Open
+              {summaryMetrics.liveCount} Live · {summaryMetrics.notLiveCount} Open
             </span>
           </div>
 
@@ -556,11 +603,12 @@ export default function MasterDashboardView({
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
                 Go-Live Rate
+                {summaryMetrics.scopeLabel ? ` · ${summaryMetrics.scopeLabel}` : ""}
               </span>
               <span className="text-lg font-bold font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
-                {globalMetrics.totalCount > 0
+                {summaryMetrics.totalCount > 0
                   ? Math.round(
-                      (globalMetrics.liveCount / globalMetrics.totalCount) *
+                      (summaryMetrics.liveCount / summaryMetrics.totalCount) *
                         100,
                     )
                   : 0}
@@ -568,7 +616,7 @@ export default function MasterDashboardView({
               </span>
             </div>
             <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
-              {globalMetrics.liveCount} went Live
+              {summaryMetrics.liveCount} went Live
             </span>
           </div>
 
@@ -576,13 +624,14 @@ export default function MasterDashboardView({
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
                 Total KPI Score
+                {summaryMetrics.scopeLabel ? ` · ${summaryMetrics.scopeLabel}` : ""}
               </span>
               <span className="text-lg font-bold font-mono text-indigo-700 dark:text-indigo-400 tabular-nums">
-                {globalMetrics.totalPoints} pts
+                {summaryMetrics.totalPoints} pts
               </span>
             </div>
             <span className="text-[11px] font-mono text-slate-500">
-              {globalMetrics.livePoints} pts realized
+              {summaryMetrics.livePoints} pts realized
             </span>
           </div>
 
@@ -590,13 +639,14 @@ export default function MasterDashboardView({
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
                 Total Valuation
+                {summaryMetrics.scopeLabel ? ` · ${summaryMetrics.scopeLabel}` : ""}
               </span>
               <span className="text-lg font-bold font-mono text-slate-900 dark:text-white tabular-nums">
-                {formatBDT(globalMetrics.totalValuation, true)}
+                {formatBDT(summaryMetrics.totalValuation, true)}
               </span>
             </div>
             <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
-              {formatBDT(globalMetrics.liveValuation, true)} live
+              {formatBDT(summaryMetrics.liveValuation, true)} live
             </span>
           </div>
         </section>
@@ -701,10 +751,10 @@ export default function MasterDashboardView({
                                   : `${yr.totalCount} items`}
                               </div>
                               {!isManualOnly && (
-  <div className="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-400">
-    {yr.liveCount} live
-  </div>
-)}
+                                <div className="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-400">
+                                  {yr.liveCount} live
+                                </div>
+                              )}
                             </div>
 
                             {stackedTopToBottom.length > 0 ? (
@@ -910,11 +960,7 @@ export default function MasterDashboardView({
               <div className="flex items-center gap-4 text-[11px] font-medium text-slate-600 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" />
-                  Realized (Live) KPI
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600" />
-                  In-Pipeline KPI
+                  Total KPI Valuation
                 </span>
               </div>
             </div>
@@ -938,10 +984,6 @@ export default function MasterDashboardView({
                                 ),
                                 20,
                               )
-                            : 0;
-                        const livePct =
-                          yr.totalPoints > 0
-                            ? (yr.livePoints / yr.totalPoints) * 100
                             : 0;
 
                         return (
@@ -978,13 +1020,8 @@ export default function MasterDashboardView({
                             {barPx > 0 ? (
                               <div
                                 style={{ height: `${barPx}px` }}
-                                className="w-16 sm:w-20 rounded-t bg-indigo-600 overflow-hidden flex flex-col justify-end group-hover:ring-2 group-hover:ring-indigo-500/40 transition-all"
-                              >
-                                <div
-                                  style={{ height: `${livePct}%` }}
-                                  className="w-full bg-emerald-600"
-                                />
-                              </div>
+                                className="w-16 sm:w-20 rounded-t bg-emerald-600 group-hover:ring-2 group-hover:ring-emerald-500/40 transition-all"
+                              />
                             ) : (
                               <div className="w-16 sm:w-20 h-1.5 rounded-t bg-slate-300 dark:bg-slate-700" />
                             )}
@@ -1050,10 +1087,6 @@ export default function MasterDashboardView({
                                 20,
                               )
                             : 0;
-                        const livePct =
-                          q.totalPoints > 0
-                            ? (q.livePoints / q.totalPoints) * 100
-                            : 0;
 
                         return (
                           <div
@@ -1089,13 +1122,8 @@ export default function MasterDashboardView({
                             {barPx > 0 ? (
                               <div
                                 style={{ height: `${barPx}px` }}
-                                className="w-20 sm:w-24 rounded-t bg-indigo-600 overflow-hidden flex flex-col justify-end group-hover:ring-2 group-hover:ring-indigo-500/40 transition-all"
-                              >
-                                <div
-                                  style={{ height: `${livePct}%` }}
-                                  className="w-full bg-emerald-600"
-                                />
-                              </div>
+                                className="w-20 sm:w-24 rounded-t bg-emerald-600 group-hover:ring-2 group-hover:ring-emerald-500/40 transition-all"
+                              />
                             ) : (
                               <div className="w-20 sm:w-24 h-1.5 rounded-t bg-slate-300 dark:bg-slate-700" />
                             )}
@@ -1246,15 +1274,18 @@ export default function MasterDashboardView({
                 </h2>
               </div>
 
-              <div className="flex items-center gap-4 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" />
-                  Went Live
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-xs bg-amber-500" />
-                  Did Not Go Live
-                </span>
+              <div className="flex items-center gap-4 flex-wrap">
+                <div className="flex items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" />
+                    Went Live
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-amber-500" />
+                    Did Not Go Live
+                  </span>
+                </div>
+                {renderQuarterYearSelector()}
               </div>
             </div>
 
@@ -1269,6 +1300,7 @@ export default function MasterDashboardView({
                   <div className="min-w-[680px]">
                     <div className="grid grid-flow-col auto-cols-fr gap-4 items-end pt-8 px-3 border-b border-slate-200 dark:border-slate-800">
                       {yearlyData.map((yr) => {
+                        const isSelectedYear = yr.year === activeQuarterYear;
                         const livePx =
                           yr.liveCount > 0
                             ? Math.max(
@@ -1292,19 +1324,27 @@ export default function MasterDashboardView({
                         return (
                           <div
                             key={yr.year}
-                            className="flex flex-col items-center justify-end"
+                            onClick={() => setSelectedYearForQuarterCharts(yr.year)}
+                            className={`flex flex-col items-center justify-end cursor-pointer rounded-t-md pt-2 px-1 transition-colors ${
+                              isSelectedYear
+                                ? "bg-slate-200/60 dark:bg-slate-800/50"
+                                : "hover:bg-slate-100/80 dark:hover:bg-slate-900/50"
+                            }`}
                           >
                             <div className="flex items-end gap-1.5">
                               {/* Bar 1: Went Live */}
                               <div
-                                onClick={() =>
-                                  yr.liveCount > 0 &&
-                                  setDrilldownModal({
-                                    title: `FY ${yr.year} — Went Live`,
-                                    subtitle: `${yr.liveCount} initiatives went Live`,
-                                    tickets: yr.liveItems,
-                                  })
-                                }
+                                onClick={(e) => {
+                                  if (yr.liveCount > 0) {
+                                    e.stopPropagation();
+                                    setSelectedYearForQuarterCharts(yr.year);
+                                    setDrilldownModal({
+                                      title: `FY ${yr.year} — Went Live`,
+                                      subtitle: `${yr.liveCount} initiatives went Live`,
+                                      tickets: yr.liveItems,
+                                    });
+                                  }
+                                }}
                                 className={`flex flex-col items-center ${
                                   yr.liveCount > 0 ? "cursor-pointer group" : ""
                                 }`}
@@ -1324,14 +1364,17 @@ export default function MasterDashboardView({
 
                               {/* Bar 2: Did Not Go Live */}
                               <div
-                                onClick={() =>
-                                  yr.notLiveCount > 0 &&
-                                  setDrilldownModal({
-                                    title: `FY ${yr.year} — Did Not Go Live`,
-                                    subtitle: `${yr.notLiveCount} initiatives open / not live`,
-                                    tickets: yr.notLiveItems,
-                                  })
-                                }
+                                onClick={(e) => {
+                                  if (yr.notLiveCount > 0) {
+                                    e.stopPropagation();
+                                    setSelectedYearForQuarterCharts(yr.year);
+                                    setDrilldownModal({
+                                      title: `FY ${yr.year} — Did Not Go Live`,
+                                      subtitle: `${yr.notLiveCount} initiatives open / not live`,
+                                      tickets: yr.notLiveItems,
+                                    });
+                                  }
+                                }}
                                 className={`flex flex-col items-center ${
                                   yr.notLiveCount > 0
                                     ? "cursor-pointer group"
@@ -1357,16 +1400,29 @@ export default function MasterDashboardView({
                     </div>
 
                     <div className="grid grid-flow-col auto-cols-fr gap-4 pt-3.5 px-3">
-                      {yearlyData.map((yr) => (
-                        <div key={yr.year} className="text-center">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                            FY {yr.year}
-                          </span>
-                          <span className="text-[10.5px] font-mono text-slate-500">
-                            {yr.liveRatePct}% went live
-                          </span>
-                        </div>
-                      ))}
+                      {yearlyData.map((yr) => {
+                        const isSelectedYear = yr.year === activeQuarterYear;
+                        return (
+                          <div
+                            key={yr.year}
+                            onClick={() => setSelectedYearForQuarterCharts(yr.year)}
+                            className="text-center cursor-pointer"
+                          >
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded text-xs font-bold ${
+                                isSelectedYear
+                                  ? "bg-slate-900 dark:bg-indigo-600 text-white"
+                                  : "text-slate-900 dark:text-white"
+                              }`}
+                            >
+                              FY {yr.year}
+                            </span>
+                            <span className="block text-[10.5px] font-mono text-slate-500 mt-0.5">
+                              {yr.liveRatePct}% went live
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
