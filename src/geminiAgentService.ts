@@ -36,7 +36,7 @@ interface GeneratedQueryPlan {
   limit?: number;
 }
 
-const MODELS = ["gemini-3.5-flash-lite"];
+const MODELS = ["gemini-3.5-flash"];
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -59,8 +59,8 @@ DATABASE SCHEMA (table 'tickets'):
 - id: string (UUID/text primary key)
 - ticket_id: string (e.g. 'NGN-1687')
 - title: string
-- created_at: string (YYYY-MM-DD or empty)
-- concept_note_date: string (YYYY-MM-DD or empty)
+- concept_note_from_business_date: string (YYYY-MM-DD or empty) -> Concept Note from Business Date
+- concept_note_to_ksl_date: string (YYYY-MM-DD or empty) -> Concept Note to KSL Date
 - brd_creation_date: string (YYYY-MM-DD or empty)
 - brd_approval_date: string (YYYY-MM-DD or empty)
 - ksl_release_date: string (YYYY-MM-DD or empty)
@@ -72,29 +72,43 @@ DATABASE SCHEMA (table 'tickets'):
 - current_stage: string ('Concept', 'BRD Drafting', 'BRD Approval', 'Commercial Approval', 'Release from KSL', 'Staging', 'QA Start', 'QA Completion', 'UAT', 'Projected to Go Live', 'Live')
 - stage_override: boolean
 - is_roadmap_activity: boolean
+- responsible_party: string ('Nagad' | 'KonaSL')
+- responsible_party_override: boolean
+- functional_owner: string (e.g. 'Nagad Technology Team', 'Nagad Product Team', etc.)
 - notes: string
 
 CRITICAL BUSINESS & QUERY RULES:
-1. BRD APPROVAL:
+1. CONCEPT NOTE DATES:
+   - "Concept Note from Business Date" or "Concept from Business" maps STRICTLY to 'concept_note_from_business_date'.
+   - "Concept Note to KSL Date" or "Concept Note Date" or "Concept Note shared with KSL" maps STRICTLY to 'concept_note_to_ksl_date'.
+   
+2. RESPONSIBLE PARTY:
+   - "Nagad responsible" or "items with Nagad" -> filter { column: "responsible_party", operator: "eq", value: "Nagad" }.
+   - "KonaSL responsible" or "items with KonaSL / KSL" -> filter { column: "responsible_party", operator: "eq", value: "KonaSL" }.
+
+3. FUNCTIONAL OWNER:
+   - Filter by team using 'ilike' (e.g. { column: "functional_owner", operator: "ilike", value: "%Technology%" }).
+
+4. BRD APPROVAL:
    - "BRD approved" means brd_approval_date is not null, not empty, and has a date string.
      Query: filter { column: "brd_approval_date", operator: "gt", value: "" } or date range.
    - "BRD pending" means brd_approval_date is empty/null, OR current_stage is 'BRD Drafting' or 'BRD Approval'.
-     Query: filter { column: "brd_approval_date", operator: "eq", value: "" } (or current_stage is in earlier stages).
+     Query: filter { column: "brd_approval_date", operator: "eq", value: "" }.
 
-2. RELEASE VS GO-LIVE:
+5. RELEASE VS GO-LIVE:
    - "Release" or "Release from KonaSL/KSL" refers STRICTLY to 'ksl_release_date'.
    - "Live" or "Go-Live" refers STRICTLY to 'go_live_date'. Never mix these up!
 
-3. DATE FILTERING (Date format is YYYY-MM-DD):
-   - For a specific month (e.g., September 2026):
-     gte: "2026-09-01", lte: "2026-09-30".
+6. DATE FILTERING (Date format is YYYY-MM-DD):
+   - For a specific month (e.g., September ${currentYear}):
+     gte: "${currentYear}-09-01", lte: "${currentYear}-09-30".
    - For "this month":
      gte: "${currentYear}-${currentMonth}-01", lte: "${currentYear}-${currentMonth}-31".
    - For "this year":
      gte: "${currentYear}-01-01", lte: "${currentYear}-12-31".
 
-4. TEXT MATCHING:
-   - Use 'ilike' with wildcard '%value%' for partial text search on title or ticket_id.
+7. TEXT MATCHING:
+   - Use 'ilike' with wildcard '%value%' for partial text search on title, ticket_id, functional_owner, or notes.
 
 OUTPUT JSON FORMAT (STRICT):
 {
@@ -105,7 +119,7 @@ OUTPUT JSON FORMAT (STRICT):
   ],
   "orFilter": "optional postgrest or string",
   "order": { "column": "created_timestamp", "ascending": false },
-  "limit": 50
+  "limit": 100
 }
 `;
 

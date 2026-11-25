@@ -1,14 +1,14 @@
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
-import { Ticket } from "./types";
+import { Ticket, ResponsibleParty, KpiQuarter } from "./types";
 
 export interface TicketRow {
   id: string;
   ticket_id: string;
   title: string;
-  created_at: string;
+  concept_note_from_business_date: string; // <-- Renamed from concept_note_creation_date
   created_timestamp: number;
-  concept_note_date: string;
+  concept_note_to_ksl_date: string;
   concept_note_same_as_created: boolean;
   brd_creation_date: string;
   brd_approval_date: string;
@@ -23,6 +23,12 @@ export interface TicketRow {
   stage_override: boolean;
   notes: string;
   is_roadmap_activity: boolean;
+  responsible_party?: string;
+  responsible_party_override?: boolean;
+  functional_owner?: string;
+  kpi_year?: number | null;
+  kpi_quarter?: string | null;
+  kpi_points?: number;
 }
 
 export function toRow(t: Ticket): TicketRow {
@@ -30,9 +36,9 @@ export function toRow(t: Ticket): TicketRow {
     id: t.id,
     ticket_id: t.ticketId,
     title: t.title,
-    created_at: t.createdAt || "",
+    concept_note_from_business_date: t.createdAt || "", // <-- Renamed
     created_timestamp: t.createdTimestamp,
-    concept_note_date: t.conceptNoteDate || "",
+    concept_note_to_ksl_date: t.conceptNoteDate || "",
     concept_note_same_as_created: Boolean(t.conceptNoteSameAsCreated),
     brd_creation_date: t.brdCreationDate || "",
     brd_approval_date: t.brdApprovalDate || "",
@@ -47,6 +53,12 @@ export function toRow(t: Ticket): TicketRow {
     stage_override: Boolean(t.stageOverride),
     notes: t.notes || "",
     is_roadmap_activity: Boolean(t.isRoadmapActivity),
+    responsible_party: t.responsibleParty || "Unassigned",
+    responsible_party_override: Boolean(t.responsiblePartyOverride),
+    functional_owner: t.functionalOwner || "",
+    kpi_year: t.kpiYear ?? null,
+    kpi_quarter: t.kpiQuarter ?? null,
+    kpi_points: t.kpiPoints ?? 0,
   };
 }
 
@@ -55,9 +67,9 @@ export function fromRow(row: TicketRow): Ticket {
     id: row.id,
     ticketId: row.ticket_id,
     title: row.title,
-    createdAt: row.created_at || "",
+    createdAt: row.concept_note_from_business_date || "", // <-- Renamed
     createdTimestamp: Number(row.created_timestamp),
-    conceptNoteDate: row.concept_note_date || "",
+    conceptNoteDate: row.concept_note_to_ksl_date || "",
     conceptNoteSameAsCreated: Boolean(row.concept_note_same_as_created),
     brdCreationDate: row.brd_creation_date || "",
     brdApprovalDate: row.brd_approval_date || "",
@@ -74,6 +86,18 @@ export function fromRow(row: TicketRow): Ticket {
     stageOverride: Boolean(row.stage_override),
     notes: row.notes || "",
     isRoadmapActivity: Boolean(row.is_roadmap_activity),
+    responsibleParty: (row.responsible_party as ResponsibleParty) || "Unassigned",
+    responsiblePartyOverride: Boolean(row.responsible_party_override),
+    functionalOwner: row.functional_owner || "",
+    kpiYear:
+      row.kpi_year !== null && row.kpi_year !== undefined
+        ? Number(row.kpi_year)
+        : null,
+    kpiQuarter: (row.kpi_quarter as KpiQuarter) ?? null,
+    kpiPoints:
+      row.kpi_points !== null && row.kpi_points !== undefined
+        ? Number(row.kpi_points)
+        : 0,
   };
 }
 

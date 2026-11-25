@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Ticket, STAGE_META } from "./types";
-import { formatDateShort, milestonesComplete, TOTAL_MILESTONES } from "./utils";
+import { formatDateShort } from "./utils";
 import { runAgenticTicketQuery } from "./geminiAgentService";
 
 interface Props {
@@ -156,7 +156,7 @@ export default function ChatbotView({
         <div className="px-6 py-3 border-b border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-zinc-950 flex items-center justify-between flex-shrink-0">
           <span className="text-xs font-semibold text-slate-600 dark:text-zinc-400">
             {queriedTickets === null
-              ? "Type a query above to retrieve records from Supabase"
+              ? "Type a query above to retrieve records"
               : `${displayedTickets.length} ticket${displayedTickets.length !== 1 ? "s" : ""} retrieved`}
           </span>
 
@@ -199,7 +199,7 @@ export default function ChatbotView({
                 Database-Integrated AI Query
               </h4>
               <p className="text-xs max-w-sm">
-                Ask a question in plain English. The agent converts it into targeted Supabase queries and displays the returned tickets below.
+                Ask a question in plain English.
               </p>
             </div>
           ) : displayedTickets.length === 0 ? (
@@ -218,8 +218,6 @@ export default function ChatbotView({
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
               {displayedTickets.map((t) => {
                 const meta = STAGE_META[t.currentStage];
-                const done = milestonesComplete(t);
-                const pct = Math.round((done / TOTAL_MILESTONES) * 100);
 
                 return (
                   <div
@@ -244,17 +242,6 @@ export default function ChatbotView({
                       <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100 line-clamp-2 leading-snug mb-3 min-h-[2.5rem]">
                         {t.title}
                       </h3>
-
-                      <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-zinc-400 mb-1">
-                        <span>Progress</span>
-                        <span className="font-semibold tabular-nums">{pct}%</span>
-                      </div>
-                      <div className="w-full h-1.5 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden mb-3">
-                        <div
-                          className={`h-full rounded-full ${meta.dotColor}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
 
                       <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-white/5">
                         <span className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
@@ -282,7 +269,6 @@ export default function ChatbotView({
               })}
             </div>
           ) : (
-            /* List View */
             <div className="border border-slate-200 dark:border-white/8 rounded-2xl overflow-hidden bg-white dark:bg-zinc-900 shadow-xs">
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-slate-50 dark:bg-zinc-950 border-b border-slate-200 dark:border-white/8 text-[11px] font-semibold uppercase text-slate-500 dark:text-zinc-400">

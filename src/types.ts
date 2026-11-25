@@ -1,3 +1,5 @@
+export type KpiQuarter = "Q1" | "Q2" | "Q3" | "Q4";
+
 export type Stage =
   | "Concept"
   | "BRD Drafting"
@@ -41,6 +43,34 @@ export interface CommercialEntry {
   note?: string;
 }
 
+// ---------------- Remarks Entry ---------------- //
+export interface RemarkEntry {
+  id: string;
+  date: string;
+  text: string;
+}
+
+// ---------------- Responsible Party & Functional Owner ---------------- //
+export type ResponsibleParty = "Nagad" | "KonaSL" | "Unassigned";
+
+export const RESPONSIBLE_PARTIES: ResponsibleParty[] = ["Nagad", "KonaSL", "Unassigned"];
+
+export const DEFAULT_FUNCTIONAL_OWNERS = [
+  "Nagad Technology Team",
+  "Nagad Marketing Team",
+  "Nagad Product Team",
+  "Nagad Commercial Team",
+  "Nagad Management",
+  "Regulatory",
+  "Nagad Service Planning and Delivery",
+  "Nagad TechOps Team",
+  "Nagad DevOps Team",
+  "Nagad Design and Solutions Team",
+  "Nagad QA Team",
+  "Nagad Network Team",
+  "Nagad InfoSec/Security Team",
+];
+
 export interface Ticket {
   id: string;
   ticketId: string;
@@ -62,6 +92,14 @@ export interface Ticket {
   stageOverride: boolean;
   notes?: string;
   isRoadmapActivity?: boolean;
+kpiYear?: number | null;
+  kpiQuarter?: KpiQuarter | null;
+  kpiPoints?: number;
+
+  // Responsible Party & Ownership
+  responsibleParty?: ResponsibleParty;
+  responsiblePartyOverride?: boolean;
+  functionalOwner?: string;
 }
 
 export const STAGE_META: Record<
@@ -85,21 +123,21 @@ export const STAGE_META: Record<
     dotColor: "bg-blue-500",
     badgeBg: "bg-blue-100/80 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/40",
     badgeText: "text-blue-800 dark:text-blue-300 font-semibold",
-    cardAccent: "border-l-blue-500",
+    cardAccent: "border-l-blue-500 dark:border-l-blue-400",
     headerText: "text-blue-700 dark:text-blue-400",
   },
   "BRD Approval": {
     dotColor: "bg-indigo-500",
     badgeBg: "bg-indigo-100/80 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/40",
     badgeText: "text-indigo-800 dark:text-indigo-300 font-semibold",
-    cardAccent: "border-l-indigo-500",
+    cardAccent: "border-l-indigo-500 dark:border-l-indigo-400",
     headerText: "text-indigo-700 dark:text-indigo-400",
   },
   "Commercial Approval": {
     dotColor: "bg-amber-500",
     badgeBg: "bg-amber-100/80 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/40",
     badgeText: "text-amber-800 dark:text-amber-300 font-semibold",
-    cardAccent: "border-l-amber-500",
+    cardAccent: "border-l-amber-500 dark:border-l-amber-400",
     headerText: "text-amber-700 dark:text-amber-400",
   },
   "Release from KSL": {
@@ -113,28 +151,28 @@ export const STAGE_META: Record<
     dotColor: "bg-violet-500",
     badgeBg: "bg-violet-100/80 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800/40",
     badgeText: "text-violet-800 dark:text-violet-300 font-semibold",
-    cardAccent: "border-l-violet-500",
+    cardAccent: "border-l-violet-500 dark:border-l-violet-400",
     headerText: "text-violet-700 dark:text-violet-400",
   },
   "QA Start": {
     dotColor: "bg-cyan-500",
     badgeBg: "bg-cyan-100/80 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-800/40",
     badgeText: "text-cyan-800 dark:text-cyan-300 font-semibold",
-    cardAccent: "border-l-cyan-500",
+    cardAccent: "border-l-cyan-500 dark:border-l-cyan-400",
     headerText: "text-cyan-700 dark:text-cyan-400",
   },
   "QA Completion": {
     dotColor: "bg-sky-500",
     badgeBg: "bg-sky-100/80 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/40",
     badgeText: "text-sky-800 dark:text-sky-300 font-semibold",
-    cardAccent: "border-l-sky-500",
+    cardAccent: "border-l-sky-500 dark:border-l-sky-400",
     headerText: "text-sky-700 dark:text-sky-400",
   },
   UAT: {
     dotColor: "bg-teal-500",
     badgeBg: "bg-teal-100/80 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800/40",
     badgeText: "text-teal-800 dark:text-teal-300 font-semibold",
-    cardAccent: "border-l-teal-500",
+    cardAccent: "border-l-teal-500 dark:border-l-teal-400",
     headerText: "text-teal-700 dark:text-teal-400",
   },
   "Projected to Go Live": {
