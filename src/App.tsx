@@ -306,6 +306,19 @@ const NAV_ITEMS: {
   },
 ];
 
+const NAV_CONFIG_MAP: Record<Tab, keyof AppConfig> = {
+  master: "show_nav_master",
+  home: "show_nav_home",
+  board: "show_nav_board",
+  records: "show_nav_records",
+  roadmap: "show_nav_roadmap",
+  kpi: "show_nav_kpi",
+  multigantt: "show_nav_multigantt",
+  releases: "show_nav_releases",
+  calendar: "show_nav_calendar",
+  chat: "show_nav_chat",
+};
+
 interface ExportColumnOption {
   key: string;
   label: string;
@@ -418,6 +431,16 @@ export default function App() {
     kpi_point_rate: 10000,
     year_points_overrides: {},
     separate_ticket_ids_by_year: {},
+    show_nav_master: false,
+    show_nav_home: true,
+    show_nav_board: true,
+    show_nav_records: true,
+    show_nav_roadmap: true,
+    show_nav_kpi: false,
+    show_nav_multigantt: true,
+    show_nav_releases: true,
+    show_nav_calendar: true,
+    show_nav_chat: true,
   });
 
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -465,6 +488,21 @@ export default function App() {
 
   const importRef = useRef<HTMLInputElement>(null);
 
+  const visibleNavItems = useMemo(() => {
+    return NAV_ITEMS.filter((item) =>
+      Boolean(appConfig[NAV_CONFIG_MAP[item.key]]),
+    );
+  }, [appConfig]);
+
+  useEffect(() => {
+    if (
+      visibleNavItems.length > 0 &&
+      !visibleNavItems.some((item) => item.key === tab)
+    ) {
+      setTab(visibleNavItems[0].key);
+    }
+  }, [visibleNavItems, tab]);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setLoggedIn(!!session);
@@ -500,8 +538,8 @@ export default function App() {
       .then((data) => setTickets(data))
       .catch((err) =>
         alert(`Error loading tickets from Supabase: ${err.message}`),
-      );
-    setIsLoading(false);
+      )
+      .finally(() => setIsLoading(false));
 
     const ticketChannel = subscribeToTickets(
       (newTicket) => {
@@ -1400,8 +1438,12 @@ export default function App() {
   }, [tickets, roadmapOnlyFilter, tab, search]);
 
   const currentTabMeta = useMemo(() => {
-    return NAV_ITEMS.find((item) => item.key === tab) || NAV_ITEMS[0];
-  }, [tab]);
+    return (
+      visibleNavItems.find((item) => item.key === tab) ||
+      visibleNavItems[0] ||
+      NAV_ITEMS[0]
+    );
+  }, [tab, visibleNavItems]);
 
   const exportFilteredTickets = useMemo(() => {
     const q = exportTicketSearch.toLowerCase().trim();
@@ -2044,7 +2086,7 @@ export default function App() {
           </div>
 
           <div className="space-y-1 sm:space-y-1.5 flex-1 py-1">
-            {NAV_ITEMS.map(({ key, label, icon, description }) => {
+            {visibleNavItems.map(({ key, label, icon, description }) => {
               const isActive = tab === key;
               return (
                 <button

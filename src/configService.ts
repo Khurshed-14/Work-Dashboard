@@ -4,169 +4,221 @@ export interface AppConfig {
   enable_jira_fetch: boolean;
   show_jira_history: boolean;
   kpi_point_rate: number;
-  year_points_overrides: Record<number, number>;
-  separate_ticket_ids_by_year: Record<number, string[]>;
+  year_points_overrides: Record<string, any>;
+  separate_ticket_ids_by_year: Record<string, any>;
+  show_nav_master: boolean;
+  show_nav_home: boolean;
+  show_nav_board: boolean;
+  show_nav_records: boolean;
+  show_nav_roadmap: boolean;
+  show_nav_kpi: boolean;
+  show_nav_multigantt: boolean;
+  show_nav_releases: boolean;
+  show_nav_calendar: boolean;
+  show_nav_chat: boolean;
 }
 
-const DEFAULT_CONFIG: AppConfig = {
+export const DEFAULT_APP_CONFIG: AppConfig = {
   enable_jira_fetch: false,
   show_jira_history: false,
   kpi_point_rate: 10000,
   year_points_overrides: {},
   separate_ticket_ids_by_year: {},
+  show_nav_master: false,
+  show_nav_home: true,
+  show_nav_board: true,
+  show_nav_records: true,
+  show_nav_roadmap: true,
+  show_nav_kpi: false,
+  show_nav_multigantt: true,
+  show_nav_releases: true,
+  show_nav_calendar: true,
+  show_nav_chat: true,
 };
 
-function parseYearOverrides(raw: unknown): Record<number, number> {
-  if (!raw || typeof raw !== "object") return {};
-  const result: Record<number, number> = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const yr = Number(k);
-    const pts = Number(v);
-    if (!isNaN(yr) && !isNaN(pts)) {
-      result[yr] = pts;
-    }
+function parseBooleanValue(val: unknown, fallback: boolean): boolean {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "string") {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === "true") return true;
+    if (normalized === "false") return false;
   }
-  return result;
+  return fallback;
 }
 
-function parseSeparateIds(raw: unknown): Record<number, string[]> {
-  if (!raw || typeof raw !== "object") return {};
-  const result: Record<number, string[]> = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const yr = Number(k);
-    if (!isNaN(yr) && Array.isArray(v)) {
-      result[yr] = v.map(String);
+function parseJsonValue(
+  val: unknown,
+  fallback: Record<string, any>,
+): Record<string, any> {
+  if (val && typeof val === "object") return val as Record<string, any>;
+  if (typeof val === "string") {
+    try {
+      const parsed = JSON.parse(val);
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      return fallback;
     }
   }
-  return result;
+  return fallback;
+}
+
+function applyConfigRow(
+  target: Partial<AppConfig>,
+  key: string,
+  value: unknown,
+) {
+  switch (key) {
+    case "enable_jira_fetch":
+      target.enable_jira_fetch = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.enable_jira_fetch,
+      );
+      break;
+    case "show_jira_history":
+      target.show_jira_history = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_jira_history,
+      );
+      break;
+    case "kpi_point_rate": {
+      const num = Number(value);
+      if (!isNaN(num)) target.kpi_point_rate = num;
+      break;
+    }
+    case "year_points_overrides":
+      target.year_points_overrides = parseJsonValue(
+        value,
+        DEFAULT_APP_CONFIG.year_points_overrides,
+      );
+      break;
+    case "separate_ticket_ids_by_year":
+      target.separate_ticket_ids_by_year = parseJsonValue(
+        value,
+        DEFAULT_APP_CONFIG.separate_ticket_ids_by_year,
+      );
+      break;
+    case "show_nav_master":
+      target.show_nav_master = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_master,
+      );
+      break;
+    case "show_nav_home":
+      target.show_nav_home = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_home,
+      );
+      break;
+    case "show_nav_board":
+      target.show_nav_board = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_board,
+      );
+      break;
+    case "show_nav_records":
+      target.show_nav_records = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_records,
+      );
+      break;
+    case "show_nav_roadmap":
+      target.show_nav_roadmap = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_roadmap,
+      );
+      break;
+    case "show_nav_kpi":
+      target.show_nav_kpi = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_kpi,
+      );
+      break;
+    case "show_nav_multigantt":
+      target.show_nav_multigantt = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_multigantt,
+      );
+      break;
+    case "show_nav_releases":
+      target.show_nav_releases = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_releases,
+      );
+      break;
+    case "show_nav_calendar":
+      target.show_nav_calendar = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_calendar,
+      );
+      break;
+    case "show_nav_chat":
+      target.show_nav_chat = parseBooleanValue(
+        value,
+        DEFAULT_APP_CONFIG.show_nav_chat,
+      );
+      break;
+  }
 }
 
 export async function fetchAppConfig(): Promise<AppConfig> {
-  // 1. Fetch existing app_config rows (supports both key/value and column schemas)
-  const { data: configRows } = await supabase.from("app_config").select("*");
+  const { data, error } = await supabase
+    .from("app_config")
+    .select("key, value");
 
-  let enableJiraFetch = false;
-  let showJiraHistory = false;
+  if (error || !data) {
+    console.error("Error fetching app_config:", error?.message);
+    return { ...DEFAULT_APP_CONFIG };
+  }
 
-  if (Array.isArray(configRows) && configRows.length > 0) {
-    const first = configRows[0] as Record<string, any>;
-    if ("key" in first && "value" in first) {
-      for (const row of configRows) {
-        if (row.key === "enable_jira_fetch") {
-          enableJiraFetch = row.value === true || row.value === "true";
-        }
-        if (row.key === "show_jira_history") {
-          showJiraHistory = row.value === true || row.value === "true";
-        }
-      }
-    } else {
-      enableJiraFetch = Boolean(first.enable_jira_fetch);
-      showJiraHistory = Boolean(first.show_jira_history);
+  const config: AppConfig = { ...DEFAULT_APP_CONFIG };
+  for (const row of data) {
+    if (row.key) {
+      applyConfigRow(config, row.key, row.value);
     }
   }
-
-  // 2. Fetch KPI settings from kpi_settings (id = 1)
-  const { data: kpiRow, error: kpiError } = await supabase
-    .from("kpi_settings")
-    .select("point_rate, year_points_overrides, separate_ticket_ids_by_year")
-    .eq("id", 1)
-    .maybeSingle();
-
-  if (kpiError) {
-    console.error("Failed to fetch kpi_settings from Supabase:", kpiError.message);
-  }
-
-  return {
-    enable_jira_fetch: enableJiraFetch,
-    show_jira_history: showJiraHistory,
-    kpi_point_rate:
-      kpiRow?.point_rate !== null && kpiRow?.point_rate !== undefined
-        ? Number(kpiRow.point_rate)
-        : DEFAULT_CONFIG.kpi_point_rate,
-    year_points_overrides: parseYearOverrides(kpiRow?.year_points_overrides),
-    separate_ticket_ids_by_year: parseSeparateIds(
-      kpiRow?.separate_ticket_ids_by_year,
-    ),
-  };
-}
-
-export async function updateKpiPointRate(newRate: number): Promise<void> {
-  const { error } = await supabase
-    .from("kpi_settings")
-    .update({ point_rate: newRate })
-    .eq("id", 1);
-
-  if (error) throw error;
-}
-
-export async function updateYearPointsOverrides(
-  overrides: Record<number, number>,
-): Promise<void> {
-  const { error } = await supabase
-    .from("kpi_settings")
-    .update({ year_points_overrides: overrides })
-    .eq("id", 1);
-
-  if (error) throw error;
-}
-
-export async function updateSeparateTicketIdsByYear(
-  mapping: Record<number, string[]>,
-): Promise<void> {
-  const { error } = await supabase
-    .from("kpi_settings")
-    .update({ separate_ticket_ids_by_year: mapping })
-    .eq("id", 1);
-
-  if (error) throw error;
+  return config;
 }
 
 export function subscribeToAppConfig(
   onUpdate: (updated: Partial<AppConfig>) => void,
 ) {
   return supabase
-    .channel("kpi_and_app_config_changes")
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "kpi_settings" },
-      (payload) => {
-        const row = payload.new as Record<string, any>;
-        if (!row) return;
-        const partial: Partial<AppConfig> = {};
-        if (row.point_rate !== undefined && row.point_rate !== null) {
-          partial.kpi_point_rate = Number(row.point_rate);
-        }
-        if (row.year_points_overrides !== undefined) {
-          partial.year_points_overrides = parseYearOverrides(
-            row.year_points_overrides,
-          );
-        }
-        if (row.separate_ticket_ids_by_year !== undefined) {
-          partial.separate_ticket_ids_by_year = parseSeparateIds(
-            row.separate_ticket_ids_by_year,
-          );
-        }
-        onUpdate(partial);
-      },
-    )
+    .channel("app-config-changes")
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "app_config" },
       (payload) => {
-        const row = payload.new as Record<string, any>;
-        if (!row) return;
-        if ("key" in row && "value" in row) {
-          if (row.key === "enable_jira_fetch") {
-            onUpdate({
-              enable_jira_fetch: row.value === true || row.value === "true",
-            });
-          } else if (row.key === "show_jira_history") {
-            onUpdate({
-              show_jira_history: row.value === true || row.value === "true",
-            });
-          }
+        const record = (payload.new || payload.old) as {
+          key?: string;
+          value?: unknown;
+        };
+        if (!record?.key) return;
+
+        const patch: Partial<AppConfig> = {};
+        if (payload.eventType === "DELETE") {
+          applyConfigRow(
+            patch,
+            record.key,
+            DEFAULT_APP_CONFIG[record.key as keyof AppConfig],
+          );
+        } else {
+          applyConfigRow(patch, record.key, record.value);
+        }
+
+        if (Object.keys(patch).length > 0) {
+          onUpdate(patch);
         }
       },
     )
     .subscribe();
+}
+
+export async function updateKpiPointRate(newRate: number): Promise<void> {
+  const { error } = await supabase
+    .from("app_config")
+    .upsert({ key: "kpi_point_rate", value: String(newRate) }, { onConflict: "key" });
+
+  if (error) {
+    throw error;
+  }
 }
