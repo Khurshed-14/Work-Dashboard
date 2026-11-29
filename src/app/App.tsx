@@ -6,24 +6,28 @@ import {
   CommercialEntry,
   CommercialStatus,
   ResponsibleParty,
-} from "./types";
-import { deriveStage, deriveResponsibleParty } from "./utils";
-import BoardView from "./BoardView";
-import CardView from "./CardView";
-import CalendarView from "./CalendarView";
-import ListView from "./ListView";
-import RoadmapView from "./RoadmapView";
-import ReleaseDatesView from "./ReleaseDatesView";
-import ChatbotView from "./ChatbotView";
-import MultiGanttView from "./MultiGanttView";
-import KpiView from "./KpiView";
-import MasterDashboardView from "./MasterDashboardView";
-import TicketModal from "./TicketModal";
-import LoginPage from "./LoginPage";
-import TicketGantt from "./TicketGantt";
-import ChangePasswordModal from "./ChangePasswordModal";
-import SplashScreen from "./SplashScreen";
-import { supabase } from "./supabaseClient";
+} from "@/shared/types";
+import {
+  deriveStage,
+  deriveResponsibleParty,
+  getTodayString,
+} from "@/shared/utils";
+import BoardView from "@/views/BoardView";
+import CardView from "@/views/CardView";
+import CalendarView from "@/views/CalendarView";
+import ListView from "@/views/ListView";
+import RoadmapView from "@/views/RoadmapView";
+import ReleaseDatesView from "@/views/ReleaseDatesView";
+import ChatbotView from "@/views/ChatbotView";
+import MultiGanttView from "@/views/MultiGanttView";
+import KpiView from "@/views/KpiView";
+import MasterDashboardView from "@/views/MasterDashboardView";
+import TicketModal from "@/components/tickets/TicketModal";
+import LoginPage from "@/components/auth/LoginPage";
+import TicketGantt from "@/components/tickets/TicketGantt";
+import ChangePasswordModal from "@/components/auth/ChangePasswordModal";
+import SplashScreen from "@/components/auth/SplashScreen";
+import { supabase } from "@/services/supabaseClient";
 import {
   fetchTickets,
   upsertTicket,
@@ -31,24 +35,16 @@ import {
   deleteTicket as deleteTicketDb,
   clearAllTickets,
   subscribeToTickets,
-} from "./ticketService";
-import { fetchRecentJiraTickets, normalizeJiraKey } from "./jiraService";
+} from "@/services/ticketService";
+import { fetchRecentJiraTickets, normalizeJiraKey } from "@/services/jiraService";
 import {
   fetchAppConfig,
   subscribeToAppConfig,
   updateKpiPointRate,
   AppConfig,
-} from "./configService";
+} from "@/services/configService";
 
 const THEME_KEY = "ngn-theme";
-
-function getTodayString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 const MONTH_MAP: Record<string, string> = {
   jan: "01",

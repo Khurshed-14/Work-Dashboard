@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
-import { Ticket } from "./types";
-import { formatDateShort } from "./utils";
+import { Ticket } from "@/shared/types";
+import { formatDateShort } from "@/shared/utils";
 
 interface Props {
   tickets: Ticket[];

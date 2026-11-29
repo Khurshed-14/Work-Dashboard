@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import pptxgen from "pptxgenjs";
-import { Ticket, STAGE_META, Stage } from "./types";
+import { Ticket, STAGE_META, Stage } from "@/shared/types";
 
 interface Props {
   tickets: Ticket[];

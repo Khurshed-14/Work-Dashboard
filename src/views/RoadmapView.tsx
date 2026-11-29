@@ -9,8 +9,16 @@ import {
   COMMERCIAL_STATUS_META,
   COMMERCIAL_STATUSES,
   RESPONSIBLE_PARTIES,
-} from "./types";
-import { formatDate, formatDateShort, parseRemarks, serializeRemarks, newId } from "./utils";
+} from "@/shared/types";
+import DateCell from "@/components/shared/DateCell";
+import {
+  formatDate,
+  formatDateShort,
+  getTodayString,
+  parseRemarks,
+  serializeRemarks,
+  newId,
+} from "@/shared/utils";
 
 interface Props {
   tickets: Ticket[];
@@ -107,37 +115,6 @@ function getConceptNoteMonthMeta(dateStr?: string): { key: string; label: string
   }
 
   return { key: "0000-00", label: "No Concept Note Date" };
-}
-
-function getTodayString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function DateCell({
-  value,
-  colorScheme,
-}: {
-  value?: string;
-  colorScheme?: "emerald" | "cyan";
-}) {
-  if (!value) return <span className="text-slate-400 dark:text-zinc-600 tabular-nums text-xs whitespace-nowrap">—</span>;
-
-  let textClass = "text-slate-600 dark:text-zinc-400";
-  if (colorScheme === "emerald") {
-    textClass = "text-emerald-600 dark:text-emerald-400 font-semibold";
-  } else if (colorScheme === "cyan") {
-    textClass = "text-cyan-600 dark:text-cyan-400 font-semibold";
-  }
-
-  return (
-    <span className={`tabular-nums text-xs whitespace-nowrap inline-block ${textClass}`}>
-      {formatDateShort(value)}
-    </span>
-  );
 }
 
 export default function RoadmapView({

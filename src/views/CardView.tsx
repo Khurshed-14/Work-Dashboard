@@ -1,6 +1,11 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { Ticket, Stage, STAGES, STAGE_META } from "./types";
-import { formatDateShort, daysSince, parseRemarks } from "./utils";
+import { Ticket, Stage, STAGES, STAGE_META } from "@/shared/types";
+import {
+  formatDateShort,
+  daysSince,
+  getTodayString,
+  parseRemarks,
+} from "@/shared/utils";
 
 interface Props {
   tickets: Ticket[];
@@ -28,14 +33,6 @@ const MONTH_NAMES = [
   "November",
   "December",
 ];
-
-function getTodayString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 function lastActivity(t: Ticket): string {
   const today = getTodayString();

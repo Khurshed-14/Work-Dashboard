@@ -1,4 +1,4 @@
-import { supabase } from "./supabaseClient";
+import { supabase } from "@/services/supabaseClient";
 
 export interface AppConfig {
   enable_jira_fetch: boolean;

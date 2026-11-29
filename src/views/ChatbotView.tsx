@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Ticket, STAGE_META } from "./types";
-import { formatDateShort } from "./utils";
-import { runAgenticTicketQuery } from "./geminiAgentService";
+import { Ticket, STAGE_META } from "@/shared/types";
+import { formatDateShort } from "@/shared/utils";
+import { runAgenticTicketQuery } from "@/services/geminiAgentService";
 
 interface Props {
   tickets: Ticket[];

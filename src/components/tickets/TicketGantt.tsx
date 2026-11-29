@@ -1,4 +1,5 @@
-import { Ticket, STAGE_META } from "./types";
+import { Ticket, STAGE_META } from "@/shared/types";
+import { getTodayString } from "@/shared/utils";
 
 interface Props {
   ticket: Ticket;
@@ -19,14 +20,6 @@ const MONTHS_3 = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
-
-function getTodayString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 function parseLocalDate(str: string): Date {
   const [y, m, d] = str.split("-").map(Number);

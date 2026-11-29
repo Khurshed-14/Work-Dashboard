@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { supabase } from "./supabaseClient";
+import { supabase } from "@/services/supabaseClient";
 
 interface Props {
   onLogin: () => void;

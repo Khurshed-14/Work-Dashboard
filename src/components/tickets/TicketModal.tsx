@@ -12,15 +12,16 @@ import {
   COMMERCIAL_STATUS_META,
   DEFAULT_FUNCTIONAL_OWNERS,
   RESPONSIBLE_PARTIES,
-} from "./types";
+} from "@/shared/types";
 import {
   deriveStage,
   deriveResponsibleParty,
   formatDate,
+  getTodayString,
   newId,
   parseRemarks,
   serializeRemarks,
-} from "./utils";
+} from "@/shared/utils";
 import {
   fetchJiraTicketDetails,
   normalizeJiraKey,
@@ -28,7 +29,7 @@ import {
   JiraIssueDetails,
   JiraActivityItem,
   JiraAuthor,
-} from "./jiraService";
+} from "@/services/jiraService";
 
 interface Props {
   ticket: Ticket | null;
@@ -43,14 +44,6 @@ interface Props {
 type JiraTab = "all" | "comments" | "worklog" | "history";
 
 const CUSTOM_OWNERS_KEY = "ngn_custom_functional_owners";
-
-function getTodayString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 function formatJiraDateTime(dateStr: string): string {
   if (!dateStr) return "—";

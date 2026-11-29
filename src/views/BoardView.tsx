@@ -7,8 +7,8 @@ import {
   CommercialStatus,
   COMMERCIAL_STATUSES,
   CommercialEntry,
-} from "./types";
-import { formatDateShort, newId } from "./utils";
+} from "@/shared/types";
+import { formatDateShort, getTodayString, newId } from "@/shared/utils";
 
 interface Props {
   tickets: Ticket[];
@@ -20,14 +20,6 @@ interface Props {
 
 type QaSubStage = "QA Start" | "QA Completion";
 type ColumnKey = Stage | "QA Testing";
-
-function getTodayString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 function getQaCardTheme(stage: QaSubStage) {
   if (stage === "QA Completion") {

@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import { Ticket } from "./types";
+import { Ticket } from "@/shared/types";
 
 const apiKey = import.meta.env.VITE_GEMINI_API_KEY || "";
 const ai = new GoogleGenAI({ apiKey });

@@ -1,4 +1,4 @@
-import { Stage, Ticket, ResponsibleParty, RemarkEntry } from "./types";
+import { Stage, Ticket, ResponsibleParty, RemarkEntry } from "@/shared/types";
 
 const MONTHS_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -6,6 +6,14 @@ const MONTHS_SHORT = [
 ];
 
 const NB_HYPHEN = "\u2011";
+
+export function getTodayString(): string {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export function newId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);

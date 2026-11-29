@@ -1,6 +1,6 @@
 import { RealtimeChannel } from "@supabase/supabase-js";
-import { supabase } from "./supabaseClient";
-import { Ticket, ResponsibleParty, KpiQuarter } from "./types";
+import { supabase } from "@/services/supabaseClient";
+import { Ticket, ResponsibleParty, KpiQuarter } from "@/shared/types";
 
 export interface TicketRow {
   id: string;

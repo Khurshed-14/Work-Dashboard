@@ -1,19 +1,11 @@
 import { useState, useMemo } from "react";
-import { Ticket, STAGE_META } from "./types";
-import { formatDateShort, formatDate } from "./utils";
+import { Ticket, STAGE_META } from "@/shared/types";
+import { formatDateShort, formatDate, getTodayString } from "@/shared/utils";
 
 interface Props {
   tickets: Ticket[];
   onOpen: (ticket: Ticket) => void;
   onOpenGantt: (ticket: Ticket) => void;
-}
-
-function getTodayString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 function parseLocalDate(dateStr: string): Date {

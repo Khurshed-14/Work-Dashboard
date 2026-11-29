@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { Ticket, STAGE_META } from "./types";
-import { formatDateShort } from "./utils";
+import { Ticket, STAGE_META } from "@/shared/types";
+import { formatDateShort } from "@/shared/utils";
 
 interface Props {
   tickets: Ticket[];
